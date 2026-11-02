@@ -1,0 +1,265 @@
+-- Roster.lua: everything that touches the game API (group roster, invites, group moves, exports).
+-- Forever uses the modern Mainline API with "secret values", so every value that comes from
+-- the game is checked with issecretvalue before it is compared or printed.
+local addonName, ns = ...
+
+local PREFIX = "|cff12d6b0[YRT]|r "
+function ns.Print(msg) print(PREFIX .. tostring(msg)) end
+
+local function safe(v)
+    if type(issecretvalue) == "function" and issecretvalue(v) then return nil end
+    return v
+end
+
+local function baseName(n)
+    n = safe(n)
+    if type(n) ~= "string" then return nil end
+    -- Only a trailing "-Realm" is removed. A name that itself contains a hyphen or a space stays whole.
+    local base, realm = string.match(n, "^(.+)%-([^%-]+)$")
+    if base then
+        local mine = {}
+        for _, fn in ipairs({ "GetNormalizedRealmName", "GetRealmName" }) do
+            local f = _G[fn]
+            if type(f) == "function" then
+                local ok, r = pcall(f)
+                if ok and type(r) == "string" then mine[string.lower((string.gsub(r, "[%s%-']", "")))] = true end
+            end
+        end
+        if mine[string.lower((string.gsub(realm, "[%s%-']", "")))] then return base end
+    end
+    return n
+end
+
+ns.BaseName = baseName
+
+local function inCombat()
+    return type(InCombatLockdown) == "function" and InCombatLockdown()
+end
+
+-- Current group as { index, name (lowercase), display, subgroup, class, level, online }.
+-- In a party (not a raid) everybody counts as group 1 and index is nil.
+function ns.ReadGroup()
+    local out = {}
+    if IsInRaid() then
+        for i = 1, GetNumGroupMembers() do
+            local name, rank, subgroup, level, _, fileName, _, online = GetRaidRosterInfo(i)
+            name = baseName(name)
+            if name then
+                out[#out + 1] = {
+                    index = i, unit = "raid" .. i, name = string.lower(name), display = name, rank = safe(rank) or 0,
+                    subgroup = safe(subgroup) or 1, class = safe(fileName),
+                    level = safe(level), online = safe(online) ~= false,
+                }
+            end
+        end
+    else
+        local units = { "player" }
+        if IsInGroup() then
+            for i = 1, 4 do units[#units + 1] = "party" .. i end
+        end
+        for _, unit in ipairs(units) do
+            if UnitExists(unit) then
+                local name = baseName(UnitName(unit))
+                if name then
+                    local _, fileName = UnitClass(unit)
+                    out[#out + 1] = {
+                        unit = unit, name = string.lower(name), display = name, subgroup = 1,
+                        rank = (safe(UnitIsGroupLeader(unit)) == true) and 2 or 0,
+                        class = safe(fileName), level = safe(UnitLevel(unit)),
+                        online = safe(UnitIsConnected(unit)) ~= false,
+                    }
+                end
+            end
+        end
+    end
+    return out
+end
+
+function ns.PlayerKey()
+    local n = baseName(UnitName("player"))
+    return n and string.lower(n) or nil
+end
+
+function ns.CanManage()
+    if not IsInGroup() then return true end
+    return (safe(UnitIsGroupLeader("player")) == true) or (safe(UnitIsGroupAssistant("player")) == true)
+end
+
+local function currentRaid(idx)
+    if not ns.plan then
+        ns.Print("No plan loaded. Open /yrt and use the Import page.")
+        return nil
+    end
+    local raid = ns.plan.raids[idx or ns.raidIndex or 1]
+    if not raid then ns.Print("That raid number is not in the plan.") end
+    return raid
+end
+
+-- ---------------------------------------------------------------- group moves
+local applyTicker
+
+function ns.ApplyGroups(idx)
+    local raid = currentRaid(idx)
+    if not raid then return end
+    return ns.ApplyTargets(ns.TargetsFor(raid))
+end
+
+-- targets: { [lowercase name] = subgroup }. Moves players one step at a time until the raid matches.
+function ns.ApplyTargets(targets)
+    if inCombat() then ns.Print("You are in combat. Try again after the fight.") return end
+    if not IsInRaid() then
+        ns.Print("You are not in a raid group yet. Invite the players first (Invite missing), then Apply.")
+        return
+    end
+    if not ns.CanManage() then
+        ns.Print("You need to be raid leader or assistant to move players between groups.")
+        return
+    end
+    local setSub = SetRaidSubgroup or (C_PartyInfo and C_PartyInfo.SetRaidSubgroup)
+    local swapSub = SwapRaidSubgroup or (C_PartyInfo and C_PartyInfo.SwapRaidSubgroup)
+    if not setSub or not swapSub then
+        ns.Print("This client has no raid-group API for addons. Use 'Print moves' and move players by hand.")
+        return
+    end
+
+    if applyTicker then applyTicker:Cancel() end
+    local steps, moved, lastSig, repeats = 0, 0, nil, 0
+    applyTicker = C_Timer.NewTicker(0.4, function(ticker)
+        steps = steps + 1
+        if steps > 120 or inCombat() then
+            ticker:Cancel() applyTicker = nil
+            ns.Print("Stopped after " .. moved .. " move(s). Run Apply again to continue.")
+            if ns.RefreshUI then ns.RefreshUI() end
+            return
+        end
+        local mv = ns.NextMove(targets, ns.ReadGroup())
+        if not mv then
+            ticker:Cancel() applyTicker = nil
+            ns.Print("Raid groups match the plan (" .. moved .. " move(s)).")
+            if ns.RefreshUI then ns.RefreshUI() end
+            return
+        end
+        local sig = mv.kind .. ":" .. tostring(mv.index or mv.a) .. ":" .. tostring(mv.group or mv.b)
+        if sig == lastSig then repeats = repeats + 1 else repeats = 0 end
+        lastSig = sig
+        if repeats >= 4 then
+            ticker:Cancel() applyTicker = nil
+            ns.Print("The game is not applying group changes (blocked or lagging). Use 'Print moves' instead.")
+            return
+        end
+        if mv.kind == "set" then setSub(mv.index, mv.group) else swapSub(mv.a, mv.b) end
+        moved = moved + 1
+    end, 140)
+end
+
+function ns.PrintMoves(idx)
+    local raid = currentRaid(idx)
+    if not raid then return end
+    local status = ns.BuildStatus(raid, ns.ReadGroup())
+    local lines = 0
+    for gi, party in ipairs(raid.parties) do
+        for si, m in ipairs(party) do
+            local s = status[gi][si]
+            if s.state == "move" then
+                ns.Print(m.name .. ": group " .. s.cur .. " -> group " .. gi)
+                lines = lines + 1
+            elseif s.state == "missing" then
+                ns.Print(m.name .. ": not in the group (planned for group " .. gi .. ")")
+                lines = lines + 1
+            end
+        end
+    end
+    if lines == 0 then ns.Print("Everyone planned for this raid is already in the right group.") end
+end
+
+-- ---------------------------------------------------------------- invites
+function ns.InviteMissing(idx)
+    local raid = currentRaid(idx)
+    if not raid then return end
+    if IsInGroup() and not ns.CanManage() then
+        ns.Print("You need to be party leader or raid assistant to invite.")
+        return
+    end
+    local invite = (C_PartyInfo and C_PartyInfo.InviteUnit) or InviteUnit
+    if not invite then ns.Print("No invite API found on this client.") return end
+
+    local here, selfKey = {}, ns.PlayerKey()
+    for _, c in ipairs(ns.ReadGroup()) do here[c.name] = true end
+    local missing = {}
+    for _, party in ipairs(raid.parties) do
+        for _, m in ipairs(party) do
+            if not here[m.key] and m.key ~= selfKey then missing[#missing + 1] = m.name end
+        end
+    end
+    if #missing == 0 then ns.Print("Nobody is missing from this raid.") return end
+
+    if IsInGroup() and not IsInRaid() and (#missing + #ns.ReadGroup()) > 5 then
+        local convert = (C_PartyInfo and C_PartyInfo.ConvertToRaid) or ConvertToRaid
+        if convert then convert() end
+    end
+    ns.Print("Inviting " .. #missing .. " player(s)...")
+    for i, name in ipairs(missing) do
+        C_Timer.After((i - 1) * 0.4, function() invite(name) end)
+    end
+end
+
+-- ---------------------------------------------------------------- exports
+-- Rows are "Name<TAB>Class - Spec". Pasted into the sheet's Roster tab at A2: Character (A), Main Build (B).
+local function titleCase(token)
+    if not token then return "?" end
+    return string.sub(token, 1, 1) .. string.lower(string.sub(token, 2))
+end
+
+-- Spec of your own character from the talent tabs (the game does not tell addons anybody else's spec).
+local function ownSpec()
+    if type(GetNumTalentTabs) ~= "function" or type(GetTalentTabInfo) ~= "function" then return nil end
+    local best, bestPts = nil, 0
+    local ok = pcall(function()
+        for i = 1, GetNumTalentTabs() do
+            local name, _, pts = GetTalentTabInfo(i)
+            pts = tonumber(safe(pts)) or 0
+            if safe(name) and pts > bestPts then best, bestPts = safe(name), pts end
+        end
+    end)
+    return ok and best or nil
+end
+
+-- Row = Name (column A), then "Class - Spec" (column B, Main Build). Nothing else.
+local function exportLine(name, class)
+    local spec = (ns.PlayerKey and string.lower(name) == ns.PlayerKey()) and ownSpec() or nil
+    return name .. "\t" .. titleCase(class) .. " - " .. (spec or "?")
+end
+
+function ns.ExportRaid(minLevel)
+    local rows = {}
+    for _, c in ipairs(ns.ReadGroup()) do
+        if (tonumber(c.level) or 0) >= (minLevel or 1) then
+            rows[#rows + 1] = { c.display, exportLine(c.display, c.class) }
+        end
+    end
+    table.sort(rows, function(a, b) return a[1] < b[1] end)
+    local out = {}
+    for i, r in ipairs(rows) do out[i] = r[2] end
+    return table.concat(out, "\n"), #out
+end
+
+function ns.ExportGuild(minLevel, callback)
+    if not IsInGuild() then callback(nil, "You are not in a guild.") return end
+    if C_GuildInfo and C_GuildInfo.GuildRoster then C_GuildInfo.GuildRoster()
+    elseif GuildRoster then GuildRoster() end
+    C_Timer.After(1.5, function()
+        local rows = {}
+        for i = 1, GetNumGuildMembers() do
+            local name, _, _, level, _, _, _, _, _, _, classFile = GetGuildRosterInfo(i)
+            name = baseName(name)
+            level = safe(level)
+            if name and (tonumber(level) or 0) >= (minLevel or 1) then
+                rows[#rows + 1] = { name, exportLine(name, safe(classFile)) }
+            end
+        end
+        table.sort(rows, function(a, b) return a[1] < b[1] end)
+        local out = {}
+        for i, r in ipairs(rows) do out[i] = r[2] end
+        callback(table.concat(out, "\n"), #out)
+    end)
+end

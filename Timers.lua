@@ -1,0 +1,405 @@
+-- Timers.lua: pull and break timers. The leader or an assistant starts one; everyone with the addon sees it.
+local addonName, ns = ...
+
+local T = {}
+ns.Timers = T
+
+local state          -- { kind = "pull"|"break", endT, total }
+local announced = {}
+local frame
+
+local function now() return (GetTime and GetTime()) or 0 end
+local function db() return ns.db or {} end
+
+function T.PullDefault() return tonumber(db().pullDefault) or 10 end
+function T.BreakDefault() return tonumber(db().breakDefault) or 5 end
+function T.SyncOn() return db().timerSync ~= false end
+function T.ChatOn() return db().timerChat == true end
+function T.VoiceOn() return db().timerVoice ~= false end
+
+-- Say a number from 1 to 5 out loud with the recorded clips in the Sounds folder (master sound channel).
+-- Falls back to the game's text to speech if the clip cannot be played.
+local SOUND_DIR = "Interface\\AddOns\\YessirRaidTools\\Sounds\\"
+
+local function tts(text)
+    local cv = C_VoiceChat
+    if not (cv and cv.SpeakText) then return false end
+    local vid = 0
+    if C_TTSSettings and C_TTSSettings.GetVoiceOptionID then
+        local ok, v = pcall(C_TTSSettings.GetVoiceOptionID, 0)
+        if ok and type(v) == "number" then vid = v end
+    end
+    if pcall(cv.SpeakText, vid, text, 0, 100) then return true end
+    local dest = (Enum and Enum.VoiceTtsDestination and Enum.VoiceTtsDestination.LocalPlayback) or 1
+    return pcall(cv.SpeakText, vid, text, dest, 0, 100) and true or false
+end
+
+-- Countdown voices. Clips live in Sounds\\<voice>\\<level>\\ (level = the shared Sound Level). To add a voice:
+-- cut 1.ogg to 5.ogg (and pull.ogg if it has a "pull now" call) for each level, then add a line here.
+T.VOICES = {
+    { key = "chartdown", label = "Chartdown", pull = true },
+    { key = "gildown",   label = "Gildown",   pull = false },
+}
+local function voiceByKey(k) for _, v in ipairs(T.VOICES) do if v.key == k then return v end end end
+
+-- Saved choice: a voice key or "mix" (a random voice for every number).
+function T.VoiceKey()
+    local v = db().timerVoiceSet
+    if v == "mix" or voiceByKey(v) then return v end
+    return "chartdown"
+end
+function T.VoiceLabel(k)
+    if k == "mix" then return "Mix them all" end
+    local v = voiceByKey(k) return v and v.label or "Chartdown"
+end
+
+local function pickVoice(needPull)
+    local k = T.VoiceKey()
+    local v = voiceByKey(k)
+    if v and (not needPull or v.pull) then return v end
+    local pool = {}
+    for _, c in ipairs(T.VOICES) do if not needPull or c.pull then pool[#pool + 1] = c end end
+    if #pool == 0 then return T.VOICES[1] end
+    return pool[math.random(1, #pool)]       -- "mix", or a voice without a pull call
+end
+
+local function cdPlay(file)
+    local D = ns.Deaths
+    local key = D and D.SoundKey and D.SoundKey() or "comp"
+    local voice = pickVoice(file == "pull.ogg")
+    local path = SOUND_DIR .. voice.key .. "\\" .. key .. "\\" .. file
+    if D and D.PlayFile then return D.PlayFile(path) end
+    if not PlaySoundFile then return false end
+    local ok, willPlay = pcall(PlaySoundFile, path, "Master")
+    return ok and willPlay ~= false
+end
+T.PlayCountdown = cdPlay
+
+function T.Speak(text)
+    local n = tonumber(text)
+    if n and n >= 1 and n <= 5 and PlaySoundFile then
+        if cdPlay(math.floor(n) .. ".ogg") then return true end
+    end
+    return tts(tostring(text))
+end
+
+-- Plays 5 4 3 2 1 for the "Test voice" button.
+function T.TestVoice()
+    for i = 5, 1, -1 do
+        local delay = (5 - i) * 1.0
+        if delay == 0 or not (C_Timer and C_Timer.After) then T.Speak(tostring(i))
+        else C_Timer.After(delay, function() T.Speak(tostring(i)) end) end
+    end
+end
+
+function T.Active() return state end
+function T.Remaining() return state and math.max(0, state.endT - now()) or 0 end
+
+function T.Format(sec)
+    sec = math.ceil(sec - 0.0001)
+    if sec >= 60 then return string.format("%d:%02d", math.floor(sec / 60), sec % 60) end
+    return tostring(sec)
+end
+
+local function chat(text)
+    if not T.ChatOn() then return end
+    if not (ns.CanManage and ns.CanManage()) then return end
+    local ct = ns.ResolveChannel and ns.ResolveChannel("GROUP")
+    if not ct then return end
+    local fn = (C_ChatInfo and C_ChatInfo.SendChatMessage) or SendChatMessage
+    if fn then pcall(fn, text, ct) end
+end
+
+-- ----------------------------------------------------------------- display
+local function build()
+    local W = ns.W
+    local C = W.C
+    local f = W.Box(UIParent, { 0.055, 0.063, 0.078, 0.92 }, C.border, "YessirRaidToolsTimer")
+    f:SetSize(260, 52)
+    f:SetFrameStrata("HIGH")
+    f:SetMovable(true)
+    f:EnableMouse(true)
+    f:SetClampedToScreen(true)
+    f:RegisterForDrag("LeftButton")
+    f:SetScript("OnDragStart", function() f:StartMoving() end)
+    f:SetScript("OnDragStop", function()
+        f:StopMovingOrSizing()
+        local point, _, relPoint, x, y = f:GetPoint()
+        if ns.db and type(x) == "number" then ns.db.timerPos = { point = point, relPoint = relPoint, x = x, y = y } end
+    end)
+    local pos = db().timerPos
+    f:ClearAllPoints()
+    if pos and pos.point then f:SetPoint(pos.point, UIParent, pos.relPoint or pos.point, pos.x or 0, pos.y or 0)
+    else f:SetPoint("TOP", UIParent, "TOP", 0, -160) end
+    f.fill = f:CreateTexture(nil, "ARTWORK")
+    f.fill:SetPoint("TOPLEFT", 1, -1)
+    f.fill:SetPoint("BOTTOMLEFT", 1, 1)
+    f.label = W.Text(f, 11, C.dim)
+    f.label:SetPoint("TOPLEFT", 10, -7)
+    f.time = W.Text(f, 20, C.text)
+    f.time:SetPoint("RIGHT", -12, 0)
+    f.close = CreateFrame("Button", nil, f)
+    f.close:SetSize(16, 16)
+    f.close:SetPoint("TOPLEFT", 6, -26)
+    f.close.t = W.Text(f.close, 10, C.dim)
+    f.close.t:SetPoint("CENTER", 0, 0)
+    f.close.t:SetText("cancel")
+    f.close:SetWidth(40)
+    f.close:SetScript("OnClick", function() T.Cancel(true) end)
+    -- picture shown under the break timer
+    f.pic = f:CreateTexture(nil, "ARTWORK")
+    f.pic:SetSize(114, 106)
+    f.pic:SetPoint("TOP", f, "BOTTOM", 0, -6)
+    f.pic:Hide()
+    f:Hide()
+    return f
+end
+
+-- Break pictures. To add one: put a .tga (width and height 64, 128 or 256) in Media\\ and add a line here.
+-- weight (default 1) is how likely a picture is when "Random each break" is chosen; 0.16 is about a 3% "mega rare".
+-- w and h are the used part of the image (the rest is padding); aspect is the shape on screen.
+T.PICS = {
+    { key = "break", label = "Conductive Seal", file = "break.tga",        w = 57,  h = 53,  tw = 64 },
+    { key = "break1", label = "Kohler...", file = "break1.tga", w = 393, h = 58, tw = 512, th = 64, sz = 300, weight = 0.16 },
+    { key = "break2", label = "Guild Idiot", file = "break2.tga", w = 152, h = 256, tw = 256 },
+    { key = "break3", label = "BUG", file = "break3.tga", w = 193, h = 256, tw = 256 },
+    { key = "break4", label = "Tibet", file = "break4.tga", w = 256, h = 243, tw = 256 },
+    { key = "break5", label = "Ben?", file = "break5.tga", w = 130, h = 256, tw = 256 },
+}
+local function picByKey(k) for _, p in ipairs(T.PICS) do if p.key == k then return p end end end
+
+-- Saved choice: a picture key, "random", or "off" (older versions saved true / false).
+function T.PictureKey()
+    local v = db().breakPicture
+    if v == false or v == "off" then return "off" end
+    if v == "random" then return "random" end
+    if picByKey(v) then return v end
+    return "break"
+end
+function T.PictureLabel(k)
+    if k == "off" then return "No picture" end
+    if k == "random" then return "Random each break" end
+    local p = picByKey(k) return p and p.label or "Gauntlet"
+end
+
+local shownPic     -- the picture used for the current break (random is picked once per break)
+local lastPic      -- the previous random pick, so the same one does not come up twice in a row
+local function randomPic()
+    local total = 0
+    for _, p in ipairs(T.PICS) do if p ~= lastPic then total = total + (p.weight or 1) end end
+    local r = math.random() * total
+    for _, p in ipairs(T.PICS) do
+        if p ~= lastPic then
+            r = r - (p.weight or 1)
+            if r <= 0 then return p end
+        end
+    end
+    return T.PICS[1]
+end
+local function currentPic()
+    local k = T.PictureKey()
+    if k == "off" then return nil end
+    if k == "random" then
+        if not shownPic then shownPic = randomPic() lastPic = shownPic end
+        return shownPic
+    end
+    return picByKey(k)
+end
+
+local lastTxt, lastKind, lastRed
+local function paint()
+    if not frame then frame = build() end
+    if not state then frame:Hide() lastTxt, lastKind, lastRed, shownPic = nil, nil, nil, nil return end
+    local W = ns.W
+    local rem = T.Remaining()
+    local red = state.kind == "pull" and rem <= 5
+    if red ~= lastRed or state.kind ~= lastKind then     -- colour and label only change now and then
+        local r, g, b = W.Accent()
+        if red then r, g, b = 0.95, 0.35, 0.3 end
+        frame.fill:SetColorTexture(r, g, b, 0.35)
+        frame.label:SetText(state.kind == "pull" and "PULL" or "BREAK")
+        lastRed, lastKind = red, state.kind
+    end
+    local pct = state.total > 0 and (rem / state.total) or 0
+    frame.fill:SetWidth(math.max(1, (frame:GetWidth() - 2) * pct))
+    local pic = state.kind == "break" and currentPic() or nil
+    if pic then
+        if frame.picKey ~= pic.key then
+            frame.picKey = pic.key
+            frame.pic:SetTexture("Interface\\AddOns\\YessirRaidTools\\Media\\" .. pic.file)
+            frame.pic:SetTexCoord(0, pic.w / pic.tw, 0, pic.h / (pic.th or pic.tw))
+            local sz = pic.sz or 130
+            frame.pic:SetSize(pic.w >= pic.h and sz or sz * pic.w / pic.h, pic.h >= pic.w and sz or sz * pic.h / pic.w)
+        end
+        frame.pic:Show()
+    else
+        frame.pic:Hide()
+    end
+    local txt = T.Format(rem)
+    if txt ~= lastTxt then frame.time:SetText(txt) lastTxt = txt end
+    frame:Show()
+end
+
+function T.RepaintTimer() if state then paint() end end
+
+-- ----------------------------------------------------------------- driving
+local function announceStep(rem)
+    if not state then return end
+    local s = math.ceil(rem - 0.0001)
+    if state.kind == "pull" then
+        if (s == 10 or s == 5 or s == 3 or s == 2 or s == 1) and not announced[s] and s <= state.total then
+            announced[s] = true
+            chat("Pull in " .. s)
+        end
+    elseif s == 60 and not announced[60] and state.total > 60 then
+        announced[60] = true
+        chat("Break ends in 1 minute")
+    end
+    if s <= 5 and s >= 1 and s < state.total and not announced["b" .. s] then
+        announced["b" .. s] = true
+        if T.VoiceOn() then T.Speak(tostring(s)) end
+    end
+end
+
+function T.Tick()
+    if not state then return end
+    local rem = T.Remaining()
+    if rem <= 0 then
+        local kind = state.kind
+        state = nil
+        if kind == "pull" then
+            chat("Pull now!")
+            if T.VoiceOn() then cdPlay("pull.ogg") end
+        else chat("Break is over. Back to your spots!") end
+        paint()
+        return
+    end
+    announceStep(rem)
+    paint()
+end
+
+local ticker
+local function ensureTicker()
+    if ticker or not (C_Timer and C_Timer.NewTicker) then return end
+    ticker = C_Timer.NewTicker(0.1, function()
+        T.Tick()
+        if not state and ticker then ticker:Cancel() ticker = nil end
+    end)
+end
+
+local function begin(kind, seconds)
+    seconds = math.max(1, math.min(3600, math.floor(tonumber(seconds) or 0)))
+    state = { kind = kind, endT = now() + seconds, total = seconds, startT = now() }
+    announced = {}
+    if kind == "break" then chat(string.format("Break for %d minute(s)", math.max(1, math.floor(seconds / 60 + 0.5)))) end
+    ensureTicker()
+    T.Tick()
+end
+
+local function broadcast(text)
+    if T.SyncOn() and IsInGroup and IsInGroup() then ns.SendPayload("T", text, "GROUP") end
+end
+
+function T.StartPull(seconds)
+    if IsInGroup and IsInGroup() and not ns.CanManage() then ns.Print("Only the raid leader or an assistant can start a timer.") return false end
+    seconds = tonumber(seconds) or T.PullDefault()
+    begin("pull", seconds)
+    broadcast("pull~" .. math.floor(seconds))
+    return true
+end
+
+function T.StartBreak(minutes)
+    if IsInGroup and IsInGroup() and not ns.CanManage() then ns.Print("Only the raid leader or an assistant can start a timer.") return false end
+    minutes = tonumber(minutes) or T.BreakDefault()
+    begin("break", minutes * 60)
+    broadcast("break~" .. math.floor(minutes * 60))
+    return true
+end
+
+function T.Cancel(send)
+    if not state then return end
+    if send and IsInGroup and IsInGroup() and not ns.CanManage() then
+        state = nil paint() return          -- a regular member can only hide their own copy
+    end
+    state = nil
+    paint()
+    if send then broadcast("cancel~0") end
+end
+
+ns.OnPayload.T = function(sender, channel, payload)
+    if not T.SyncOn() then return end
+    if ns.SenderTier(sender, channel) ~= "leader" then return end
+    local me = ns.BaseName and ns.BaseName((UnitName and UnitName("player")) or "")
+    if me and ns.BaseName and string.lower(ns.BaseName(sender)) == string.lower(me) then return end   -- our own message echoed back
+    local kind, n = string.match(payload or "", "^(%a+)~(%d+)$")
+    n = tonumber(n)
+    if state and state.kind == kind and n and math.abs((state.endT - now()) - n) < 2 and now() - (state.startT or 0) < 3 then return end
+    if kind == "pull" and n then begin("pull", n)
+    elseif kind == "break" and n then begin("break", n)
+    elseif kind == "cancel" then state = nil paint() end
+end
+
+-- ----------------------------------------------------------------- /pull and /break
+-- Plain /pull 10, /break 5 and /pull cancel. If another addon (BigWigs, DBM...) already owns the command, ours
+-- is added to theirs so both timers start; otherwise we register the command ourselves.
+local function arg(msg)
+    msg = string.lower(string.gsub(tostring(msg or ""), "^%s+", ""))
+    if string.sub(msg, 1, 6) == "cancel" or msg == "stop" or msg == "0" then return "cancel" end
+    return tonumber(string.match(msg, "^(%d+%.?%d*)"))
+end
+
+function T.SlashPull(msg)
+    local a = arg(msg)
+    if a == "cancel" then T.Cancel(true) else T.StartPull(a) end
+end
+
+function T.SlashBreak(msg)
+    local a = arg(msg)
+    if a == "cancel" then T.Cancel(true) else T.StartBreak(a) end
+end
+
+local function owners(cmd)
+    local out = {}
+    if type(SlashCmdList) ~= "table" then return out end
+    for key, fn in pairs(SlashCmdList) do
+        if key ~= "YESSIRPULL" and key ~= "YESSIRBREAK" and type(fn) == "function" then
+            for i = 1, 20 do
+                local s = _G["SLASH_" .. key .. i]
+                if not s then break end
+                if string.lower(s) == cmd then out[#out + 1] = key end
+            end
+        end
+    end
+    return out
+end
+
+local hooked = {}
+local function claim(cmd, name, ours)
+    local others = owners(cmd)
+    if #others == 0 then
+        _G["SLASH_" .. name .. "1"] = cmd
+        SlashCmdList[name] = ours
+        return
+    end
+    for _, key in ipairs(others) do
+        if not hooked[key .. cmd] then
+            hooked[key .. cmd] = true
+            local theirs = SlashCmdList[key]
+            SlashCmdList[key] = function(msg, ...)
+                pcall(ours, msg)
+                return theirs(msg, ...)
+            end
+        end
+    end
+end
+
+function T.RegisterSlash()
+    if T.slashDone then return end
+    T.slashDone = true
+    claim("/pull", "YESSIRPULL", T.SlashPull)
+    claim("/break", "YESSIRBREAK", T.SlashBreak)
+end
+
+local login = CreateFrame("Frame")
+login:SetScript("OnEvent", function() T.RegisterSlash() end)
+pcall(login.RegisterEvent, login, "PLAYER_LOGIN")

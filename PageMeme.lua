@@ -1,0 +1,238 @@
+-- PageMeme.lua: the "Meme" page. A joke: random picks from your group, posted to chat.
+local addonName, ns = ...
+local W = ns.W
+local C = W.C
+local PAGE_W, BODY_H = ns.PAGE_W, ns.BODY_H
+local M = ns.Meme
+
+local mp = {}
+ns.ui.meme = mp
+
+local ROWS = 10
+local ROW_H = 24
+local CUSTOM_ROWS = 10
+
+local function build(page)
+    mp.scroll = W.ScrollArea(page, PAGE_W, BODY_H)
+    mp.scroll:SetPoint("TOPLEFT", 0, 0)
+    local content = mp.scroll.content
+    local CW = PAGE_W - 12
+    local inner = CW - 28
+    local card = W.Card(content, "Virgin tracker", CW, 330)
+    card:SetPoint("TOPLEFT", 0, 0)
+    local help = W.Text(card, 10, C.dim)
+    help:SetPoint("TOPLEFT", 14, -32)
+    help:SetWidth(inner)
+    help:SetText("A joke. Picks a share of your group at random and calls them out in chat. The pick means nothing; use it with people who are in on it.")
+
+    mp.pct = W.Slider(card, "Share of the group picked", inner, 10, 100, 5,
+        function() return M.Percent() end,
+        function(v) if ns.db then ns.db.memePct = v end end,
+        function(v) return string.format("%d%%", v) end)
+    mp.pct:SetPoint("TOPLEFT", 14, -62)
+
+    local cl = W.Text(card, 12, C.text)
+    cl:SetPoint("TOPLEFT", 14, -118)
+    cl:SetText("Post in")
+    mp.dd = W.Dropdown(card, 170, function() return M.ChannelLabel(M.Channel()) end, function()
+        local items = {}
+        for _, c in ipairs(M.CHANNELS) do items[#items + 1] = { key = c.key, label = c.label } end
+        return { items = items, onPick = function(it)
+            if ns.db then ns.db.memeChannel = it.key end
+            mp.dd:Refresh()
+        end }
+    end)
+    mp.dd:SetPoint("TOPLEFT", 90, -114)
+
+    mp.self = W.Toggle(card, "Include me in the draw", "Off = you cannot be picked.", inner,
+        function() return M.IncludeSelf() end,
+        function(v) if ns.db then ns.db.memeSelf = v and true or false end end)
+    mp.self:SetPoint("TOPLEFT", 14, -152)
+
+    mp.preview = W.Button(card, "Roll (only show me)", 170, function() M.Roll(false) end)
+    mp.preview:SetPoint("TOPLEFT", 14, -200)
+    mp.post = W.Button(card, "Roll and post", 150, function() M.Roll(true) end, true)
+    mp.post:SetPoint("LEFT", mp.preview, "RIGHT", 8, 0)
+
+    mp.out = W.Text(card, 11, C.text)
+    mp.out:SetPoint("TOPLEFT", 14, -240)
+    mp.out:SetWidth(inner)
+    mp.out:SetJustifyV("TOP")
+
+    -- ---------------------------------------------------------------- guild deaths
+    local D = ns.Deaths
+    local dc = W.Card(content, "Guild deaths", CW, 404)
+    dc:SetPoint("TOPLEFT", 0, -342)
+    local dh = W.Text(dc, 10, C.dim)
+    dh:SetPoint("TOPLEFT", 14, -32)
+    dh:SetWidth(inner)
+    dh:SetText("Everyone running Yessir Raid Tools in your guild announces their own death to the others. You get a chat line and a sound, and deaths are counted on the leaderboard below.")
+    mp.dOn = W.Toggle(dc, "Announce guild deaths", "Shows a line in your chat window whenever a guild member with the addon dies.", inner,
+        function() return D.On() end, function(v) if ns.db then ns.db.deathOn = v and true or false end end)
+    mp.dOn:SetPoint("TOPLEFT", 14, -62)
+    mp.dSound = W.Toggle(dc, "Play the sound", "Plays \"oh no\" on every death. Pick how loud with Sound Level below.", inner,
+        function() return D.SoundOn() end, function(v) if ns.db then ns.db.deathSound = v and true or false end end)
+    mp.dSound:SetPoint("TOPLEFT", 14, -104)
+    mp.dChat = W.Toggle(dc, "Show a line in my chat", "Prints who died, where, and the death number. Off keeps the chat window clean.", inner,
+        function() return D.ChatOn() end, function(v) if ns.db then ns.db.deathChat = v and true or false end end)
+    mp.dChat:SetPoint("TOPLEFT", 14, -146)
+    mp.dPost = W.Toggle(dc, "Post to guild chat", "Roasts or condoles in guild chat. Enable on one or two people only; others skip deaths already posted.", inner,
+        function() return D.PostOn() end, function(v) if ns.db then ns.db.deathPost = v and true or false end end)
+    mp.dPost:SetPoint("TOPLEFT", 14, -188)
+    local sl = W.Text(dc, 12, C.text)
+    sl:SetPoint("TOPLEFT", 14, -236)
+    sl:SetText("Guild chat tone")
+    mp.dStyle = W.Dropdown(dc, 190, function() return D.StyleLabel(D.Style()) end, function()
+        local items = {}
+        for _, c in ipairs(D.STYLES) do items[#items + 1] = { key = c.key, label = c.label } end
+        return { items = items, onPick = function(it) if ns.db then ns.db.deathStyle = it.key end mp.dStyle:Refresh() end }
+    end)
+    mp.dStyle:SetPoint("TOPLEFT", 130, -232)
+    local snl = W.Text(dc, 12, C.text)
+    snl:SetPoint("TOPLEFT", 14, -280)
+    snl:SetText("Sound Level")
+    mp.dFile = W.Dropdown(dc, 230, function() return D.SoundLabel(D.SoundKey()) end, function()
+        local items = {}
+        for _, c in ipairs(D.SOUNDS) do items[#items + 1] = { key = c.key, label = c.label } end
+        return { items = items, onPick = function(it)
+            if ns.db then ns.db.deathSoundFile = it.key end
+            mp.dFile:Refresh()
+            D.PlaySound(true)
+        end }
+    end)
+    mp.dFile:SetPoint("TOPLEFT", 130, -276)
+    mp.dPlay = W.Button(dc, "Play", 80, function() D.PlaySound(true) end)
+    mp.dPlay:SetPoint("LEFT", mp.dFile, "RIGHT", 8, 0)
+    mp.dTest = W.Button(dc, "Test the announcement", 190, function() D.Test() end)
+    mp.dTest:SetPoint("TOPLEFT", 14, -316)
+    mp.dBoard = W.Button(dc, "Post leaderboard to guild", 200, function() D.PostBoard() end, true)
+    mp.dBoard:SetPoint("LEFT", mp.dTest, "RIGHT", 8, 0)
+    local dn = W.Text(dc, 10, C.dim)
+    dn:SetPoint("TOPLEFT", 14, -354)
+    dn:SetWidth(inner)
+    dn:SetText("Only players with the addon are counted, from the day they installed it. During a boss fight the message waits until the fight is over.")
+
+    -- ---------------------------------------------------------------- custom lines
+    local cc = W.Card(content, "Custom roasts and condolences", CW, 420)
+    cc:SetPoint("TOPLEFT", 0, -(342 + 416))
+    local ch = W.Text(cc, 10, C.dim)
+    ch:SetPoint("TOPLEFT", 14, -32)
+    ch:SetWidth(inner)
+    ch:SetText("Add your own lines for the guild chat posts. {name} is the player, {n} their death number. Fill in \"Only for\" to make a line for one player only; it is then used most of the time when that player dies.")
+    mp.cText = W.Input(cc, inner, false)
+    mp.cText:SetPoint("TOPLEFT", 14, -68)
+    mp.cText.edit:SetMaxLetters(200)
+    local wl = W.Text(cc, 12, C.text)
+    wl:SetPoint("TOPLEFT", 14, -108)
+    wl:SetText("Only for")
+    mp.cWho = W.Input(cc, 150, false)
+    mp.cWho:SetPoint("TOPLEFT", 80, -102)
+    local function addLine(kind)
+        local ok, err = D.AddCustom(kind, mp.cText.edit:GetText(), mp.cWho.edit:GetText())
+        if ok then
+            mp.cText.edit:SetText("") mp.cWho.edit:SetText("")
+            mp.cMsg:SetText("Added.")
+        else
+            mp.cMsg:SetText(err or "Could not add that.")
+        end
+    end
+    mp.cRoast = W.Button(cc, "Add as roast", 120, function() addLine("ROAST") end, true)
+    mp.cRoast:SetPoint("LEFT", mp.cWho, "RIGHT", 12, 0)
+    mp.cSym = W.Button(cc, "Add as condolence", 150, function() addLine("SYMPATHY") end)
+    mp.cSym:SetPoint("LEFT", mp.cRoast, "RIGHT", 8, 0)
+    mp.cMsg = W.Text(cc, 10, C.dim)
+    mp.cMsg:SetPoint("TOPLEFT", 14, -138)
+    mp.cMsg:SetWidth(inner)
+    mp.cRows = {}
+    for i = 1, CUSTOM_ROWS do
+        local r = CreateFrame("Frame", nil, cc)
+        r:SetSize(inner, ROW_H)
+        r:SetPoint("TOPLEFT", 14, -160 - (i - 1) * ROW_H)
+        r.tag = W.Text(r, 10, C.dim)
+        r.tag:SetPoint("LEFT", 0, 0)
+        r.tag:SetWidth(86)
+        r.text = W.Text(r, 11, C.text)
+        r.text:SetPoint("LEFT", 90, 0)
+        r.text:SetWidth(inner - 90 - 80)
+        if r.text.SetWordWrap then r.text:SetWordWrap(false) end
+        r.del = W.Button(r, "Remove", 70, function() D.RemoveCustom(r.idx) end)
+        r.del:SetPoint("RIGHT", 0, 0)
+        mp.cRows[i] = r
+    end
+    mp.cEmpty = W.Text(cc, 11, C.dim)
+    mp.cEmpty:SetPoint("TOPLEFT", 14, -164)
+    mp.cEmpty:SetText("No custom lines yet.")
+
+    -- ---------------------------------------------------------------- leaderboard
+    local lb = W.Card(content, "Deaths leaderboard", CW, 60 + ROWS * ROW_H + 50)
+    lb:SetPoint("TOPLEFT", 0, -(342 + 416 + 432))
+    mp.rows = {}
+    for _, h in ipairs({ { "#", 0 }, { "PLAYER", 30 }, { "DEATHS", 230 }, { "LAST DEATH", 310 } }) do
+        local t = W.Text(lb, 10, C.dim)
+        t:SetPoint("TOPLEFT", 14 + h[2], -32)
+        t:SetText(h[1])
+    end
+    for i = 1, ROWS do
+        local r = CreateFrame("Frame", nil, lb)
+        r:SetSize(inner, ROW_H)
+        r:SetPoint("TOPLEFT", 14, -48 - (i - 1) * ROW_H)
+        r.rank = W.Text(r, 11, C.dim)
+        r.rank:SetPoint("LEFT", 0, 0)
+        r.who = W.Text(r, 11, C.text)
+        r.who:SetPoint("LEFT", 30, 0)
+        r.who:SetWidth(190)
+        r.n = W.Text(r, 11, C.text)
+        r.n:SetPoint("LEFT", 230, 0)
+        r.last = W.Text(r, 11, C.dim)
+        r.last:SetPoint("LEFT", 310, 0)
+        r.last:SetWidth(inner - 316)
+        mp.rows[i] = r
+    end
+    mp.empty = W.Text(lb, 11, C.dim)
+    mp.empty:SetPoint("TOPLEFT", 14, -52)
+    mp.empty:SetText("No deaths recorded yet. They show up here as guild members die.")
+    mp.reset = W.Button(lb, "Reset leaderboard", 150, function()
+        W.Confirm("Clear the deaths leaderboard?", function() D.Reset() end)
+    end)
+    mp.reset:SetPoint("BOTTOMRIGHT", -14, 12)
+    mp.scroll:SetContentHeight(342 + 416 + 432 + 60 + ROWS * ROW_H + 50 + 8)
+end
+
+function ns.RefreshMeme()
+    if not mp.pct then return end
+    mp.pct:Refresh() mp.dd:Refresh() mp.self:Refresh()
+    mp.out:SetText(M.last and table.concat(M.last, "\n") or "")
+    local D = ns.Deaths
+    local cl = D.CustomList()
+    mp.cEmpty:SetShown(#cl == 0)
+    for i = 1, CUSTOM_ROWS do
+        local r, e = mp.cRows[i], cl[i]
+        if e then
+            r:Show()
+            r.idx = i
+            r.tag:SetText((e.kind == "ROAST" and "Roast" or "Condolence") .. (e.who and (" - " .. e.who) or ""))
+            r.text:SetText(e.text)
+        else
+            r:Hide()
+        end
+    end
+    mp.dOn:Refresh() mp.dSound:Refresh() mp.dChat:Refresh() mp.dPost:Refresh() mp.dStyle:Refresh() mp.dFile:Refresh()
+    local top = D.Top(ROWS)
+    mp.empty:SetShown(#top == 0)
+    for i = 1, ROWS do
+        local r, e = mp.rows[i], top[i]
+        if e then
+            r:Show()
+            r.rank:SetText(tostring(i))
+            r.who:SetText(D.Colored(e.name or "?", e.class))
+            r.n:SetText(tostring(e.count or 0))
+            local when = (date and e.t and e.t > 0) and date("%d %b %H:%M", e.t) or ""
+            r.last:SetText((e.zone and e.zone ~= "" and (e.zone .. "  ") or "") .. when)
+        else
+            r:Hide()
+        end
+    end
+end
+
+ns.RegisterPage({ key = "meme", label = "Meme", title = "Meme", sub = "Virgin tracker and guild deaths.", order = 130,
+    build = build, refresh = function() ns.RefreshMeme() end })

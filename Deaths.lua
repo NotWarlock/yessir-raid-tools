@@ -1,0 +1,480 @@
+-- Deaths.lua: guild death announcements, a deaths leaderboard and an "oh no" sound (part of the Meme page).
+-- Detection: the game has no guild death event here and addons cannot read the combat log, so every player running
+-- Yessir Raid Tools announces their own death to the other addon users in the guild over addon messages (kind D).
+-- The leaderboard therefore counts deaths of people who run the addon, from the day you installed it.
+local addonName, ns = ...
+
+local D = {}
+ns.Deaths = D
+
+local MEDIA = "Interface\\AddOns\\" .. addonName .. "\\Media\\"
+-- Sound Level: the same clip at different loudness, picked on the Meme page.
+D.SOUNDS = {
+    { key = "orig",      label = "Soxxii",      file = "oh_no_orig.ogg" },
+    { key = "selfboost", label = "Classic",     file = "oh_no_selfboost.ogg" },
+    { key = "boosted",   label = "Classic+",    file = "oh_no_boosted.ogg" },
+    { key = "comp",      label = "Classic++",   file = "oh_no_comp.ogg" },
+    { key = "loud",      label = "Grandpa",     file = "oh_no_loud.ogg" },
+    { key = "max",       label = "Benjamin?",   file = "oh_no_max.ogg" },
+}
+function D.SoundKey()
+    local k = ns.db and ns.db.deathSoundFile
+    for _, x in ipairs(D.SOUNDS) do if x.key == k then return k end end
+    return "comp"
+end
+function D.SoundLabel(key)
+    for _, x in ipairs(D.SOUNDS) do if x.key == key then return x.label end end
+    return "Classic++"
+end
+local function soundPath()
+    local k = D.SoundKey()
+    for _, x in ipairs(D.SOUNDS) do if x.key == k then return MEDIA .. x.file end end
+    return MEDIA .. "oh_no_comp.ogg"
+end
+local TAG = "[YRT] "
+
+D.STYLES = {
+    { key = "MIX",      label = "Mix of both" },
+    { key = "ROAST",    label = "Make fun of them" },
+    { key = "SYMPATHY", label = "Condolences" },
+}
+
+local ROAST = {
+    "{name} has died. Skill issue.",
+    "RIP {name}. Death #{n}. The floor is undefeated.",
+    "{name} found the floor again.",
+    "Oh no. {name} is dead. Anyway.",
+    "{name} has left the chat (feet first).",
+    "{name} died. Nobody is surprised.",
+    "Another one: {name}. That is death #{n} on the board.",
+    "{name} was defeated by gravity, a mob, or just vibes.",
+    "Press F to doubt {name}'s gameplay.",
+    "{name} tried their best. Their best was not very good.",
+    "Breaking news: {name} is dead again. More at 11.",
+    "{name} speedran the graveyard run.",
+    "Death #{n} for {name}. Is that a personal best?",
+    "{name} just discovered what the red bar means.",
+    "{name} pressed the wrong button. Then died.",
+    "Thoughts and prayers for {name}'s repair bill.",
+    "{name} has gone to a better place: the spirit healer.",
+    "{name} is doing floor-based content again.",
+    "{name} read the guide and still did that.",
+    "Somebody tell {name} that dying is not a rotation.",
+    "{name} stood in it. They always stand in it.",
+    "{name} is the reason we have a leaderboard.",
+    "{name} dying is the most reliable thing in this guild.",
+    "Autopsy report for {name}: lacked talent.",
+    "{name} saw the danger and chose violence. Violence won.",
+    "{name} has been voted off the island.",
+    "{name} logged in just to die. Respect, kind of.",
+    "{name} has entered the chat as a ghost.",
+    "{name} fell for it. Again.",
+    "{name} had one job. It was not this.",
+    "Congratulations {name} on death #{n}. Mom must be so proud.",
+    "{name} is taking the scenic route to the spirit healer.",
+    "{name} has gone AFK, permanently, for about a minute.",
+    "I would say {name} did their best, but I watched it happen.",
+    "Fun fact: {name} cannot heal themselves out of that. Nobody can.",
+    "{name} wiped the whole guild's hopes. Mostly their own.",
+    "{name} is now training to be a corpse. Going well.",
+    "That was not a strategy, {name}. That was an accident.",
+    "{name} has been outplayed by the environment.",
+    "Cause of death for {name}: being {name}.",
+    "{name} is a legend. A legend of dying, mostly.",
+    "{name} made the leaderboard climb look easy.",
+    "Looks like {name} ran out of hit points. Rookie mistake.",
+    "{name} ate dirt. Again.",
+    "{name} went down swinging. Well, flailing.",
+    "Is {name} okay? Asking for the repair NPC.",
+    "{name} died so the rest of us could laugh.",
+    "{name} is currently being recycled.",
+    "{name}: 0 health, 100% confidence.",
+    "{name} would like you all to know that was on purpose.",
+}
+local SYMPATHY = {
+    "Rest in peace, {name}. You will be missed (for about 10 seconds).",
+    "Our thoughts are with {name}. Press F.",
+    "{name} has fallen. A moment of silence, please.",
+    "Sorry for your loss, {name}. Release spirit, it gets better.",
+    "{name}, you did your best. Probably.",
+    "F in chat for {name}. Death #{n}.",
+    "Chin up, {name}. The spirit healer is always there for you.",
+    "We believe in you, {name}. Go get back up.",
+    "Take your time, {name}. The corpse run will wait.",
+    "Hugs for {name}. Death #{n} hurts.",
+    "{name}, that could have happened to anyone. Well, almost anyone.",
+    "No shame, {name}. Everybody dies sometime.",
+    "Tough break, {name}. Dust yourself off.",
+    "Sending a virtual hug to {name}.",
+    "{name} will rise again. They always do.",
+    "Don't be hard on yourself, {name}. Be hard on the boss.",
+    "Gone but not forgotten, {name}. Back in a minute.",
+    "{name}, we have all been there. Mostly {name}, though.",
+    "A single tear for {name}.",
+    "Hang in there, {name}. You are loved. And dead.",
+    "{name} fought bravely. We will remember it fondly.",
+    "Rest easy, {name}. We will drop a rez on you eventually.",
+    "It was a good run, {name}. A short one, but good.",
+    "{name}, we are proud of you. Get up and try again.",
+    "Light a candle for {name}. Then run back.",
+    "Every death is a lesson, {name}. This one was expensive.",
+    "Condolences to {name}'s armor durability.",
+    "{name}, the guild is behind you. Mostly at a safe distance.",
+    "You will be back stronger, {name}. Or at least back.",
+    "{name} gave it everything. Everything was not enough.",
+    "A moment of silence for {name}. Fine, half a moment.",
+    "We forgive you, {name}. This time.",
+    "Be strong, {name}. The ghost life is not forever.",
+    "{name}, you were the best at what you did. Dying.",
+    "Not your fault, {name}. Probably lag.",
+    "{name} is resting. Peacefully. Loudly.",
+    "Keep your head up, {name}. Preferably attached.",
+    "We will get through this together, {name}.",
+    "{name}, thank you for your service. And your repair bill.",
+    "It is okay to cry, {name}. Then run back.",
+    "Respect for {name}. Not everyone dies this heroically.",
+    "Cheer up, {name}. At least the loading screen is short.",
+    "{name} has earned a rest. A short rest.",
+    "The guild mourns {name}. Briefly. Sincerely.",
+    "Take a breath, {name}. You have got this.",
+    "Don't give up, {name}. The next try will go better. Statistically.",
+    "Say a prayer for {name}'s corpse run.",
+    "{name}, you are more than your death count. Slightly.",
+    "{name}, we miss you already. Please hurry.",
+    "Flowers for {name}. Mostly dandelions.",
+}
+
+local function db() return ns.db or {} end
+local function now() return (GetTime and GetTime()) or 0 end
+
+function D.On() return db().deathOn ~= false end
+function D.SoundOn() return db().deathSound ~= false end
+function D.ChatOn() return db().deathChat == true end
+-- The game master volume is raised to full while the clip plays (then put back); loudness is picked with Sound Level.
+function D.Volume() return 100 end
+function D.PostOn() return db().deathPost == true end
+function D.Style()
+    local s = db().deathStyle
+    for _, x in ipairs(D.STYLES) do if x.key == s then return s end end
+    return "MIX"
+end
+function D.StyleLabel(key)
+    for _, x in ipairs(D.STYLES) do if x.key == key then return x.label end end
+    return "Mix of both"
+end
+
+local function board()
+    if not ns.db then return {} end
+    ns.db.deathBoard = ns.db.deathBoard or {}
+    return ns.db.deathBoard
+end
+
+-- Sorted leaderboard rows: { name, class, count, zone, level, t }.
+function D.Top(n)
+    local out = {}
+    for _, e in pairs(board()) do out[#out + 1] = e end
+    table.sort(out, function(a, b)
+        if (a.count or 0) ~= (b.count or 0) then return (a.count or 0) > (b.count or 0) end
+        return (a.t or 0) > (b.t or 0)
+    end)
+    if n then for i = #out, n + 1, -1 do out[i] = nil end end
+    return out
+end
+
+function D.Reset() if ns.db then ns.db.deathBoard = {} end if ns.RefreshMeme then ns.RefreshMeme() end end
+
+-- ------------------------------------------------------------------ custom lines
+-- Your own roasts and condolences, saved with your settings. A line can be for one player only ("Only for"): it is
+-- then picked most of the time when that player dies. {name} and {n} (death number) work inside a line.
+local MAX_CUSTOM, MAX_LEN = 20, 200
+
+function D.CustomList()
+    if not ns.db then return {} end
+    if type(ns.db.deathCustom) ~= "table" then ns.db.deathCustom = {} end
+    return ns.db.deathCustom
+end
+
+function D.AddCustom(kind, text, who)
+    if kind ~= "ROAST" and kind ~= "SYMPATHY" then return false, "Pick roast or condolence." end
+    text = string.gsub(tostring(text or ""), "[%c|]", " ")
+    text = string.gsub(text, "^%s+", "")
+    text = string.gsub(text, "%s+$", "")
+    if text == "" then return false, "Type the line first." end
+    if #text > MAX_LEN then return false, string.format("That line is too long (%d characters, the limit is %d).", #text, MAX_LEN) end
+    local list = D.CustomList()
+    if #list >= MAX_CUSTOM then return false, string.format("You can keep %d custom lines. Remove one first.", MAX_CUSTOM) end
+    who = string.gsub(tostring(who or ""), "[%c|]", "")
+    who = string.gsub(who, "^%s+", "")
+    who = string.gsub(who, "%s+$", "")
+    local entry = { kind = kind, text = text }
+    if who ~= "" then entry.who = string.lower(string.match(who, "^[^-]+") or who) end
+    list[#list + 1] = entry
+    if ns.RefreshMeme then ns.RefreshMeme() end
+    return true
+end
+
+function D.RemoveCustom(i)
+    local list = D.CustomList()
+    if list[i] then table.remove(list, i) end
+    if ns.RefreshMeme then ns.RefreshMeme() end
+end
+
+-- Roasts that only make sense when the player who died is in my party or raid.
+local GROUP_ROAST = {
+    "{name} died because of the healer conspiracy to not heal them.",
+}
+local GROUP_CHANCE = 0.35
+
+function D.InMyGroup(name)
+    if not (IsInGroup and IsInGroup()) or not ns.ReadGroup then return false end
+    local key = string.lower(tostring(name or ""))
+    local me = ns.PlayerKey and ns.PlayerKey()
+    if key == "" or key == me then return false end
+    local ok, list = pcall(ns.ReadGroup)
+    if not ok or type(list) ~= "table" then return false end
+    for _, c in ipairs(list) do
+        if c.name == key then return true end
+    end
+    return false
+end
+
+function D.Line(name, count, style)
+    style = style or D.Style()
+    local key = string.lower(tostring(name or ""))
+    local custom = D.CustomList()
+    local vals = { name = tostring(name), n = tostring(count or 1) }
+    local function fill(l) return (string.gsub(l, "{(%a+)}", function(k) return vals[k] end)) end
+    -- lines made for this exact player come first
+    local mine = {}
+    for _, c in ipairs(custom) do
+        if c.who == key and (style == "MIX" or c.kind == style) then mine[#mine + 1] = c.text end
+    end
+    if #mine > 0 and math.random() < 0.7 then return fill(mine[math.random(1, #mine)]) end
+    local kind = style
+    if kind ~= "ROAST" and kind ~= "SYMPATHY" then kind = (math.random(2) == 1) and "ROAST" or "SYMPATHY" end
+    local pool = {}
+    if kind == "ROAST" and math.random() < GROUP_CHANCE and D.InMyGroup(name) then
+        return fill(GROUP_ROAST[math.random(1, #GROUP_ROAST)])
+    end
+    for _, l in ipairs(kind == "ROAST" and ROAST or SYMPATHY) do pool[#pool + 1] = l end
+    for _, c in ipairs(custom) do
+        if c.kind == kind and not c.who then pool[#pool + 1] = c.text end
+    end
+    return fill(pool[math.random(1, #pool)])
+end
+D.COUNTS = { #ROAST, #SYMPATHY }
+
+local lastSound = 0
+local savedMaster, restoreToken = nil, 0
+-- Plays any addon sound file with the master volume raised to full while it plays (restored 5 s after the last clip).
+-- Returns the result of PlaySoundFile.
+function D.PlayFile(path)
+    if not PlaySoundFile then return false end
+    local canScale = type(GetCVar) == "function" and type(SetCVar) == "function"
+    if canScale then
+        if savedMaster == nil then savedMaster = tonumber(GetCVar("Sound_MasterVolume")) end
+        if savedMaster then pcall(SetCVar, "Sound_MasterVolume", tostring(D.Volume() / 100)) end
+    end
+    local ok, willPlay = pcall(PlaySoundFile, path, "Master")
+    if canScale and savedMaster then
+        restoreToken = restoreToken + 1
+        local mine = restoreToken
+        local function restore()
+            if mine == restoreToken and savedMaster ~= nil then
+                pcall(SetCVar, "Sound_MasterVolume", tostring(savedMaster))
+                savedMaster = nil
+            end
+        end
+        if C_Timer and C_Timer.After then C_Timer.After(5, restore) else restore() end
+    end
+    return ok and willPlay ~= false
+end
+
+function D.PlaySound(force)
+    if not ((D.SoundOn() or force) and PlaySoundFile) then return end
+    local t = now()
+    if t - lastSound < 3 and not force then return end
+    lastSound = t
+    if D.Volume() <= 0 then return end
+    D.PlayFile(soundPath())
+end
+
+local function colored(name, class)
+    local hex = ns.ClassHex and ns.ClassHex(class)
+    if hex then return "|cff" .. hex .. name .. "|r" end
+    return name
+end
+D.Colored = colored
+
+-- ------------------------------------------------------------------ guild chat posting
+local recentPost, pending, postedAt, lastPoster = {}, {}, 0, nil
+local myLastPost = -1e9
+
+local function hash(str)
+    local h = 5381
+    for i = 1, #str do h = (h * 33 + string.byte(str, i)) % 1000003 end
+    return h
+end
+
+local function guildSend(text)
+    local send = (C_ChatInfo and C_ChatInfo.SendChatMessage) or SendChatMessage
+    if send and IsInGuild and IsInGuild() then pcall(send, text, "GUILD") end
+end
+
+-- Only one player roasts a death. Every poster waits a different time, derived from the dead player's name, the
+-- death number and their own name, so the turn moves around between them. Someone who just posted waits longer, and
+-- whoever posted last time waits a little longer too. The first post arrives, the rest see it and stay quiet.
+local function maybePost(name, count)
+    if not D.PostOn() or not (IsInGuild and IsInGuild()) then return end
+    local key = string.lower(name)
+    local me = ns.PlayerKey and ns.PlayerKey() or "me"
+    pending[key] = true
+    local delay = 1.5 + (hash(key .. count .. me) % 1000) / 1000 * 4
+    if now() - myLastPost < 120 then delay = delay + 3 end
+    if lastPoster and lastPoster == me then delay = delay + 1.5 end
+    local function go()
+        pending[key] = nil
+        local t = now()
+        if recentPost[key] and t - recentPost[key] < 10 then return end
+        if t - postedAt < 6 then return end      -- one shame post at a time; wipes do not flood guild chat
+        postedAt = t
+        recentPost[key] = t
+        myLastPost = t
+        lastPoster = me
+        guildSend(TAG .. D.Line(name, count))
+    end
+    if C_Timer and C_Timer.After then C_Timer.After(delay, go) else go() end
+end
+
+function D.OnGuildChat(text, sender)
+    if type(text) ~= "string" or string.sub(text, 1, #TAG) ~= TAG then return end
+    local base = sender and (ns.BaseName and ns.BaseName(sender) or string.match(sender, "^[^-]+"))
+    if base and ns.PlayerKey and string.lower(base) == ns.PlayerKey() then return end
+    local t = now()
+    postedAt = t                                   -- someone else is posting: hold off for a few seconds
+    lastPoster = base and string.lower(base) or lastPoster
+    local low = string.lower(text)
+    for key in pairs(pending) do
+        if string.find(low, key, 1, true) then recentPost[key] = t end
+    end
+end
+
+-- ------------------------------------------------------------------ recording a death
+local seen = {}
+-- fake = a test: announces and plays the sound but is not counted or posted.
+function D.Record(name, class, level, zone, isSelf, fake)
+    if not name or name == "" then return end
+    local key = string.lower(name)
+    local t = now()
+    if not fake then
+        if seen[key] and t - seen[key] < 8 then return end
+        seen[key] = t
+    end
+    local count = 1
+    if not fake then
+        local b = board()
+        local e = b[key] or { name = name, count = 0 }
+        e.name, e.class = name, class or e.class
+        e.count = (e.count or 0) + 1
+        e.zone, e.level = zone, level
+        e.t = (time and time()) or 0
+        b[key] = e
+        count = e.count
+        -- keep the saved board and the in-memory dedupe tables small (people leave the guild, names pile up)
+        local n = 0
+        for _ in pairs(b) do n = n + 1 end
+        if n > 300 then
+            local oldK, oldT
+            for k, v in pairs(b) do
+                if k ~= key and (not oldT or (v.t or 0) < oldT) then oldK, oldT = k, v.t or 0 end
+            end
+            if oldK then b[oldK] = nil end
+        end
+        for k, when in pairs(seen) do if t - when > 60 then seen[k] = nil end end
+        for k, when in pairs(recentPost) do if t - when > 60 then recentPost[k] = nil end end
+    else
+        local e = board()[key]
+        count = ((e and e.count) or 0) + 1
+    end
+    if D.On() then
+        local where = ""
+        if level and level > 0 then where = where .. string.format(" at level %d", level) end
+        if zone and zone ~= "" then where = where .. " in " .. zone end
+        if D.ChatOn() or fake then
+            ns.Print(string.format("|cffff5555Guild death:|r %s died%s. Death #%d.%s", colored(name, class), where, count,
+                fake and " (test)" or ""))
+        end
+        D.PlaySound()
+        if not fake and not isSelf then maybePost(name, count) end
+    end
+    if ns.RefreshMeme then ns.RefreshMeme() end
+end
+
+function D.Test()
+    local p = ns.PlayerKey and ns.PlayerKey() or "You"
+    local name = (UnitName and UnitName("player")) or p
+    local _, class = (UnitClass and UnitClass("player"))
+    local zone = (GetZoneText and GetZoneText()) or ""
+    local saved = db().deathOn
+    D.Record(name, class, (UnitLevel and UnitLevel("player")) or 0, zone, true, true)
+    if saved == false then ns.Print("Death announcements are switched off, so the test stayed quiet.") end
+end
+
+-- ------------------------------------------------------------------ sending my own death
+local function inLockdown()
+    return C_ChatInfo and C_ChatInfo.InChatMessagingLockdown and C_ChatInfo.InChatMessagingLockdown()
+end
+
+local function announce(payload, tries)
+    if not (IsInGuild and IsInGuild()) then return end
+    if inLockdown() then
+        -- encounters block addon messages; try again until the fight is over
+        if (tries or 0) < 60 and C_Timer and C_Timer.After then C_Timer.After(5, function() announce(payload, (tries or 0) + 1) end) end
+        return
+    end
+    ns.SendPayload("D", payload, "GUILD")
+end
+
+function D.OnOwnDeath()
+    local name = (UnitName and UnitName("player")) or ""
+    local class = select(2, UnitClass("player"))
+    local level = (UnitLevel and UnitLevel("player")) or 0
+    local zone = string.gsub((GetZoneText and GetZoneText()) or "", "[;~]", ",")
+    D.Record(name, class, level, zone, true, false)
+    if D.On() then announce(string.format("%d;%s;%s", level, class or "", ns.Esc(zone))) end
+end
+
+ns.OnPayload.D = function(sender, channel, payload)
+    if channel ~= "GUILD" or not D.On() then return end
+    local level, class, zone = string.match(payload or "", "^(%d+);(%u*);([^;]*)")
+    if not level then return end
+    zone = ns.Unesc(zone)
+    if #zone > 60 then zone = string.sub(zone, 1, 60) end
+    if class == "" then class = nil end
+    D.Record(sender, class, tonumber(level), zone, false, false)
+end
+
+-- ------------------------------------------------------------------ leaderboard output
+function D.Print()
+    local top = D.Top(10)
+    if #top == 0 then ns.Print("No deaths recorded yet.") return end
+    ns.Print("Deaths leaderboard:")
+    for i, e in ipairs(top) do ns.Print(string.format("%d. %s - %d", i, colored(e.name, e.class), e.count or 0)) end
+end
+
+function D.PostBoard()
+    if not (IsInGuild and IsInGuild()) then ns.Print("You are not in a guild.") return end
+    local top = D.Top(5)
+    if #top == 0 then ns.Print("No deaths recorded yet.") return end
+    local parts = {}
+    for i, e in ipairs(top) do parts[#parts + 1] = string.format("%d. %s (%d)", i, e.name, e.count or 0) end
+    guildSend(TAG .. "Deaths leaderboard: " .. table.concat(parts, ", "))
+end
+
+local f = CreateFrame("Frame")
+f:SetScript("OnEvent", function(_, event, ...)
+    if event == "PLAYER_DEAD" then D.OnOwnDeath()
+    elseif event == "CHAT_MSG_GUILD" then D.OnGuildChat(...) end
+end)
+pcall(f.RegisterEvent, f, "PLAYER_DEAD")
+pcall(f.RegisterEvent, f, "CHAT_MSG_GUILD")

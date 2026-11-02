@@ -1,0 +1,36 @@
+YESSIR RAID TOOLS - CHANGELOG
+(newest first; 0.5.7 and earlier were the first public builds)
+
+v1.0.14  Timers page tidied: Break picture moved next to the break timer, voice settings (voice on/off, Countdown voice, Sound Level, Test voice) in their own card, battle res tracker below it; Test voice no longer overlaps the card edge.
+v1.0.13  second countdown voice (Gildown) and a Countdown voice selector on the Timers page: pick a voice or "Mix them all" (a random voice for every number). Same six Sound Levels. Clips moved to Sounds/<voice>/<level>/. Gildown has no pull call, so the pull call comes from another voice.
+v1.0.12  cleanup: removed unused functions and the one-time import from the old "WoW Forever Raid Planner" saved variables (WFRPDB); README tidied and the version history moved to this file.
+v1.0.11  updated Media/break1.tga (your edited version).
+v1.0.10  break pictures renamed; Random picks a new picture each break (never the same twice in a row) and "Kohler..." is a roughly 3% mega rare.
+v1.0.9  removed the Coffee and Be right back pictures.
+v1.0.8  new break picture Media/break1.tga (wide, shown at 300 px).
+v1.0.7  break picture files renamed Media/break2.tga to break5.tga.
+v1.0.6  four more break pictures.
+v1.0.5  choose the break picture (Gauntlet, the other pictures, random, or none) on the Timers page; add your own in Timers.lua (T.PICS).
+v1.0.4  a picture (Media/break.tga) shows under the break timer during breaks; switch on the Timers page.
+v1.0.3  no tooltip on the Rebirth icon while you are in combat.
+v1.0.2  the battle res tracker is now a resizable Rebirth icon (drag the corner; position and size saved) with the names of the druids who can cast it listed under it; greyed out when no druid is ready or there are none; hover for every druid's cooldown.
+v1.0.1  the battle res tracker is now always on screen when ticked (it used to hide when solo, in a party, or with no druids; "Only in a raid group" is off by default and says "No druids in your group" when empty). New "Lock position" switch and "Reset position" button; drag it to move.
+v1.0.0  release build. Full pass over every module: no global leaks (only the slash commands, saved variables and the addon-compartment hook), no per-frame scripts running while idle (timers, tickers and event watchers start only when needed and stop when done), send queue and receive buffers expire, saved lists are capped (notes, loot 300, encounter history, invite log 12, death board 300).
+v0.5.26  the voice countdown (5-4-3-2-1 and the pull call) now has the same six Sound Levels as the death sound, loud to the same levels, and raises the game master volume while it plays; the Sound Level dropdown is on both the Timers and Meme pages (one shared setting; clips in Sounds/<level>/).
+v0.5.25  the end of the countdown clip plays when a pull timer hits zero (Sounds/pull.ogg; follows the Voice countdown switch).
+v0.5.24  new recorded countdown voice (Sounds/1-5.ogg cut from the supplied clip); battle res tracker no longer runs an every-frame update (1 s ticker only while shown, cast events only while grouped); roster redraws are merged; timer bar redraws less.
+v0.5.23  default Sound Level is Classic++.
+v0.5.22  "Sound Level" picks how loud the death sound is (Soxxii, Classic, Classic+, Classic++, Grandpa, Benjamin?) and replaces the volume slider; the game master volume is raised to full while it plays.
+v0.5.21  all sound versions cut at the end of the voice (2.15 s); the old tail was only boosted hiss.
+v0.5.20  sounds trimmed to 3.72 s.
+v0.5.19  temporary sound selector (six loudness versions) with a Play button.
+v0.5.18  oh_no.ogg replaced with Z's boosted file.
+v0.5.17  earlier replacement.
+v0.5.16  dropdown menus are sized to their list (a 3-item menu is 3 rows tall, as wide as its button).
+v0.5.15  group-only zinger ("died because of the healer conspiracy to not heal them") used about a third of the time for roasts when the dead player is in your party or raid.
+v0.5.14  custom roasts and condolences (up to 20, optionally for one player only; {name} and {n} work).
+v0.5.13  50 roasts and 50 condolences. Killer tracking was tried and removed (the client's combat text could not be read reliably).
+v0.5.10  the volume slider now sets the game master volume while the clip plays (restored after), so 100% is loud even if the game is at 10%.
+v0.5.9  the clip is compressed and normalised to about -11 LUFS (far louder).
+v0.5.8  sound volume slider (default 100%, clip is louder), the chat line is now optional (off)
+v0.5.7   first public build: Meme page (virgin tracker, guild deaths), out-of-date notice, notes quick insert, Groups, Loot, Fights, Timers (pull/break, voice), battle res tracker, /pull and /break chaining, 960x700 window.

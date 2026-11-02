@@ -1,0 +1,151 @@
+-- PageGroups.lua: the "Groups" page. Saved raid group layouts.
+local addonName, ns = ...
+local W = ns.W
+local C = W.C
+local PAGE_W, BODY_H = ns.PAGE_W, ns.BODY_H
+local G = ns.Groups
+
+local gp = { rows = {} }
+ns.ui.groups = gp
+local sel
+local ROWS = 10
+local LIST_W = 230
+
+local function hexOf(class)
+    return (ns.ClassHex and class and ns.ClassHex(class)) or "ffffff"
+end
+
+local function build(page)
+    local list = W.Card(page, "Saved layouts", LIST_W, BODY_H)
+    list:SetPoint("TOPLEFT", 0, 0)
+    for i = 1, ROWS do
+        local b = CreateFrame("Button", nil, list)
+        b:SetSize(LIST_W - 2, 32)
+        b:SetPoint("TOPLEFT", 1, -32 - (i - 1) * 33)
+        b.bg = W.Rect(b, "BACKGROUND", { 1, 1, 1, 0 })
+        b.bg:SetAllPoints()
+        b.bar = b:CreateTexture(nil, "ARTWORK")
+        b.bar:SetPoint("TOPLEFT", 0, 0)
+        b.bar:SetPoint("BOTTOMLEFT", 0, 0)
+        b.bar:SetWidth(3)
+        b.title = W.Text(b, 12, C.text)
+        b.title:SetPoint("TOPLEFT", 12, -5)
+        b.title:SetWidth(LIST_W - 28)
+        b.sub = W.Text(b, 10, C.dim)
+        b.sub:SetPoint("TOPLEFT", 12, -19)
+        b.sub:SetWidth(LIST_W - 28)
+        b:SetScript("OnClick", function() sel = i ns.RefreshGroups() end)
+        gp.rows[i] = b
+    end
+    gp.empty = W.Text(list, 11, C.dim)
+    gp.empty:SetPoint("TOPLEFT", 14, -40)
+    gp.empty:SetWidth(LIST_W - 28)
+    gp.empty:SetText("Nothing saved yet. Set your raid groups up the way you like, name the layout on the right and save it.")
+
+    local EW = PAGE_W - LIST_W - 12
+    local inner = EW - 28
+    local card = W.Card(page, "Layout", EW, BODY_H)
+    card:SetPoint("TOPLEFT", LIST_W + 12, 0)
+
+    local nl = W.Text(card, 12, C.text)
+    nl:SetPoint("TOPLEFT", 14, -36)
+    nl:SetText("Save the current groups as")
+    gp.name = W.Input(card, 220, false)
+    gp.name:SetPoint("TOPLEFT", 14, -56)
+    gp.save = W.Button(card, "Save current groups", 170, function()
+        local layout, why = G.SaveCurrent(gp.name.edit:GetText())
+        if not layout then ns.Print(why or "Could not save.") return end
+        for i, s in ipairs(G.List()) do if s == layout then sel = i end end
+        ns.Print("Saved the layout \"" .. layout.name .. "\".")
+        ns.RefreshGroups()
+    end, true)
+    gp.save:SetPoint("LEFT", gp.name, "RIGHT", 8, 0)
+
+    gp.title = W.Text(card, 13, C.text)
+    gp.title:SetPoint("TOPLEFT", 14, -100)
+    gp.status = W.Text(card, 11, C.dim)
+    gp.status:SetPoint("TOPLEFT", 14, -120)
+    gp.status:SetWidth(inner)
+
+    gp.cols = {}
+    local CW = math.floor((inner - 3 * 8) / 4)
+    for g = 1, 8 do
+        local col, row = (g - 1) % 4, math.floor((g - 1) / 4)
+        local box = W.Box(card, C.input, C.border)
+        box:SetSize(CW, 150)
+        box:SetPoint("TOPLEFT", 14 + col * (CW + 8), -152 - row * 160)
+        local h = W.Text(box, 10, C.dim)
+        h:SetPoint("TOPLEFT", 8, -6)
+        h:SetText("GROUP " .. g)
+        local t = W.Text(box, 11, C.text)
+        t:SetPoint("TOPLEFT", 8, -22)
+        t:SetWidth(CW - 16)
+        t:SetJustifyV("TOP")
+        gp.cols[g] = t
+    end
+
+    gp.apply = W.Button(card, "Apply to raid", 140, function()
+        if sel then G.Apply(sel) end
+    end, true)
+    gp.apply:SetPoint("BOTTOMLEFT", 14, 14)
+    gp.del = W.Button(card, "Delete", 100, function()
+        local s = sel and G.List()[sel]
+        if not s then return end
+        W.Confirm("Delete the layout \"" .. s.name .. "\"?", function()
+            G.Delete(sel)
+            sel = nil
+            ns.RefreshGroups()
+        end)
+    end)
+    gp.del:SetPoint("LEFT", gp.apply, "RIGHT", 8, 0)
+    gp.note = W.Text(card, 10, C.dim)
+    gp.note:SetPoint("BOTTOMLEFT", 14, 52)
+    gp.note:SetText("Needs raid leader or assistant. Players who are not in the raid are skipped.")
+end
+
+function ns.RefreshGroups()
+    if not gp.name then return end
+    local l = G.List()
+    if sel and not l[sel] then sel = nil end
+    if not sel and l[1] then sel = 1 end
+    local r, g, b = W.Accent()
+    gp.empty:SetShown(#l == 0)
+    for i = 1, ROWS do
+        local row, s = gp.rows[i], l[i]
+        if s then
+            row:Show()
+            local n = 0 for _ in pairs(s.members or {}) do n = n + 1 end
+            row.title:SetText(s.name)
+            row.sub:SetText(n .. " players")
+            if i == sel then
+                row.bg:SetColorTexture(r, g, b, 0.12)
+                row.bar:SetColorTexture(r, g, b, 1)
+            else
+                row.bg:SetColorTexture(1, 1, 1, 0)
+                row.bar:SetColorTexture(0, 0, 0, 0)
+            end
+        else
+            row:Hide()
+        end
+    end
+    local s = sel and l[sel]
+    gp.title:SetText(s and s.name or "")
+    if s then
+        local st = G.Status(s)
+        local txt = string.format("%d in the right group, %d to move, %d not in the raid", st.ok, st.move, st.missing)
+        if #st.missingNames > 0 then txt = txt .. ": " .. table.concat(st.missingNames, ", ") end
+        gp.status:SetText(txt)
+        local by = G.ByGroup(s)
+        for gi = 1, 8 do
+            local lines = {}
+            for _, m in ipairs(by[gi]) do lines[#lines + 1] = "|cff" .. hexOf(m.class) .. (m.d or "?") .. "|r" end
+            gp.cols[gi]:SetText(table.concat(lines, "\n"))
+        end
+    else
+        gp.status:SetText("")
+        for gi = 1, 8 do gp.cols[gi]:SetText("") end
+    end
+end
+
+ns.RegisterPage({ key = "groups", label = "Groups", title = "Raid groups", sub = "Save the raid group layout and put it back with one click.", order = 52,
+    build = build, refresh = function() ns.RefreshGroups() end })

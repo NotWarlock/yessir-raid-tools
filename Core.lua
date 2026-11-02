@@ -1,0 +1,327 @@
+-- Core.lua: saved settings, events and slash commands for Yessir Raid Tools.
+local addonName, ns = ...
+
+local DEFAULTS = {
+    minLevel = 10, raidIndex = 1, accent = "teal", scale = 1.0,
+    logRaids = false, logDungeons = false, logStop = true, logNotify = true,
+    acceptFrom = "leader", autoOpenNotes = false, overlayOnReceive = false, noteFontSize = 14,
+    sendChannel = "GROUP", sendTarget = "",
+    inviteOn = false, inviteWords = "inv, invite", inviteMode = "exact", inviteWho = "guild",
+    noteLocked = false, noteAlign = "LEFT", noteOutline = false, noteAlpha = 100, noteBgAlpha = 92, noteScale = 100,
+    noteStrata = "MEDIUM", noteHideSolo = false, noteRaidOnly = false, noteHideCombat = false,
+    inviteMax = 40, inviteReply = true, inviteNotify = true,
+}
+
+do
+    local getMeta = (C_AddOns and C_AddOns.GetAddOnMetadata) or GetAddOnMetadata
+    local ok, v = pcall(function() return getMeta and getMeta(addonName, "Version") end)
+    ns.version = (ok and v) or "1.0.14"
+end
+
+function ns.SetPlan(plan, text)
+    ns.plan = plan
+    ns.raidIndex = 1
+    if ns.db then ns.db.last = text; ns.db.raidIndex = 1; ns.db.renames = {} end
+    ns.Print(string.format("Plan loaded: %d-man, %d raid(s), %d players.", plan.size, #plan.raids, plan.total))
+    ns.ShowUI("plan")
+end
+
+-- Who may send me notes and maps, and what happens when they arrive, is set per sender tier:
+-- leader (group leader or assistant in my group), group (anyone else in my group), groupguild (sent on the
+-- GUILD channel), anyone (everybody else). Older versions had one "accept from" level plus two global switches.
+ns.NOTE_TIERS = { "leader", "group", "groupguild", "anyone" }
+function ns.EnsureNoteRules()
+    local db = ns.db
+    if not db then return end
+    local fresh = type(db.noteRules) ~= "table"
+    if fresh then db.noteRules = {} end
+    local order = { leader = 1, group = 2, groupguild = 3, anyone = 4 }
+    local legacy = order[db.acceptFrom or "leader"] or 1
+    for i, tier in ipairs(ns.NOTE_TIERS) do
+        local r = type(db.noteRules[tier]) == "table" and db.noteRules[tier] or {}
+        db.noteRules[tier] = r
+        if fresh then
+            r.accept = i <= legacy
+            r.open = r.accept and db.autoOpenNotes and true or false
+            r.pin = r.accept and db.overlayOnReceive and true or false
+        end
+        if r.accept == nil then r.accept = (tier == "leader") end
+        r.open = r.open and true or false
+        r.pin = r.pin and true or false
+    end
+end
+
+function ns.NoteRule(tier)
+    ns.EnsureNoteRules()
+    return (ns.db and ns.db.noteRules and ns.db.noteRules[tier]) or { accept = false, open = false, pin = false }
+end
+
+-- Renaming a planned player (to match the character name in game). Kept in db.renames, keyed by the name
+-- the imported string used, so it survives reloads; a new import starts clean.
+local function eachMember(plan, fn)
+    for _, raid in ipairs(plan.raids) do
+        for _, party in ipairs(raid.parties) do for _, m in ipairs(party) do fn(m) end end
+    end
+    for _, m in ipairs(plan.bench) do fn(m) end
+end
+
+function ns.ApplyRenames(plan)
+    local r = ns.db and ns.db.renames
+    if not plan or type(r) ~= "table" then return end
+    eachMember(plan, function(m)
+        local new = r[m.key]
+        if new then m.orig, m.name, m.key = m.key, new, string.lower(new) end
+    end)
+end
+
+function ns.RenamePlayer(key, newName)
+    if not ns.plan or not ns.db then return false, "No plan loaded." end
+    newName = string.gsub(newName or "", "^%s+", "")
+    newName = string.gsub(newName, "%s+$", "")
+    if newName == "" then return false, "A name cannot be empty." end
+    newName = string.gsub(newName, "%s+", " ")      -- "First Last" names are fine
+    if string.find(newName, "[,/;#~=]") then return false, "Names cannot contain , / ; # ~ =" end
+    local newKey = string.lower(newName)
+    local target, clash
+    eachMember(ns.plan, function(m)
+        if m.key == key then target = m
+        elseif m.key == newKey then clash = m end
+    end)
+    if not target then return false, "That player is not in the plan." end
+    if clash then return false, newName .. " is already in the plan." end
+    local orig = target.orig or target.key
+    ns.db.renames = type(ns.db.renames) == "table" and ns.db.renames or {}
+    eachMember(ns.plan, function(m)
+        if m.key == key then m.orig, m.name, m.key = orig, newName, newKey end
+    end)
+    if newKey == orig then ns.db.renames[orig] = nil else ns.db.renames[orig] = newName end
+    return true
+end
+
+function ns.SelectRaid(i)
+    if not ns.plan then return end
+    local n = #ns.plan.raids
+    if i < 1 then i = n elseif i > n then i = 1 end
+    ns.raidIndex = i
+    if ns.db then ns.db.raidIndex = i end
+    ns.RefreshUI()
+end
+
+local handlers = {}
+
+function handlers.ADDON_LOADED(name)
+    if name ~= addonName then return end
+    YessirRaidToolsDB = YessirRaidToolsDB or {}
+    local db = YessirRaidToolsDB
+    ns.db = db
+    for k, v in pairs(DEFAULTS) do
+        if db[k] == nil then db[k] = v end
+    end
+    ns.EnsureNoteRules()
+    if db.visLocked == nil then db.visLocked = db.noteLocked and true or false end   -- the visual note has its own lock
+    db.sideload = type(db.sideload) == "table" and db.sideload or {}
+    if db.sideloadDefaultsV ~= 1 then               -- one-time: forget the old off choice so on-by-default takes effect
+        db.sideload.johncena = nil
+        db.sideloadDefaultsV = 1
+    end
+    db.managedAddons = type(db.managedAddons) == "table" and db.managedAddons or {}
+    db.notes = type(db.notes) == "table" and db.notes or {}
+    db.visuals = type(db.visuals) == "table" and db.visuals or {}
+    ns.RegisterPrefix()
+    if ns.Sideload then ns.Sideload.ApplyAll() end
+    if db.last then
+        local plan = ns.ParsePlan(db.last)
+        if plan then
+            ns.plan = plan
+            ns.ApplyRenames(plan)
+            ns.raidIndex = math.max(1, math.min(db.raidIndex or 1, #plan.raids))
+        end
+    end
+end
+
+local function overlayRules() if ns.UpdateOverlayVisibility then ns.UpdateOverlayVisibility() end end
+
+function handlers.PLAYER_ENTERING_WORLD()
+    ns.UpdateCombatLog()
+    overlayRules()
+end
+
+function handlers.ZONE_CHANGED_NEW_AREA()
+    ns.UpdateCombatLog()
+    overlayRules()
+end
+
+-- A raid forming fires this event many times in a row; redraw once after it settles.
+local rosterPending = false
+function handlers.GROUP_ROSTER_UPDATE()
+    if ns.Versions and ns.Versions.HelloGroup then ns.Versions.HelloGroup() end
+    if rosterPending then return end
+    local function go()
+        rosterPending = false
+        ns.RefreshUI()
+        overlayRules()
+    end
+    if C_Timer and C_Timer.After then
+        rosterPending = true
+        C_Timer.After(0.25, go)
+    else
+        go()
+    end
+end
+
+function handlers.READY_CHECK()
+    if ns.Buffs then ns.Buffs.OnReadyCheck() end
+end
+
+function handlers.READY_CHECK_CONFIRM(unit)
+    if ns.Buffs then ns.Buffs.OnReadyCheckConfirm(unit) end
+end
+
+function handlers.READY_CHECK_FINISHED()
+    if ns.Buffs then ns.Buffs.OnReadyCheckFinished() end
+end
+
+function handlers.PLAYER_LOGIN()
+    if ns.Versions then ns.Versions.HelloLogin() end
+    if ns.Profiles then ns.Profiles.OnLogin() end
+end
+
+function handlers.PLAYER_LOGOUT()
+    if ns.Profiles then ns.Profiles.OnLogout() end
+end
+
+function handlers.PLAYER_REGEN_DISABLED()
+    if ns.SetCombatState then ns.SetCombatState(true) end
+end
+
+function handlers.PLAYER_REGEN_ENABLED()
+    if ns.SetCombatState then ns.SetCombatState(false) end
+end
+
+function handlers.CHAT_MSG_ADDON(prefix, text, channel, sender)
+    ns.HandleAddonMessage(prefix, text, channel, sender)
+end
+
+function handlers.CHAT_MSG_WHISPER(msg, sender, _, _, _, _, _, _, _, _, _, guid)
+    if ns.db and ns.db.inviteOn then ns.HandleWhisper(msg, sender, guid) end
+end
+
+function handlers.CHAT_MSG_SYSTEM(text)
+    if ns.OnSystemMessage then ns.OnSystemMessage(text) end
+end
+
+function handlers.GUILD_ROSTER_UPDATE()
+    if ns.db and ns.db.inviteOn and ns.db.inviteWho == "guild" then ns.UpdateGuildNames() end
+end
+
+local events = CreateFrame("Frame")
+events:SetScript("OnEvent", function(_, event, ...)
+    local h = handlers[event]
+    if h then h(...) end
+end)
+for event in pairs(handlers) do events:RegisterEvent(event) end
+
+function YessirRaidTools_OnCompartmentClick()
+    ns.ToggleUI()
+end
+
+local function benchList()
+    if not ns.plan then ns.Print("No plan loaded.") return end
+    if #ns.plan.bench == 0 then ns.Print("Nobody is listed as available-but-not-placed.") return end
+    local names = {}
+    for i, m in ipairs(ns.plan.bench) do names[i] = m.name .. " (" .. m.spec .. ")" end
+    ns.Print("Not placed: " .. table.concat(names, ", "))
+end
+
+SLASH_YESSIRRAIDTOOLS1 = "/yrt"
+SLASH_YESSIRRAIDTOOLS2 = "/yessir"
+SlashCmdList["YESSIRRAIDTOOLS"] = function(msg)
+    msg = msg or ""
+    local cmd, rest = string.match(msg, "^%s*(%S*)%s*(.-)%s*$")
+    cmd = string.lower(cmd or "")
+    local n = tonumber(rest)
+    if cmd == "" or cmd == "show" or cmd == "toggle" then
+        ns.ToggleUI()
+    elseif cmd == "import" then
+        if rest ~= "" then
+            local plan, err = ns.ParsePlan(rest)
+            if plan then ns.SetPlan(plan, rest) else ns.Print("Import failed: " .. tostring(err)) end
+        else
+            ns.ShowUI("import")
+        end
+    elseif cmd == "export" then
+        ns.ShowUI("export")
+    elseif cmd == "settings" or cmd == "options" or cmd == "config" then
+        ns.ShowUI("settings")
+    elseif cmd == "log" then
+        local arg = string.lower(rest)
+        if arg == "on" then ns.ToggleLogging(true)
+        elseif arg == "off" then ns.ToggleLogging(false)
+        elseif arg == "status" then ns.LogStatus()
+        elseif arg == "debug" then ns.SetLogDebug(not (ns.db and ns.db.logDebug))
+        else ns.ToggleLogging() end
+    elseif cmd == "raid" and n then
+        ns.SelectRaid(n)
+    elseif cmd == "apply" then
+        ns.ApplyGroups(n or ns.raidIndex)
+    elseif cmd == "addons" or cmd == "addon" then
+        ns.ShowUI("addons")
+    elseif cmd == "notes" or cmd == "note" then
+        ns.ShowUI("notes")
+    elseif cmd == "version" or cmd == "versions" then
+        local arg = string.lower(rest)
+        if arg == "notify" then
+            ns.db.versionNotice = (ns.db.versionNotice == false)
+            ns.Print("Out-of-date notices are " .. (ns.db.versionNotice and "on." or "off."))
+        elseif arg == "check" then ns.ShowUI("versions") ns.Versions.Request()
+        elseif arg == "report" then ns.Versions.Report()
+        else ns.ShowUI("versions") end
+    elseif cmd == "pull" then
+        local arg = string.lower(rest)
+        if arg == "cancel" then ns.Timers.Cancel(true) else ns.Timers.StartPull(tonumber(arg)) end
+    elseif cmd == "break" then
+        local arg = string.lower(rest)
+        if arg == "cancel" then ns.Timers.Cancel(true) else ns.Timers.StartBreak(tonumber(arg)) end
+    elseif cmd == "loot" then
+        if string.lower(rest) == "post" then ns.Loot.PostBoss() else ns.ShowUI("loot") end
+    elseif cmd == "fights" or cmd == "enc" then
+        if string.lower(rest) == "report" then ns.Encounters.Report() else ns.ShowUI("fights") end
+    elseif cmd == "groups" then
+        ns.ShowUI("groups")
+    elseif cmd == "virgin" or cmd == "meme" then
+        local arg = string.lower(rest)
+        if arg == "post" then ns.Meme.Roll(true) elseif arg == "roll" then ns.Meme.Roll(false) else ns.ShowUI("meme") end
+    elseif cmd == "deaths" or cmd == "death" then
+        local arg = string.lower(rest)
+        if arg == "post" then ns.Deaths.PostBoard() elseif arg == "list" then ns.Deaths.Print() elseif arg == "test" then ns.Deaths.Test() else ns.ShowUI("meme") end
+    elseif cmd == "buffs" or cmd == "buff" then
+        local arg = string.lower(rest)
+        if arg == "report" then ns.Buffs.Report() elseif arg == "test" then ns.Buffs.Show(true) else ns.ShowUI("buffs") end
+    elseif cmd == "profile" or cmd == "profiles" then
+        ns.ShowUI("profiles")
+    elseif cmd == "gear" or cmd == "enchants" then
+        local arg = string.lower(rest)
+        if arg == "scan" then ns.ShowUI("gear") ns.Gear.Scan(false)
+        elseif arg == "report" then ns.Gear.Report()
+        else ns.ShowUI("gear") end
+    elseif cmd == "visual" or cmd == "map" or cmd == "maps" then
+        ns.ShowUI("visual")
+    elseif cmd == "whisper" or cmd == "invites" then
+        local arg = string.lower(rest)
+        if arg == "on" or arg == "off" then
+            ns.db.inviteOn = (arg == "on")
+            ns.Print("Whisper invites " .. (arg == "on" and "on." or "off."))
+            if ns.RefreshInvites then ns.RefreshInvites() end
+        else
+            ns.ShowUI("invites")
+        end
+    elseif cmd == "invite" then
+        ns.InviteMissing(n or ns.raidIndex)
+    elseif cmd == "moves" then
+        ns.PrintMoves(n or ns.raidIndex)
+    elseif cmd == "bench" then
+        benchList()
+    else
+        ns.Print("Commands: /yrt (open) | buffs [test|report] | version [check|report] | profiles | gear [scan|report] | addons | notes | visual | whisper [on|off] | settings | import | export | log [on|off|status|debug] | raid <n> | apply | invite | moves | bench")
+    end
+end
