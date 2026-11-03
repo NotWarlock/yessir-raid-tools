@@ -520,7 +520,7 @@ local function buildSettings(page)
     look:SetPoint("TOPLEFT", 0, 0)
     set.areas.look:SetContentHeight(208)
     set.swatches = W.Swatches(look, inner,
-        function() return ns.db and ns.db.accent or "teal" end,
+        function() return ns.db and ns.db.accent or "brass" end,
         function(k) if ns.db then ns.db.accent = k end end)
     set.swatches:SetPoint("TOPLEFT", 14, -34)
     set.scale = W.Slider(look, "Window size (also: drag the bottom right corner of the window)", inner, 0.6, 1.8, 0.05,
@@ -601,13 +601,25 @@ local function createFrame()
     divider:SetPoint("TOPLEFT", SIDE_W + 1, -1)
     divider:SetPoint("BOTTOMLEFT", SIDE_W + 1, 1)
     divider:SetWidth(1)
-    local top = f:CreateTexture(nil, "OVERLAY")
-    top:SetPoint("TOPLEFT", 1, -1)
-    top:SetPoint("TOPRIGHT", -1, -1)
-    top:SetHeight(2)
-    W.OnAccent(function() local r, g, b = W.Accent() top:SetColorTexture(r, g, b, 1) end)
+    -- accent corner marks instead of a bar across the top
+    local corners = {}
+    local function corner(p1, p2, x, y)
+        local h = f:CreateTexture(nil, "OVERLAY")
+        h:SetSize(12, 2)
+        h:SetPoint(p1, f, p1, x, y)
+        local v = f:CreateTexture(nil, "OVERLAY")
+        v:SetSize(2, 12)
+        v:SetPoint(p1, f, p1, x, y)
+        corners[#corners + 1] = h
+        corners[#corners + 1] = v
+    end
+    corner("TOPLEFT", nil, 0, 0)
+    corner("TOPRIGHT", nil, 0, 0)
+    corner("BOTTOMLEFT", nil, 0, 0)
+    corner("BOTTOMRIGHT", nil, 0, 0)
+    W.OnAccent(function() local r, g, b = W.Accent() for _, t in ipairs(corners) do t:SetColorTexture(r, g, b, 1) end end)
 
-    local logo = W.Text(f, 20, C.text, "OUTLINE")
+    local logo = W.Heading(f, 22, C.text, "OUTLINE")
     logo:SetPoint("TOPLEFT", 18, -22)
     logo:SetText("YESSIR")
     W.OnAccent(function() local r, g, b = W.Accent() logo:SetTextColor(r, g, b, 1) end)
@@ -615,18 +627,47 @@ local function createFrame()
     logoSub:SetPoint("TOPLEFT", 19, -46)
     logoSub:SetText("RAID TOOLS")
 
-    for i, d in ipairs(ns.pageDefs) do
-        local key = d.key
-        local nb = W.NavButton(f, d.label, SIDE_W, function() showPage(key) end)
-        local step = math.min(36, math.floor((FRAME_H - 86 - 70) / math.max(1, #ns.pageDefs)))
-        nb:SetHeight(step - 2)
-        nb:SetPoint("TOPLEFT", 1, -80 - (i - 1) * step)
-        navButtons[key] = nb
+    -- sidebar: pages in groups, each under a small heading
+    local GROUPS = {
+        { "Planning", { "plan", "import", "export", "groups", "invites" } },
+        { "Notes",    { "notes", "visual" } },
+        { "Raid day", { "timers", "buffs", "gear", "loot", "fights", "versions" } },
+        { "Extras",   { "addons", "meme", "profiles", "settings" } },
+    }
+    local byKey, placed = {}, {}
+    for _, d in ipairs(ns.pageDefs) do byKey[d.key] = d end
+    local rows = {}
+    for _, g in ipairs(GROUPS) do
+        local list = {}
+        for _, k in ipairs(g[2]) do if byKey[k] then list[#list + 1] = byKey[k] placed[k] = true end end
+        if g[1] == "Extras" then
+            for _, d in ipairs(ns.pageDefs) do if not placed[d.key] then list[#list + 1] = d placed[d.key] = true end end
+        end
+        if #list > 0 then rows[#rows + 1] = { heading = g[1] } for _, d in ipairs(list) do rows[#rows + 1] = { def = d } end end
+    end
+    local nItems, nHeads = 0, 0
+    for _, r in ipairs(rows) do if r.def then nItems = nItems + 1 else nHeads = nHeads + 1 end end
+    local HEAD_H = 22
+    local step = math.min(34, math.floor((FRAME_H - 86 - 60 - nHeads * HEAD_H) / math.max(1, nItems)))
+    local y = 80
+    for _, r in ipairs(rows) do
+        if r.heading then
+            local h = W.NavHeading(f, r.heading, SIDE_W)
+            h:SetPoint("TOPLEFT", 1, -y - 4)
+            y = y + HEAD_H
+        else
+            local key = r.def.key
+            local nb = W.NavButton(f, r.def.label, SIDE_W, function() showPage(key) end)
+            nb:SetHeight(step - 2)
+            nb:SetPoint("TOPLEFT", 1, -y)
+            navButtons[key] = nb
+            y = y + step
+        end
     end
 
     local ver = W.Text(f, 10, C.dim)
     ver:SetPoint("BOTTOMLEFT", 18, 34)
-    ver:SetText("v" .. tostring(ns.version or "1.0.14"))
+    ver:SetText("v" .. tostring(ns.version or "1.1.0"))
     local cmds = W.Text(f, 10, C.dim)
     cmds:SetPoint("BOTTOMLEFT", 18, 18)
     cmds:SetText("/yrt   /yessir")
@@ -639,7 +680,7 @@ local function createFrame()
     header:RegisterForDrag("LeftButton")
     header:SetScript("OnDragStart", function() f:StartMoving() end)
     header:SetScript("OnDragStop", function() f:StopMovingOrSizing() end)
-    headerTitle = W.Text(header, 18, C.text)
+    headerTitle = W.Heading(header, 20, C.text)
     headerTitle:SetPoint("TOPLEFT", 16, -14)
     headerSub = W.Text(header, 11, C.dim)
     headerSub:SetPoint("TOPLEFT", 16, -38)

@@ -2,7 +2,7 @@
 local addonName, ns = ...
 
 local DEFAULTS = {
-    minLevel = 10, raidIndex = 1, accent = "teal", scale = 1.0,
+    minLevel = 10, raidIndex = 1, accent = "brass", scale = 1.0,
     logRaids = false, logDungeons = false, logStop = true, logNotify = true,
     acceptFrom = "leader", autoOpenNotes = false, overlayOnReceive = false, noteFontSize = 14,
     sendChannel = "GROUP", sendTarget = "",
@@ -15,7 +15,7 @@ local DEFAULTS = {
 do
     local getMeta = (C_AddOns and C_AddOns.GetAddOnMetadata) or GetAddOnMetadata
     local ok, v = pcall(function() return getMeta and getMeta(addonName, "Version") end)
-    ns.version = (ok and v) or "1.0.14"
+    ns.version = (ok and v) or "1.1.0"
 end
 
 function ns.SetPlan(plan, text)
@@ -116,6 +116,11 @@ function handlers.ADDON_LOADED(name)
     ns.db = db
     for k, v in pairs(DEFAULTS) do
         if db[k] == nil then db[k] = v end
+    end
+    -- v1.1 look: the old default accent (teal) becomes the new default (brass); other choices are kept
+    if not db.designV then
+        if db.accent == "teal" or db.accent == "amber" then db.accent = "brass" end
+        db.designV = 1
     end
     ns.EnsureNoteRules()
     if db.visLocked == nil then db.visLocked = db.noteLocked and true or false end   -- the visual note has its own lock

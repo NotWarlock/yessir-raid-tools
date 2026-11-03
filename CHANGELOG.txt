@@ -1,6 +1,7 @@
 YESSIR RAID TOOLS - CHANGELOG
 (newest first; 0.5.7 and earlier were the first public builds)
 
+v1.1.0  new look: warm graphite and brass palette instead of cold blue-grey and teal; cards have an accent tab and a rule under the title; ON/OFF slot switches instead of sliding pills; outlined buttons with an accent underline; accent corner marks on the window; sidebar grouped under Planning / Notes / Raid day / Extras; display font for the logo and page titles. New accents Brass (default) and Ember; Teal is now called Verdigris. Anyone on the old default accent moves to Brass once; other choices are kept.
 v1.0.14  Timers page tidied: Break picture moved next to the break timer, voice settings (voice on/off, Countdown voice, Sound Level, Test voice) in their own card, battle res tracker below it; Test voice no longer overlaps the card edge.
 v1.0.13  second countdown voice (Gildown) and a Countdown voice selector on the Timers page: pick a voice or "Mix them all" (a random voice for every number). Same six Sound Levels. Clips moved to Sounds/<voice>/<level>/. Gildown has no pull call, so the pull call comes from another voice.
 v1.0.12  cleanup: removed unused functions and the one-time import from the old "WoW Forever Raid Planner" saved variables (WFRPDB); README tidied and the version history moved to this file.

@@ -8,26 +8,29 @@ ns.W = W
 
 W.FONT = STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF"
 W.WHITE = "Interface\\Buttons\\WHITE8X8"
+-- Display font for the logo and page titles (every client ships it; falls back to the normal font).
+W.HEAD_FONT = "Fonts\\MORPHEUS.TTF"
 
 W.C = {
-    bg     = { 0.055, 0.063, 0.078, 0.97 },
-    side   = { 0.035, 0.040, 0.050, 1.00 },
-    card   = { 0.082, 0.090, 0.106, 1.00 },
-    input  = { 0.045, 0.050, 0.062, 1.00 },
-    border = { 0.150, 0.165, 0.190, 1.00 },
-    text   = { 0.90, 0.92, 0.95, 1 },
-    dim    = { 0.55, 0.58, 0.64, 1 },
-    good   = { 0.25, 0.85, 0.45, 1 },
+    bg     = { 0.070, 0.058, 0.052, 0.97 },
+    side   = { 0.046, 0.037, 0.033, 1.00 },
+    card   = { 0.100, 0.084, 0.074, 1.00 },
+    input  = { 0.052, 0.043, 0.038, 1.00 },
+    border = { 0.215, 0.178, 0.150, 1.00 },
+    text   = { 0.94, 0.91, 0.85, 1 },
+    dim    = { 0.64, 0.58, 0.51, 1 },
+    good   = { 0.36, 0.82, 0.48, 1 },
     warn   = { 1.00, 0.75, 0.20, 1 },
-    bad    = { 0.95, 0.32, 0.32, 1 },
-    off    = { 0.55, 0.57, 0.62, 1 },
+    bad    = { 0.95, 0.34, 0.30, 1 },
+    off    = { 0.58, 0.54, 0.50, 1 },
 }
 local C = W.C
 
 W.ACCENTS = {
-    { key = "teal",   name = "Teal",   r = 0.07, g = 0.84, b = 0.69 },
+    { key = "brass",  name = "Brass",  r = 0.89, g = 0.65, b = 0.24 },
+    { key = "ember",  name = "Ember",  r = 0.96, g = 0.42, b = 0.22 },
+    { key = "teal",   name = "Verdigris", r = 0.07, g = 0.84, b = 0.69 },
     { key = "violet", name = "Violet", r = 0.62, g = 0.45, b = 1.00 },
-    { key = "amber",  name = "Amber",  r = 1.00, g = 0.68, b = 0.15 },
     { key = "rose",   name = "Rose",   r = 1.00, g = 0.36, b = 0.50 },
     { key = "class",  name = "Class" },
 }
@@ -41,11 +44,11 @@ function W.AccentColor(key)
     for _, a in ipairs(W.ACCENTS) do
         if a.key == key and a.r then return a.r, a.g, a.b end
     end
-    return 0.07, 0.84, 0.69
+    return 0.89, 0.65, 0.24
 end
 
 function W.Accent()
-    return W.AccentColor(ns.db and ns.db.accent or "teal")
+    return W.AccentColor(ns.db and ns.db.accent or "brass")
 end
 
 local accentUsers = {}
@@ -83,6 +86,13 @@ function W.Text(parent, size, color, flags)
     return fs
 end
 
+-- Display-font text (logo, page titles). Falls back to the normal font if the display font is missing.
+function W.Heading(parent, size, color, flags)
+    local fs = W.Text(parent, size, color, flags)
+    if W.HEAD_FONT then pcall(fs.SetFont, fs, W.HEAD_FONT, size or 16, flags or "") end
+    return fs
+end
+
 local function paintBox(f, bg, border)
     if f.SetBackdropColor then
         f:SetBackdropColor(bg[1], bg[2], bg[3], bg[4] or 1)
@@ -95,9 +105,23 @@ end
 function W.Card(parent, title, width, height)
     local card = W.Box(parent, C.card, C.border)
     card:SetSize(width, height)
+    -- a short accent tab on the top edge and a hairline under the title
+    card.tab = card:CreateTexture(nil, "OVERLAY")
+    card.tab:SetPoint("TOPLEFT", 0, 0)
+    card.tab:SetSize(34, 2)
+    card.rule = card:CreateTexture(nil, "ARTWORK")
+    card.rule:SetPoint("TOPLEFT", 14, -29)
+    card.rule:SetPoint("TOPRIGHT", -14, -29)
+    card.rule:SetHeight(1)
+    card.rule:SetColorTexture(C.border[1], C.border[2], C.border[3], 0.9)
     card.title = W.Text(card, 11, C.dim, "")
-    card.title:SetPoint("TOPLEFT", 14, -12)
+    card.title:SetPoint("TOPLEFT", 14, -11)
     card.title:SetText(string.upper(title or ""))
+    W.OnAccent(function()
+        local r, g, b = W.Accent()
+        card.tab:SetColorTexture(r, g, b, 1)
+        card.title:SetTextColor(r * 0.55 + 0.42, g * 0.55 + 0.42, b * 0.55 + 0.42, 1)
+    end)
     return card
 end
 
@@ -109,6 +133,14 @@ function W.Button(parent, label, width, onClick, primary)
     b.text = W.Text(b, 12, C.text)
     b.text:SetPoint("CENTER", 0, 0)
     b.text:SetText(label)
+    if not primary then                                   -- outlined buttons get an accent underline on hover
+        b.hasUnder = true
+        b.under = b:CreateTexture(nil, "OVERLAY")
+        b.under:SetPoint("BOTTOMLEFT", 1, 1)
+        b.under:SetPoint("BOTTOMRIGHT", -1, 1)
+        b.under:SetHeight(2)
+        b.under:Hide()
+    end
     local hover = false
     local function paint()
         local r, g, bl = W.Accent()
@@ -122,8 +154,12 @@ function W.Button(parent, label, width, onClick, primary)
             paintBox(b, { r, g, bl, 0.14 }, { r, g, bl, 0.9 })
             b.text:SetTextColor(r, g, bl, 1)
         else
-            paintBox(b, { 0.105, 0.115, 0.135, 1 }, C.border)
+            paintBox(b, { 0.062, 0.051, 0.045, 1 }, C.border)
             b.text:SetTextColor(C.text[1], C.text[2], C.text[3], 1)
+        end
+        if b.hasUnder == true then
+            b.under:SetColorTexture(r, g, bl, 1)
+            if hover or b.active then b.under:Show() else b.under:Hide() end
         end
     end
     b:SetScript("OnEnter", function() hover = true paint() end)
@@ -144,7 +180,7 @@ function W.NavButton(parent, label, width, onClick)
     b.bar = b:CreateTexture(nil, "ARTWORK")
     b.bar:SetPoint("TOPLEFT", 0, 0)
     b.bar:SetPoint("BOTTOMLEFT", 0, 0)
-    b.bar:SetWidth(3)
+    b.bar:SetWidth(2)
     b.text = W.Text(b, 13, C.dim)
     b.text:SetPoint("LEFT", 18, 0)
     b.text:SetText(label)
@@ -153,8 +189,8 @@ function W.NavButton(parent, label, width, onClick)
         local r, g, bl = W.Accent()
         b.bar:SetColorTexture(r, g, bl, b.active and 1 or 0)
         if b.active then
-            b.bg:SetColorTexture(r, g, bl, 0.10)
-            b.text:SetTextColor(C.text[1], C.text[2], C.text[3], 1)
+            b.bg:SetColorTexture(r, g, bl, 0.09)
+            b.text:SetTextColor(r * 0.35 + 0.65, g * 0.35 + 0.65, bl * 0.35 + 0.65, 1)
         elseif b.hover then
             b.bg:SetColorTexture(1, 1, 1, 0.04)
             b.text:SetTextColor(C.text[1], C.text[2], C.text[3], 1)
@@ -169,6 +205,20 @@ function W.NavButton(parent, label, width, onClick)
     b:SetScript("OnClick", function() if onClick then onClick() end end)
     W.OnAccent(paint)
     return b
+end
+
+-- A small group heading for the sidebar ("PLANNING", "RAID DAY", ...).
+function W.NavHeading(parent, label, width)
+    local h = CreateFrame("Frame", nil, parent)
+    h:SetSize(width, 18)
+    h.text = W.Text(h, 9, C.dim)
+    h.text:SetPoint("LEFT", 18, -2)
+    h.text:SetText(string.upper(label))
+    h.line = W.Rect(h, "ARTWORK", { C.border[1], C.border[2], C.border[3], 0.8 })
+    h.line:SetPoint("LEFT", h.text, "RIGHT", 6, 0)
+    h.line:SetPoint("RIGHT", -12, 0)
+    h.line:SetHeight(1)
+    return h
 end
 
 -- ------------------------------------------------------------------ switch row
@@ -187,27 +237,31 @@ function W.Toggle(parent, label, desc, width, get, set)
     local sw = CreateFrame("Button", nil, row)
     sw:SetSize(36, 18)
     sw:SetPoint("RIGHT", 0, 0)
+    -- a square slot with an ON / OFF word, instead of a sliding pill
     sw.outline = W.Rect(sw, "BACKGROUND", C.border)
     sw.outline:SetAllPoints()
     sw.track = sw:CreateTexture(nil, "ARTWORK")
     sw.track:SetPoint("TOPLEFT", 1, -1)
     sw.track:SetPoint("BOTTOMRIGHT", -1, 1)
+    sw.word = W.Text(sw, 10, C.dim, "")
+    sw.word:SetPoint("CENTER", 0, 0)
+    sw.word:SetJustifyH("CENTER")
     sw.knob = sw:CreateTexture(nil, "OVERLAY")
-    sw.knob:SetSize(12, 12)
+    sw.knob:SetSize(1, 1)
+    sw.knob:Hide()
 
     function row:Refresh()
         local on = get() and true or false
         local r, g, b = W.Accent()
         self.on = on
-        sw.knob:ClearAllPoints()
         if on then
             sw.track:SetColorTexture(r, g, b, 0.95)
-            sw.knob:SetColorTexture(0.04, 0.05, 0.06, 1)
-            sw.knob:SetPoint("RIGHT", sw, "RIGHT", -3, 0)
+            sw.word:SetText("ON")
+            sw.word:SetTextColor(0.06, 0.045, 0.03, 1)
         else
-            sw.track:SetColorTexture(0.12, 0.13, 0.15, 1)
-            sw.knob:SetColorTexture(0.55, 0.58, 0.64, 1)
-            sw.knob:SetPoint("LEFT", sw, "LEFT", 3, 0)
+            sw.track:SetColorTexture(0.06, 0.05, 0.045, 1)
+            sw.word:SetText("OFF")
+            sw.word:SetTextColor(C.dim[1], C.dim[2], C.dim[3], 1)
         end
     end
     sw:SetScript("OnClick", function()
