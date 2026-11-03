@@ -285,7 +285,9 @@ end
 B.CastWatch = castWatch
 
 ev:SetScript("OnEvent", function(_, event, unit, _, spellId)
-    if event == "UNIT_SPELLCAST_SUCCEEDED" then B.OnUnitCast(unit, spellId)
+    if event == "UNIT_SPELLCAST_SUCCEEDED" then
+        if secret(spellId) or not SPELLS[spellId] then return end     -- this event fires for every unit; drop the rest at once
+        B.OnUnitCast(unit, spellId)
     else castWatch() B.Repaint() end
 end)
 for _, e in ipairs({ "GROUP_ROSTER_UPDATE", "PLAYER_ENTERING_WORLD" }) do pcall(ev.RegisterEvent, ev, e) end

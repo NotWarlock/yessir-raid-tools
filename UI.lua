@@ -565,8 +565,14 @@ ns.RegisterPage({ key = "export",   label = "Export",   title = "Export roster",
 ns.RegisterPage({ key = "settings", label = "Settings", title = "Settings",      sub = "Combat logging, shared notes and appearance.",            order = 100, build = buildSettings, refresh = ns.RefreshSettings })
 
 -- ------------------------------------------------------------------ window
+local built = {}      -- pages are built the first time they are opened (opening the window stays quick)
 local function showPage(key)
     current = key
+    if not built[key] then
+        built[key] = true
+        local bd = defOf(key)
+        if bd and bd.build and pageFrames[key] then bd.build(pageFrames[key]) end
+    end
     for _, d in ipairs(ns.pageDefs) do
         local active = d.key == key
         navButtons[d.key]:SetActive(active)
@@ -677,7 +683,7 @@ local function createFrame()
 
     local ver = W.Text(f, 10, C.dim)
     ver:SetPoint("BOTTOMLEFT", 18, 34)
-    ver:SetText("v" .. tostring(ns.version or "1.1.2"))
+    ver:SetText("v" .. tostring(ns.version or "1.1.3"))
     local cmds = W.Text(f, 10, C.dim)
     cmds:SetPoint("BOTTOMLEFT", 18, 18)
     cmds:SetText("/yrt   /yessir")
@@ -752,7 +758,6 @@ local function createFrame()
         page:SetAllPoints()
         page:Hide()
         pageFrames[d.key] = page
-        if d.build then d.build(page) end
     end
 
     f:SetScript("OnShow", function() ns.RefreshUI() end)

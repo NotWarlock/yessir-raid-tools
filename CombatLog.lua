@@ -62,6 +62,7 @@ end
 function ns.OnSystemMessage(text)
     if type(issecretvalue) == "function" and issecretvalue(text) then return end
     if type(text) ~= "string" then return end
+    if not string.find(text, "ogged", 1, true) then return end      -- every chat line passes through here: bail out fast
     local lower = string.lower(text)
     local state
     if string.find(lower, "no longer being logged", 1, true) then state = false

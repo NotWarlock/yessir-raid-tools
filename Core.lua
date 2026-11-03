@@ -15,7 +15,7 @@ local DEFAULTS = {
 do
     local getMeta = (C_AddOns and C_AddOns.GetAddOnMetadata) or GetAddOnMetadata
     local ok, v = pcall(function() return getMeta and getMeta(addonName, "Version") end)
-    ns.version = (ok and v) or "1.1.2"
+    ns.version = (ok and v) or "1.1.3"
 end
 
 function ns.SetPlan(plan, text)
@@ -302,6 +302,8 @@ SlashCmdList["YESSIRRAIDTOOLS"] = function(msg)
     elseif cmd == "buffs" or cmd == "buff" then
         local arg = string.lower(rest)
         if arg == "report" then ns.Buffs.Report() elseif arg == "test" then ns.Buffs.Show(true) else ns.ShowUI("buffs") end
+    elseif cmd == "brez" or cmd == "rebirth" then
+        ns.ShowUI("brez")
     elseif cmd == "profile" or cmd == "profiles" then
         ns.ShowUI("profiles")
     elseif cmd == "gear" or cmd == "enchants" then
@@ -327,6 +329,8 @@ SlashCmdList["YESSIRRAIDTOOLS"] = function(msg)
     elseif cmd == "bench" then
         benchList()
     else
-        ns.Print("Commands: /yrt (open) | buffs [test|report] | version [check|report] | profiles | gear [scan|report] | addons | notes | visual | whisper [on|off] | settings | import | export | log [on|off|status|debug] | raid <n> | apply | invite | moves | bench")
+        ns.Print("Commands: /yrt (open window) | settings | import | export | log [on|off|status|debug] | raid <n> | apply | invite | moves | bench | groups")
+        ns.Print("Raid day: /pull [seconds|cancel] | /break [minutes|cancel] | brez | buffs [test|report] | gear [scan|report] | loot [post] | fights [report] | version [check|report]")
+        ns.Print("Other: notes | visual | whisper [on|off] | addons | profiles | virgin [roll|post] | deaths [list|post|test]")
     end
 end
