@@ -1,0 +1,17 @@
+name: Release to Discord
+
+on:
+  push:
+    branches: [main]
+    paths: ["YessirRaidTools/YessirRaidTools.toc"]
+  workflow_dispatch:
+
+jobs:
+  post:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the zip and post to Discord
+        env:
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+        run: python3 tools/post_release.py

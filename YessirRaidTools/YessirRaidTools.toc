@@ -1,0 +1,48 @@
+## Interface: 16001
+## Title: Yessir Raid Tools
+## Notes: Import raid plans from the Google Sheet, arrange groups, whisper-invites, text and map notes you can share, and auto combat logging.
+## Author: Z
+## Version: 1.2.5
+## IconTexture: Interface\Icons\INV_Misc_Note_01
+## SavedVariables: YessirRaidToolsDB
+## AddonCompartmentFunc: YessirRaidTools_OnCompartmentClick
+
+Core\Parse.lua
+Features\Moves.lua
+Core\Roster.lua
+Features\Gear.lua
+Core\Addons.lua
+Features\JohnCena.lua
+Core\Comms.lua
+Core\Versions.lua
+Core\Profiles.lua
+Features\Buffs.lua
+Features\Meme.lua
+Features\Deaths.lua
+Features\Groups.lua
+Features\Encounters.lua
+Features\Loot.lua
+Features\Timers.lua
+Features\BRez.lua
+Features\Notes.lua
+Features\VisualData.lua
+Features\Maps.lua
+Features\Invites.lua
+Features\CombatLog.lua
+Core\Widgets.lua
+Core\UI.lua
+Pages\PageInvites.lua
+Pages\PageNotes.lua
+Pages\PageVisual.lua
+Pages\PageAddons.lua
+Pages\PageGear.lua
+Pages\PageVersions.lua
+Pages\PageProfiles.lua
+Pages\PageBuffs.lua
+Pages\PageMeme.lua
+Pages\PageGroups.lua
+Pages\PageLoot.lua
+Pages\PageEncounters.lua
+Pages\PageTimers.lua
+Pages\PageBRez.lua
+Core\Core.lua
