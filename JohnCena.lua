@@ -387,7 +387,7 @@ ns.Sideload.Register({
     name = "John Cena Level",
     notes = "Plays the John Cena theme and pulses his picture across the screen when you level up. Options: also for guild members.",
     credit = "From the John Cena addon by Mark, Geoff and John Cena! (CurseForge: John Cena Level)",
-    default = true,
+    default = false,
     apply = apply,
     test = function() ns.CenaPlay() end,
     options = function() ns.CenaOptions() end,
