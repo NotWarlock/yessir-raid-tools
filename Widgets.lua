@@ -12,21 +12,24 @@ W.WHITE = "Interface\\Buttons\\WHITE8X8"
 W.HEAD_FONT = "Fonts\\MORPHEUS.TTF"
 
 W.C = {
-    bg     = { 0.070, 0.058, 0.052, 0.97 },
-    side   = { 0.046, 0.037, 0.033, 1.00 },
-    card   = { 0.100, 0.084, 0.074, 1.00 },
-    input  = { 0.052, 0.043, 0.038, 1.00 },
-    border = { 0.215, 0.178, 0.150, 1.00 },
-    text   = { 0.94, 0.91, 0.85, 1 },
-    dim    = { 0.64, 0.58, 0.51, 1 },
-    good   = { 0.36, 0.82, 0.48, 1 },
+    bg     = { 0.076, 0.057, 0.046, 0.97 },
+    side   = { 0.048, 0.035, 0.028, 1.00 },
+    card   = { 0.112, 0.088, 0.073, 1.00 },
+    input  = { 0.056, 0.042, 0.034, 1.00 },
+    border = { 0.255, 0.205, 0.172, 1.00 },
+    text   = { 0.92, 0.87, 0.82, 1 },
+    dim    = { 0.64, 0.57, 0.52, 1 },
+    good   = { 0.42, 0.78, 0.48, 1 },
     warn   = { 1.00, 0.75, 0.20, 1 },
-    bad    = { 0.95, 0.34, 0.30, 1 },
+    bad    = { 0.95, 0.36, 0.30, 1 },
     off    = { 0.58, 0.54, 0.50, 1 },
 }
 local C = W.C
 
 W.ACCENTS = {
+    { key = "rust",   name = "Rust",   r = 0.80, g = 0.48, b = 0.31 },
+    { key = "pine",   name = "Pine",   r = 0.50, g = 0.62, b = 0.43 },
+    { key = "snow",   name = "Snow",   r = 0.82, g = 0.78, b = 0.75 },
     { key = "brass",  name = "Brass",  r = 0.89, g = 0.65, b = 0.24 },
     { key = "ember",  name = "Ember",  r = 0.96, g = 0.42, b = 0.22 },
     { key = "teal",   name = "Verdigris", r = 0.07, g = 0.84, b = 0.69 },
@@ -44,11 +47,11 @@ function W.AccentColor(key)
     for _, a in ipairs(W.ACCENTS) do
         if a.key == key and a.r then return a.r, a.g, a.b end
     end
-    return 0.89, 0.65, 0.24
+    return 0.80, 0.48, 0.31
 end
 
 function W.Accent()
-    return W.AccentColor(ns.db and ns.db.accent or "brass")
+    return W.AccentColor(ns.db and ns.db.accent or "rust")
 end
 
 local accentUsers = {}
@@ -351,8 +354,8 @@ function W.Swatches(parent, width, get, set)
     row.buttons = {}
     for i, a in ipairs(W.ACCENTS) do
         local b = CreateFrame("Button", nil, row)
-        b:SetSize(26, 18)
-        b:SetPoint("TOPLEFT", (i - 1) * 34, -22)
+        b:SetSize(24, 18)
+        b:SetPoint("TOPLEFT", (i - 1) * 30, -22)
         b.edge = W.Rect(b, "BACKGROUND", C.border)
         b.edge:SetAllPoints()
         b.fill = b:CreateTexture(nil, "ARTWORK")
@@ -366,7 +369,7 @@ function W.Swatches(parent, width, get, set)
         row.buttons[i] = b
     end
     row.name = W.Text(row, 11, C.dim)
-    row.name:SetPoint("TOPLEFT", #W.ACCENTS * 34 + 6, -25)
+    row.name:SetPoint("TOPLEFT", #W.ACCENTS * 30 + 6, -25)
     function row:Refresh()
         local cur = get()
         for _, b in ipairs(self.buttons) do

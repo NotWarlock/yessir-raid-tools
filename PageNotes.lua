@@ -39,7 +39,7 @@ function ns.ApplyOverlayLook(f)
     f:SetAlpha((d.noteAlpha or 100) / 100)
     f:SetScale((d.noteScale or 100) / 100)
     f:SetFrameStrata(d.noteStrata or "MEDIUM")
-    f.bgTex:SetColorTexture(0.070, 0.058, 0.052, bg)
+    f.bgTex:SetColorTexture(0.076, 0.057, 0.046, bg)
     if f.SetBackdropBorderColor then f:SetBackdropBorderColor(C.border[1], C.border[2], C.border[3], bg) end
     if f.bar then f.bar:SetAlpha(bg) end
     local locked = d[f.lockKey or "noteLocked"] and true or false
@@ -80,7 +80,7 @@ end
 
 local function buildOverlay()
     local f = W.Box(UIParent, { 0, 0, 0, 0 }, C.border, "YessirRaidToolsNote")
-    f.bgTex = W.Rect(f, "BACKGROUND", { 0.070, 0.058, 0.052, 0.92 })
+    f.bgTex = W.Rect(f, "BACKGROUND", { 0.076, 0.057, 0.046, 0.92 })
     f.bgTex:SetPoint("TOPLEFT", 1, -1)
     f.bgTex:SetPoint("BOTTOMRIGHT", -1, 1)
     f:SetSize(db().noteW or DEF_W, db().noteH or DEF_H)

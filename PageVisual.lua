@@ -411,7 +411,7 @@ local TITLE_H, DEF_VW = 22, 380
 
 local function buildVisualOverlay()
     local f = W.Box(UIParent, { 0, 0, 0, 0 }, C.border, "YessirRaidToolsVisual")
-    f.bgTex = W.Rect(f, "BACKGROUND", { 0.070, 0.058, 0.052, 0.92 })
+    f.bgTex = W.Rect(f, "BACKGROUND", { 0.076, 0.057, 0.046, 0.92 })
     f.bgTex:SetPoint("TOPLEFT", 1, -1)
     f.bgTex:SetPoint("BOTTOMRIGHT", -1, 1)
     f:SetSize(db().visW or DEF_VW, 260)

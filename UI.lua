@@ -520,7 +520,7 @@ local function buildSettings(page)
     look:SetPoint("TOPLEFT", 0, 0)
     set.areas.look:SetContentHeight(208)
     set.swatches = W.Swatches(look, inner,
-        function() return ns.db and ns.db.accent or "brass" end,
+        function() return ns.db and ns.db.accent or "rust" end,
         function(k) if ns.db then ns.db.accent = k end end)
     set.swatches:SetPoint("TOPLEFT", 14, -34)
     set.scale = W.Slider(look, "Window size (also: drag the bottom right corner of the window)", inner, 0.6, 1.8, 0.05,
@@ -619,12 +619,21 @@ local function createFrame()
     corner("BOTTOMRIGHT", nil, 0, 0)
     W.OnAccent(function() local r, g, b = W.Accent() for _, t in ipairs(corners) do t:SetColorTexture(r, g, b, 1) end end)
 
-    local logo = W.Heading(f, 22, C.text, "OUTLINE")
-    logo:SetPoint("TOPLEFT", 18, -22)
+    -- logo: the picture in a small accent-edged frame, with the wordmark beside it
+    local logoBox = W.Rect(f, "ARTWORK", C.border)
+    logoBox:SetPoint("TOPLEFT", 16, -14)
+    logoBox:SetSize(46, 46)
+    W.OnAccent(function() local r, g, b = W.Accent() logoBox:SetColorTexture(r, g, b, 1) end)
+    local logoPic = f:CreateTexture(nil, "OVERLAY")
+    logoPic:SetTexture("Interface\\AddOns\\YessirRaidTools\\Media\\logo.tga")
+    logoPic:SetPoint("TOPLEFT", logoBox, "TOPLEFT", 2, -2)
+    logoPic:SetPoint("BOTTOMRIGHT", logoBox, "BOTTOMRIGHT", -2, 2)
+    local logo = W.Heading(f, 19, C.text, "OUTLINE")
+    logo:SetPoint("TOPLEFT", 70, -20)
     logo:SetText("YESSIR")
     W.OnAccent(function() local r, g, b = W.Accent() logo:SetTextColor(r, g, b, 1) end)
-    local logoSub = W.Text(f, 10, C.dim)
-    logoSub:SetPoint("TOPLEFT", 19, -46)
+    local logoSub = W.Text(f, 9, C.dim)
+    logoSub:SetPoint("TOPLEFT", 71, -42)
     logoSub:SetText("RAID TOOLS")
 
     -- sidebar: pages in groups, each under a small heading
@@ -649,7 +658,7 @@ local function createFrame()
     for _, r in ipairs(rows) do if r.def then nItems = nItems + 1 else nHeads = nHeads + 1 end end
     local HEAD_H = 22
     local step = math.min(34, math.floor((FRAME_H - 86 - 60 - nHeads * HEAD_H) / math.max(1, nItems)))
-    local y = 80
+    local y = 84
     for _, r in ipairs(rows) do
         if r.heading then
             local h = W.NavHeading(f, r.heading, SIDE_W)
@@ -667,7 +676,7 @@ local function createFrame()
 
     local ver = W.Text(f, 10, C.dim)
     ver:SetPoint("BOTTOMLEFT", 18, 34)
-    ver:SetText("v" .. tostring(ns.version or "1.1.0"))
+    ver:SetText("v" .. tostring(ns.version or "1.1.1"))
     local cmds = W.Text(f, 10, C.dim)
     cmds:SetPoint("BOTTOMLEFT", 18, 18)
     cmds:SetText("/yrt   /yessir")

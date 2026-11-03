@@ -180,7 +180,7 @@ end
 local function buildToast()
     local W = ns.W
     local C = W.C
-    toast = W.Box(UIParent, { 0.070, 0.058, 0.052, 0.94 }, C.border, "YessirRaidToolsToast")
+    toast = W.Box(UIParent, { 0.076, 0.057, 0.046, 0.94 }, C.border, "YessirRaidToolsToast")
     toast:SetSize(340, 60)
     toast:SetFrameStrata("FULLSCREEN_DIALOG")
     toast:EnableMouse(false)

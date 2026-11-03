@@ -114,7 +114,7 @@ end
 local function build()
     local W = ns.W
     local C = W.C
-    local f = W.Box(UIParent, { 0.070, 0.058, 0.052, 0.92 }, C.border, "YessirRaidToolsTimer")
+    local f = W.Box(UIParent, { 0.076, 0.057, 0.046, 0.92 }, C.border, "YessirRaidToolsTimer")
     f:SetSize(260, 52)
     f:SetFrameStrata("HIGH")
     f:SetMovable(true)
