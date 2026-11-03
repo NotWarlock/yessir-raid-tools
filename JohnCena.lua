@@ -80,8 +80,8 @@ end
 -- Optional: watch the guild roster and celebrate when a member's level goes up. Spam is limited three ways:
 -- a queue that plays one celebration at a time with a minimum wait between them, and a maximum number per
 -- hour. Several level-ups close together share one popup. It plays in combat too.
-local DEFAULTS = { guild = false, popup = true, effect = true, cooldown = 10, maxHour = 30, popupY = 30, popupSecs = 6,
-    stopAtMax = true, maxLevel = 60, volume = 100 }
+local DEFAULTS = { guild = false, popup = false, effect = false, cooldown = 10, maxHour = 30, popupY = 30, popupSecs = 6,
+    stopAtMax = false, maxLevel = 60, volume = 50 }
 
 local function cfg()
     local db = ns.db or {}

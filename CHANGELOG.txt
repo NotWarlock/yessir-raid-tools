@@ -1,6 +1,7 @@
 YESSIR RAID TOOLS - CHANGELOG
 (newest first; 0.5.7 and earlier were the first public builds)
 
+v1.2.4  John Cena Level defaults set: guild level-ups off, popup off, sound and flash off for guild celebrations, switch off at level 60 off, 10 s between celebrations, 30 per hour, volume 50%, popup 30 px from the top, shown 6 s. Players who already saved their own choices keep them.
 v1.2.3  John Cena Level is back ON by default for your own level up; only the guild level-up watching is off (reset once for everyone, still switchable on the Addons page). Facedown now plays its "Are you ready" line as the pull call.
 v1.2.2  (superseded by 1.2.3) John Cena Level off by default.
 v1.2.1  Fourth countdown voice (Facedown) in the voice list and in the "Mix them all" rotation, in all six Sound Levels. No pull call.

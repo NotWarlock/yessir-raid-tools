@@ -1,4 +1,4 @@
-Yessir Raid Tools  v1.2.3
+Yessir Raid Tools  v1.2.4
 (formerly "WoW Forever Raid Planner")
 
 Open with /yrt or /yessir.
