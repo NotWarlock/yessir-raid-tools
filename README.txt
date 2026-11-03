@@ -1,4 +1,4 @@
-Yessir Raid Tools  v1.2.0
+Yessir Raid Tools  v1.2.1
 (formerly "WoW Forever Raid Planner")
 
 Open with /yrt or /yessir.
@@ -106,7 +106,7 @@ TIMERS AND BATTLE RES (Timers page, and the Battle res page under Raid day)
   group members with the addon see it. Optional raid chat countdown. If BigWigs, DBM or another addon already owns
   /pull or /break, ours is chained onto theirs.
   Voice countdown: recorded clips 5-4-3-2-1 (and a "pull now" call for voices that have one), in the same six Sound
-  Levels as the death sound (Sounds/<voice>/<level>/). Pick a voice (Chartdown, Gildown, Doofdown) or "Mix them all" for a random
+  Levels as the death sound (Sounds/<voice>/<level>/). Pick a voice (Chartdown, Gildown, Doofdown, Facedown) or "Mix them all" for a random
   voice on every number. Test voice plays 5 to 1. Add a voice: cut the clips for each level and add a line to
   T.VOICES at the top of Timers.lua.
   Break picture: a picture under the break timer. Pick one, Random each break (never the same twice in a row; one

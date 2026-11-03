@@ -1,6 +1,7 @@
 YESSIR RAID TOOLS - CHANGELOG
 (newest first; 0.5.7 and earlier were the first public builds)
 
+v1.2.1  Fourth countdown voice (Facedown) in the voice list and in the "Mix them all" rotation, in all six Sound Levels. No pull call.
 v1.2.0  guild release. Third countdown voice (Doofdown) in the voice list and in the "Mix them all" rotation, in all six Sound Levels. Like Gildown it has no pull call. A test now checks that every voice has every clip at every level, and that every picture and sound the addon names exists in the folder.
 v1.1.3  pre-release pass: pages are built the first time they are opened (the window opens faster); the combat-log chat hook now ignores almost every chat line at once; the battle res cast watcher drops other spells immediately; /yrt help lists every command and /yrt brez opens the Battle res page. Checked: no global leaks, no misspelled globals, no overlapping or overflowing controls (scripted layout check), all saved lists capped, all timers and event watchers stop when idle.
 v1.1.2  sidebar: Versions, Profiles and Settings moved into a new "Additional" section (Extras keeps Addons and Meme). The battle res tracker settings are now their own "Battle res" page under Raid day, and the Break picture setting has its own card on the Timers page.
