@@ -1,4 +1,4 @@
-Yessir Raid Tools  v1.2.2
+Yessir Raid Tools  v1.2.3
 (formerly "WoW Forever Raid Planner")
 
 Open with /yrt or /yessir.
@@ -59,7 +59,7 @@ PAGES
                    Your own images: copy a .tga/.blp into Interface\AddOns\YessirRaidTools\Maps and add a line
                    to ns.MapRegistry in Maps.lua (an example is in the file).
   Addons        Top: addons built into YRT, each with an on/off switch and a Test button. "John Cena Level" is the
-                first (plays the John Cena theme and pulses his picture on level up; OFF by default, switch it on from this page; its files are
+                first (plays the John Cena theme and pulses his picture on level up; ON by default; its files are
                 in the Media folder, credits in Media\CREDITS.txt). Its Options button: celebrate GUILD level-ups too (the
                 guild roster is checked about every 30 seconds; the first check only records levels). A popup shows
                 who levelled and the level they reached, 30 px from the top of the screen (adjustable). Anti-spam:

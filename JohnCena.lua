@@ -89,11 +89,12 @@ local function cfg()
     for k, v in pairs(DEFAULTS) do
         if db.cena[k] == nil then db.cena[k] = v end
     end
-    if db.cena.v ~= 2 then                          -- v2: celebrations queue, so the old defaults were relaxed
+    if (db.cena.v or 0) < 2 then                          -- v2: celebrations queue, so the old defaults were relaxed
         if db.cena.cooldown == 60 then db.cena.cooldown = 10 end
         if db.cena.maxHour == 10 then db.cena.maxHour = 30 end
         db.cena.v = 2
     end
+    if (db.cena.v or 0) < 3 then db.cena.guild = false db.cena.v = 3 end   -- v3: guild level-up watching is off for everyone once; switch it on from the Addons page
     return db.cena
 end
 ns.CenaConfig = cfg
@@ -387,7 +388,7 @@ ns.Sideload.Register({
     name = "John Cena Level",
     notes = "Plays the John Cena theme and pulses his picture across the screen when you level up. Options: also for guild members.",
     credit = "From the John Cena addon by Mark, Geoff and John Cena! (CurseForge: John Cena Level)",
-    default = false,
+    default = true,
     apply = apply,
     test = function() ns.CenaPlay() end,
     options = function() ns.CenaOptions() end,

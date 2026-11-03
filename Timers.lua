@@ -40,7 +40,7 @@ T.VOICES = {
     { key = "chartdown", label = "Chartdown", pull = true },
     { key = "gildown",   label = "Gildown",   pull = false },
     { key = "doofdown",  label = "Doofdown",  pull = false },
-    { key = "facedown",  label = "Facedown",  pull = false },
+    { key = "facedown",  label = "Facedown",  pull = true },
 }
 local function voiceByKey(k) for _, v in ipairs(T.VOICES) do if v.key == k then return v end end end
 
