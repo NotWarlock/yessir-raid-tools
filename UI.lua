@@ -640,8 +640,9 @@ local function createFrame()
     local GROUPS = {
         { "Planning", { "plan", "import", "export", "groups", "invites" } },
         { "Notes",    { "notes", "visual" } },
-        { "Raid day", { "timers", "buffs", "gear", "loot", "fights", "versions" } },
-        { "Extras",   { "addons", "meme", "profiles", "settings" } },
+        { "Raid day", { "timers", "brez", "buffs", "gear", "loot", "fights" } },
+        { "Extras",   { "addons", "meme" } },
+        { "Additional", { "versions", "profiles", "settings" } },
     }
     local byKey, placed = {}, {}
     for _, d in ipairs(ns.pageDefs) do byKey[d.key] = d end
@@ -649,7 +650,7 @@ local function createFrame()
     for _, g in ipairs(GROUPS) do
         local list = {}
         for _, k in ipairs(g[2]) do if byKey[k] then list[#list + 1] = byKey[k] placed[k] = true end end
-        if g[1] == "Extras" then
+        if g[1] == "Additional" then
             for _, d in ipairs(ns.pageDefs) do if not placed[d.key] then list[#list + 1] = d placed[d.key] = true end end
         end
         if #list > 0 then rows[#rows + 1] = { heading = g[1] } for _, d in ipairs(list) do rows[#rows + 1] = { def = d } end end
@@ -676,7 +677,7 @@ local function createFrame()
 
     local ver = W.Text(f, 10, C.dim)
     ver:SetPoint("BOTTOMLEFT", 18, 34)
-    ver:SetText("v" .. tostring(ns.version or "1.1.1"))
+    ver:SetText("v" .. tostring(ns.version or "1.1.2"))
     local cmds = W.Text(f, 10, C.dim)
     cmds:SetPoint("BOTTOMLEFT", 18, 18)
     cmds:SetText("/yrt   /yessir")

@@ -1,4 +1,4 @@
-Yessir Raid Tools  v1.1.1
+Yessir Raid Tools  v1.1.2
 (formerly "WoW Forever Raid Planner")
 
 Open with /yrt or /yessir.
@@ -101,7 +101,7 @@ MEME PAGE
   Only addon users are counted, from install. During a boss fight the message waits for the fight to end.
   /yrt deaths [list|post|test].
 
-TIMERS AND BATTLE RES
+TIMERS AND BATTLE RES (Timers page, and the Battle res page under Raid day)
   Pull and break timers: /pull 10, /break 5, /pull cancel (also /yrt pull ...). Leader or assistant starts one;
   group members with the addon see it. Optional raid chat countdown. If BigWigs, DBM or another addon already owns
   /pull or /break, ours is chained onto theirs.
