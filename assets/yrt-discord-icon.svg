@@ -1,72 +1,79 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
 <defs>
-<radialGradient id="bg" cx="50%" cy="40%" r="75%"><stop offset="0" stop-color="#e0864f"/><stop offset="0.6" stop-color="#b5532a"/><stop offset="1" stop-color="#4a1f12"/></radialGradient>
+<linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ff9f4a"/><stop offset="0.55" stop-color="#ffd27a"/><stop offset="1" stop-color="#ffe9b8"/></linearGradient>
+<linearGradient id="rock" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#7a6a5e"/><stop offset="1" stop-color="#3b322c"/></linearGradient>
+<linearGradient id="skin" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f0b48c"/><stop offset="1" stop-color="#c9835a"/></linearGradient>
 <clipPath id="c"><circle cx="256" cy="256" r="250"/></clipPath>
 </defs>
 <circle cx="256" cy="256" r="256" fill="#1c1410"/>
 <g clip-path="url(#c)">
-<rect width="512" height="512" fill="url(#bg)"/>
-<!-- sunburst -->
-<g opacity="0.18" fill="#ffe2b0">
-<path d="M256 256 L-40 120 L-40 200Z"/><path d="M256 256 L-40 330 L-40 410Z"/><path d="M256 256 L120 -40 L200 -40Z"/><path d="M256 256 L330 -40 L410 -40Z"/>
-<path d="M256 256 L552 120 L552 200Z"/><path d="M256 256 L552 330 L552 410Z"/><path d="M256 256 L120 552 L200 552Z"/><path d="M256 256 L330 552 L410 552Z"/>
+<rect width="512" height="512" fill="url(#sky)"/>
+<circle cx="256" cy="210" r="150" fill="#fff3c9" opacity="0.55"/>
+<!-- far mountains -->
+<path d="M-10 380 L90 250 L150 320 L230 200 L330 330 L400 260 L522 390 L522 520 L-10 520Z" fill="#8c6f63" stroke="#2a1d17" stroke-width="5" stroke-linejoin="round"/>
+<path d="M230 200 L250 232 L228 224 L214 240Z" fill="#fff" opacity="0.9"/>
+<!-- rock wall right + left -->
+<path d="M-10 120 L70 90 L96 190 L60 280 L-10 300Z" fill="url(#rock)" stroke="#1a120e" stroke-width="6" stroke-linejoin="round"/>
+<path d="M522 100 L440 80 L418 170 L452 270 L522 290Z" fill="url(#rock)" stroke="#1a120e" stroke-width="6" stroke-linejoin="round"/>
+<!-- climbing holds -->
+<g stroke="#1a120e" stroke-width="4"><ellipse cx="36" cy="170" rx="16" ry="11" fill="#ff5a4a"/><ellipse cx="62" cy="240" rx="13" ry="9" fill="#ffd54a"/><ellipse cx="486" cy="150" rx="16" ry="11" fill="#37c46b"/><ellipse cx="458" cy="226" rx="13" ry="9" fill="#6aa7ff"/></g>
+<!-- rope loop behind -->
+<path d="M130 470 C50 400 60 320 150 285" stroke="#ff4a3a" stroke-width="10" fill="none" stroke-linecap="round"/>
+<path d="M130 470 C50 400 60 320 150 285" stroke="#fff" stroke-width="3" fill="none" stroke-dasharray="10 12"/>
+<!-- tiny bonobo raiders hanging off rope -->
+<!-- right rope -->
+<path d="M390 470 C470 400 456 320 366 290" stroke="#37c46b" stroke-width="10" fill="none" stroke-linecap="round"/><path d="M390 470 C470 400 456 320 366 290" stroke="#fff" stroke-width="3" fill="none" stroke-dasharray="10 12"/>
+<!-- TORSO: absurd shoulders -->
+<path d="M-20 520 C-10 420 70 372 170 360 L342 360 C442 372 522 420 532 520Z" fill="url(#skin)" stroke="#1a120e" stroke-width="7"/>
+<circle cx="104" cy="418" r="58" fill="url(#skin)" stroke="#1a120e" stroke-width="7"/><path d="M70 400 C90 384 120 388 138 404" stroke="#8d5535" stroke-width="5" fill="none"/>
+<circle cx="408" cy="418" r="58" fill="url(#skin)" stroke="#1a120e" stroke-width="7"/><path d="M442 400 C422 384 392 388 374 404" stroke="#8d5535" stroke-width="5" fill="none"/>
+<!-- traps -->
+<path d="M190 340 C170 372 120 372 96 392 C150 372 196 380 226 356Z" fill="#b87650" opacity="0.55"/>
+<path d="M322 340 C342 372 392 372 416 392 C362 372 316 380 286 356Z" fill="#b87650" opacity="0.55"/>
+<!-- tank top (rust) -->
+<path d="M176 364 L206 520 L306 520 L336 364 L300 380 L256 420 L212 380Z" fill="#b5532a" stroke="#1a120e" stroke-width="6" stroke-linejoin="round"/>
+<!-- pecs -->
+<path d="M120 440 C150 420 200 440 226 470" stroke="#8d5535" stroke-width="6" fill="none" stroke-linecap="round"/>
+<path d="M392 440 C362 420 312 440 286 470" stroke="#8d5535" stroke-width="6" fill="none" stroke-linecap="round"/>
+<!-- harness straps -->
+<path d="M150 380 L236 512" stroke="#1a120e" stroke-width="16" stroke-linecap="round"/><path d="M150 380 L236 512" stroke="#ffd54a" stroke-width="8" stroke-linecap="round"/>
+<path d="M362 380 L276 512" stroke="#1a120e" stroke-width="16" stroke-linecap="round"/><path d="M362 380 L276 512" stroke="#ffd54a" stroke-width="8" stroke-linecap="round"/>
+<!-- carabiners -->
+<g fill="none" stroke="#c9d1da" stroke-width="7" stroke-linecap="round"><rect x="130" y="452" width="26" height="44" rx="13" transform="rotate(-28 143 474)"/><rect x="356" y="452" width="26" height="44" rx="13" transform="rotate(28 369 474)"/></g>
+<g fill="none" stroke="#1a120e" stroke-width="2.5"><rect x="130" y="452" width="26" height="44" rx="13" transform="rotate(-28 143 474)"/><rect x="356" y="452" width="26" height="44" rx="13" transform="rotate(28 369 474)"/></g>
+<!-- NECK -->
+<path d="M206 300 L206 372 C230 392 282 392 306 372 L306 300Z" fill="url(#skin)" stroke="#1a120e" stroke-width="7"/>
+<!-- HEAD: huge square jaw -->
+<path d="M156 170 C156 130 200 104 256 104 C312 104 356 130 356 170 L360 262 C360 322 334 350 298 354 L256 358 L214 354 C178 350 152 322 152 262Z" fill="url(#skin)" stroke="#1a120e" stroke-width="7" stroke-linejoin="round"/>
+<!-- jaw shading + chin dimple -->
+<path d="M170 266 C176 318 196 338 226 346" stroke="#a96b45" stroke-width="6" fill="none" stroke-linecap="round" opacity="0.7"/>
+<path d="M342 266 C336 318 316 338 286 346" stroke="#a96b45" stroke-width="6" fill="none" stroke-linecap="round" opacity="0.7"/>
+<path d="M256 330 L256 342" stroke="#8d5535" stroke-width="5" stroke-linecap="round"/>
+<!-- stubble -->
+<path d="M176 280 C186 326 214 346 256 348 C298 346 326 326 336 280 C320 316 296 330 256 330 C216 330 192 316 176 280Z" fill="#6b4630" opacity="0.45"/>
+<!-- hair: swept back -->
+<path d="M156 176 C150 118 196 86 262 90 C326 92 364 124 356 180 C346 150 322 134 292 130 C250 124 196 132 156 176Z" fill="#3a2418" stroke="#1a120e" stroke-width="6" stroke-linejoin="round"/>
+<!-- sunglasses -->
+<path d="M170 196 L342 196 L336 228 C330 248 304 252 290 246 C276 240 272 226 268 214 L244 214 C240 226 236 240 222 246 C208 252 182 248 176 228Z" fill="#14110f" stroke="#1a120e" stroke-width="5" stroke-linejoin="round"/>
+<path d="M184 204 L218 204 L192 226Z" fill="#ff9f4a" opacity="0.85"/><path d="M298 204 L330 204 L304 226Z" fill="#ff9f4a" opacity="0.85"/>
+<!-- brows -->
+<path d="M176 186 L234 178" stroke="#2a1a10" stroke-width="10" stroke-linecap="round"/><path d="M336 186 L278 178" stroke="#2a1a10" stroke-width="10" stroke-linecap="round"/>
+<!-- nose -->
+<path d="M248 238 L244 280 C248 290 264 290 268 280 L264 238" stroke="#8d5535" stroke-width="5" fill="none" stroke-linecap="round"/>
+<!-- smirk -->
+<path d="M214 306 C238 322 272 322 300 300" stroke="#1a120e" stroke-width="6" fill="none" stroke-linecap="round"/>
+<path d="M296 300 L306 294" stroke="#1a120e" stroke-width="5" stroke-linecap="round"/>
+<!-- headset over hair -->
+<path d="M156 214 C146 120 206 84 256 84 C306 84 366 120 356 214" stroke="#14110f" stroke-width="14" fill="none" stroke-linecap="round"/>
+<path d="M156 214 C146 120 206 84 256 84 C306 84 366 120 356 214" stroke="#ff9f4a" stroke-width="4" fill="none" stroke-dasharray="2 14" stroke-linecap="round"/>
+<rect x="138" y="196" width="34" height="68" rx="15" fill="#14110f" stroke="#ff9f4a" stroke-width="5"/><rect x="340" y="196" width="34" height="68" rx="15" fill="#14110f" stroke="#ff9f4a" stroke-width="5"/>
+<path d="M150 258 C158 316 200 342 232 340" stroke="#14110f" stroke-width="8" fill="none" stroke-linecap="round"/><circle cx="238" cy="340" r="11" fill="#14110f" stroke="#ff9f4a" stroke-width="4"/>
+<!-- chalk dust puffs -->
+<g fill="#fff" opacity="0.9"><circle cx="112" cy="360" r="13"/><circle cx="96" cy="340" r="9"/><circle cx="128" cy="338" r="7"/><circle cx="404" cy="360" r="13"/><circle cx="420" cy="342" r="9"/></g>
+<g transform="translate(70 330)"><circle r="17" fill="#3a2a22" stroke="#120d0a" stroke-width="4"/><ellipse cy="4" rx="10" ry="8" fill="#e6b39c"/><circle cx="-5" cy="-3" r="3.2" fill="#fff"/><circle cx="5" cy="-3" r="3.2" fill="#fff"/><circle cx="-5" cy="-3" r="1.4"/><circle cx="5" cy="-3" r="1.4"/><circle cx="-19" cy="-2" r="7" fill="#3a2a22" stroke="#120d0a" stroke-width="3"/><circle cx="19" cy="-2" r="7" fill="#3a2a22" stroke="#120d0a" stroke-width="3"/></g>
+<g transform="translate(442 326)"><circle r="17" fill="#3a2a22" stroke="#120d0a" stroke-width="4"/><ellipse cy="4" rx="10" ry="8" fill="#e6b39c"/><circle cx="-5" cy="-3" r="3.2" fill="#fff"/><circle cx="5" cy="-3" r="3.2" fill="#fff"/><circle cx="-5" cy="-3" r="1.4"/><circle cx="5" cy="-3" r="1.4"/><circle cx="-19" cy="-2" r="7" fill="#3a2a22" stroke="#120d0a" stroke-width="3"/><circle cx="19" cy="-2" r="7" fill="#3a2a22" stroke="#120d0a" stroke-width="3"/></g>
+<!-- stamp -->
+<g transform="rotate(-6 256 486)"><rect x="150" y="462" width="212" height="42" rx="8" fill="#1c1410" stroke="#ffd54a" stroke-width="5"/><text x="256" y="494" text-anchor="middle" font-family="Arial Black, Impact, sans-serif" font-weight="900" font-size="28" fill="#ffd54a" letter-spacing="3">YESSIR</text></g>
 </g>
-<!-- raid marker skull + star + diamond floating -->
-<g font-family="Arial Black, Impact, sans-serif">
-<polygon points="70,92 80,118 108,118 86,134 94,160 70,144 46,160 54,134 32,118 60,118" fill="#ffd54a" stroke="#4a1f12" stroke-width="5" stroke-linejoin="round" transform="rotate(-14 70 120)"/>
-<polygon points="446,88 474,124 446,160 418,124" fill="#b86cff" stroke="#4a1f12" stroke-width="5" stroke-linejoin="round"/>
-<circle cx="452" cy="326" r="26" fill="#ff8a2a" stroke="#4a1f12" stroke-width="5"/>
-<polygon points="62,322 92,368 32,368" fill="#37c46b" stroke="#4a1f12" stroke-width="5" stroke-linejoin="round"/>
-</g>
-<!-- body / shoulders -->
-<path d="M96 512 C96 420 160 372 256 372 C352 372 416 420 416 512Z" fill="#2b2e36" stroke="#120d0a" stroke-width="7"/>
-<path d="M226 376 L256 430 L286 376Z" fill="#f2e6d3" stroke="#120d0a" stroke-width="5" stroke-linejoin="round"/>
-<!-- ears -->
-<circle cx="120" cy="262" r="40" fill="#3a2a22" stroke="#120d0a" stroke-width="7"/><circle cx="120" cy="262" r="21" fill="#d49a86"/>
-<circle cx="392" cy="262" r="40" fill="#3a2a22" stroke="#120d0a" stroke-width="7"/><circle cx="392" cy="262" r="21" fill="#d49a86"/>
-<!-- head -->
-<path d="M256 118 C168 112 120 176 126 262 C130 330 180 388 256 388 C332 388 382 330 386 262 C392 176 344 112 256 118Z" fill="#3a2a22" stroke="#120d0a" stroke-width="7"/>
-<!-- middle-parted hair tuft -->
-<path d="M256 118 C226 108 196 122 188 150 C214 136 238 138 256 156 C274 138 298 136 324 150 C316 122 286 108 256 118Z" fill="#241913" stroke="#120d0a" stroke-width="5" stroke-linejoin="round"/>
-<!-- face mask -->
-<path d="M256 168 C212 160 170 190 170 250 C170 316 208 360 256 360 C304 360 342 316 342 250 C342 190 300 160 256 168Z" fill="#d9a08c" stroke="#120d0a" stroke-width="6"/>
-<!-- muzzle -->
-<ellipse cx="256" cy="316" rx="72" ry="40" fill="#e6b39c" stroke="#120d0a" stroke-width="5"/>
-<ellipse cx="243" cy="298" rx="4.5" ry="6" fill="#3a1d14"/><ellipse cx="269" cy="298" rx="4.5" ry="6" fill="#3a1d14"/>
-<!-- grin -->
-<path d="M214 326 C232 362 280 362 298 326 C282 340 230 340 214 326Z" fill="#7a1f1f" stroke="#120d0a" stroke-width="5" stroke-linejoin="round"/>
-<path d="M226 334 L286 334 L280 346 L232 346Z" fill="#fff6e8"/>
-<!-- eyes: wide and wild -->
-<ellipse cx="216" cy="238" rx="25" ry="29" fill="#fff" stroke="#120d0a" stroke-width="5"/><ellipse cx="296" cy="238" rx="25" ry="29" fill="#fff" stroke="#120d0a" stroke-width="5"/>
-<circle cx="224" cy="242" r="11" fill="#120d0a"/><circle cx="288" cy="236" r="11" fill="#120d0a"/>
-<circle cx="228" cy="237" r="3.5" fill="#fff"/><circle cx="292" cy="231" r="3.5" fill="#fff"/>
-<!-- brows: one raised -->
-<path d="M184 206 C200 192 226 194 238 206" stroke="#120d0a" stroke-width="9" fill="none" stroke-linecap="round"/>
-<path d="M274 192 C292 176 322 180 336 198" stroke="#120d0a" stroke-width="9" fill="none" stroke-linecap="round"/>
-<!-- headset -->
-<path d="M132 252 C124 160 190 100 256 100 C322 100 388 160 380 252" stroke="#14110f" stroke-width="14" fill="none" stroke-linecap="round"/>
-<path d="M132 252 C124 160 190 100 256 100 C322 100 388 160 380 252" stroke="#f0a35e" stroke-width="5" fill="none" stroke-linecap="round" stroke-dasharray="2 16"/>
-<rect x="104" y="236" width="36" height="66" rx="16" fill="#14110f" stroke="#f0a35e" stroke-width="5"/>
-<rect x="372" y="236" width="36" height="66" rx="16" fill="#14110f" stroke="#f0a35e" stroke-width="5"/>
-<path d="M118 296 C130 346 180 358 214 352" stroke="#14110f" stroke-width="8" fill="none" stroke-linecap="round"/>
-<circle cx="220" cy="352" r="12" fill="#14110f" stroke="#f0a35e" stroke-width="4"/>
-<!-- banana raid cd clipboard -->
-<g transform="translate(-14 -34) rotate(14 396 430)">
-<rect x="344" y="372" width="104" height="124" rx="10" fill="#f2e6d3" stroke="#120d0a" stroke-width="6"/>
-<rect x="378" y="362" width="36" height="20" rx="6" fill="#8a8f99" stroke="#120d0a" stroke-width="5"/>
-<path d="M360 408 H432 M360 428 H420 M360 448 H432" stroke="#b5532a" stroke-width="6" stroke-linecap="round"/>
-<path d="M362 470 L376 482 L402 462" stroke="#37c46b" stroke-width="8" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
-</g>
-<!-- banana -->
-<g transform="translate(34 -52) rotate(-22 112 446)">
-<path d="M64 430 C84 486 150 490 190 440 C160 462 110 460 84 414Z" fill="#ffd54a" stroke="#120d0a" stroke-width="6" stroke-linejoin="round"/>
-<path d="M62 424 L76 408" stroke="#5a3a18" stroke-width="9" stroke-linecap="round"/>
-</g>
-<!-- YES SIR stamp -->
-<g transform="rotate(-9 256 480)">
-<rect x="160" y="456" width="192" height="44" rx="8" fill="#1c1410" stroke="#ffd54a" stroke-width="5"/>
-<text x="256" y="490" text-anchor="middle" font-family="Arial Black, Impact, sans-serif" font-weight="900" font-size="30" fill="#ffd54a" letter-spacing="3">YESSIR</text>
-</g>
-</g>
-<circle cx="256" cy="256" r="250" fill="none" stroke="#f0a35e" stroke-width="8"/>
+<circle cx="256" cy="256" r="250" fill="none" stroke="#b5532a" stroke-width="10"/>
 </svg>
