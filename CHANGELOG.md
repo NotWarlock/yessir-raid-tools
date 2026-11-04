@@ -2,6 +2,10 @@
 
 Newest first. Versions 0.5.7 and earlier were the first public builds.
 
+## v1.3.0
+
+Release pipeline test build: README trimmed to the overview and command list. No change in the addon itself.
+
 ## v1.2.5
 
 Files reorganised into Core, Features and Pages folders (no change in behaviour). README rewritten. New releases are announced in Discord with the zip attached.

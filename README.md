@@ -52,19 +52,3 @@ Open it with `/yrt` or `/yessir`.
 | `/yrt deaths [list\|post\|test]` | Guild death board |
 
 An unknown command prints the full list in chat.
-
-## Repository layout
-
-```
-YessirRaidTools/        the addon (this folder is what goes in AddOns)
-  Core/                 startup, window, widgets, import, comms
-  Features/             timers, notes, maps, buffs, gear, loot, ...
-  Pages/                one file per window page
-  Media/  Sounds/       pictures and countdown / death sounds
-tools/post_release.py   builds the zip and posts it to Discord
-CHANGELOG.md            version history
-```
-
-## Releasing (for Z)
-
-Bump the version in `YessirRaidTools.toc`, add a `## vX.Y.Z` entry to `CHANGELOG.md`, and push to `main`. A GitHub Action builds the zip and posts the changelog and the zip to the Discord release channel. Setup is in `tools/post_release.py`.
