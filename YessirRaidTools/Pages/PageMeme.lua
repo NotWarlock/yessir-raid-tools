@@ -76,7 +76,7 @@ local function build(page)
     mp.dChat = W.Toggle(dc, "Show a line in my chat", "Prints who died, where, and the death number. Off keeps the chat window clean.", inner,
         function() return D.ChatOn() end, function(v) if ns.db then ns.db.deathChat = v and true or false end end)
     mp.dChat:SetPoint("TOPLEFT", 14, -146)
-    mp.dPost = W.Toggle(dc, "Post to guild chat", "Roasts or condoles in guild chat. Enable on one or two people only; others skip deaths already posted.", inner,
+    mp.dPost = W.Toggle(dc, "Post to guild chat", "Roasts or condoles in guild chat. On by default; others skip deaths that were already posted.", inner,
         function() return D.PostOn() end, function(v) if ns.db then ns.db.deathPost = v and true or false end end)
     mp.dPost:SetPoint("TOPLEFT", 14, -188)
     local sl = W.Text(dc, 12, C.text)

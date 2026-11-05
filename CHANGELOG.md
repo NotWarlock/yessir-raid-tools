@@ -2,6 +2,10 @@
 
 Newest first. Versions 0.5.7 and earlier were the first public builds.
 
+## v1.3.1
+
+Guild deaths: "Post to guild chat" is now ON by default (players who switched it off keep it off).
+
 ## v1.3.0
 
 Release pipeline test build: README trimmed to the overview and command list. No change in the addon itself.

@@ -152,7 +152,7 @@ function D.SoundOn() return db().deathSound ~= false end
 function D.ChatOn() return db().deathChat == true end
 -- The game master volume is raised to full while the clip plays (then put back); loudness is picked with Sound Level.
 function D.Volume() return 100 end
-function D.PostOn() return db().deathPost == true end
+function D.PostOn() return db().deathPost ~= false end
 function D.Style()
     local s = db().deathStyle
     for _, x in ipairs(D.STYLES) do if x.key == s then return s end end
