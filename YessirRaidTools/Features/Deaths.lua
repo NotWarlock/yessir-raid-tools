@@ -147,6 +147,15 @@ local SYMPATHY = {
 local function db() return ns.db or {} end
 local function now() return (GetTime and GetTime()) or 0 end
 
+local function dlog(msg)
+    if db().deathDebug and ns.Print then ns.Print("|cff888888[deaths]|r " .. msg) end
+end
+function D.ToggleDebug()
+    local d = db()
+    d.deathDebug = not d.deathDebug
+    ns.Print("Death posting debug is " .. (d.deathDebug and "ON: it will print each claim, decision and skip in chat." or "off."))
+end
+
 function D.On() return db().deathOn ~= false end
 function D.SoundOn() return db().deathSound ~= false end
 function D.ChatOn() return db().deathChat == true end
@@ -291,12 +300,14 @@ function D.PlayFile(path)
 end
 
 function D.PlaySound(force)
-    if not ((D.SoundOn() or force) and PlaySoundFile) then return end
+    if not ((D.SoundOn() or force) and PlaySoundFile) then dlog("sound skipped: sound is off") return end
     local t = now()
-    if t - lastSound < 3 and not force then return end
+    if t - lastSound < 3 and not force then dlog("sound skipped: one played in the last 3 seconds") return end
     lastSound = t
-    if D.Volume() <= 0 then return end
-    D.PlayFile(soundPath())
+    if D.Volume() <= 0 then dlog("sound skipped: volume is 0") return end
+    local path = soundPath()
+    local ok = D.PlayFile(path)
+    dlog("sound " .. tostring(path) .. " -> " .. tostring(ok) .. " at volume " .. tostring(D.Volume()))
 end
 
 local function colored(name, class)
@@ -325,15 +336,6 @@ end
 -- moment they hear about the death; after a short window the lowest number wins and only that player posts, so two
 -- people never post at once. If the winner never posts (offline, busy), the others step in after a pause.
 local claims = {}          -- name key -> { rank, who, t }
-
-local function dlog(msg)
-    if db().deathDebug and ns.Print then ns.Print("|cff888888[deaths]|r " .. msg) end
-end
-function D.ToggleDebug()
-    local d = db()
-    d.deathDebug = not d.deathDebug
-    ns.Print("Death posting debug is " .. (d.deathDebug and "ON: it will print each claim, decision and skip in chat." or "off."))
-end
 
 local function noteClaim(key, rank, who)
     local c, t = claims[key], now()
@@ -413,6 +415,7 @@ end
 local seen = {}
 -- fake = a test: announces and plays the sound but is not counted or posted.
 function D.Record(name, class, level, zone, isSelf, fake)
+    dlog("recording death of " .. tostring(name) .. (isSelf and " (me)" or "") .. (fake and " (test)" or ""))
     if not name or name == "" then return end
     local key = string.lower(name)
     local t = now()
@@ -487,6 +490,7 @@ local function announce(payload, tries)
 end
 
 function D.OnOwnDeath()
+    dlog("PLAYER_DEAD fired; announcing my own death")
     local name = (UnitName and UnitName("player")) or ""
     local class = select(2, UnitClass("player"))
     local level = (UnitLevel and UnitLevel("player")) or 0
@@ -496,6 +500,7 @@ function D.OnOwnDeath()
 end
 
 ns.OnPayload.D = function(sender, channel, payload)
+    dlog("death message from " .. tostring(sender) .. " (" .. tostring(channel) .. "): " .. tostring(payload) .. (D.On() and "" or "  [ignored: death announcements are off]"))
     if channel ~= "GUILD" or not D.On() then return end
     local level, class, zone = string.match(payload or "", "^(%d+);(%u*);([^;]*)")
     if not level then return end
