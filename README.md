@@ -49,6 +49,6 @@ Open it with `/yrt` or `/yessir`.
 | `/yrt addons` | Built-in extras (John Cena Level) |
 | `/yrt profiles` | Settings profiles |
 | `/yrt virgin [roll\|post]` | Virgin tracker (also `meme`) |
-| `/yrt deaths [list\|post\|test]` | Guild death board |
+| `/yrt deaths [list\|post\|test\|debug]` | Guild death board |
 
 An unknown command prints the full list in chat.

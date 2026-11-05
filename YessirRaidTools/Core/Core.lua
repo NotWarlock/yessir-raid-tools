@@ -15,7 +15,7 @@ local DEFAULTS = {
 do
     local getMeta = (C_AddOns and C_AddOns.GetAddOnMetadata) or GetAddOnMetadata
     local ok, v = pcall(function() return getMeta and getMeta(addonName, "Version") end)
-    ns.version = (ok and v) or "1.3.2"
+    ns.version = (ok and v) or "1.3.3"
 end
 
 function ns.SetPlan(plan, text)
@@ -298,7 +298,7 @@ SlashCmdList["YESSIRRAIDTOOLS"] = function(msg)
         if arg == "post" then ns.Meme.Roll(true) elseif arg == "roll" then ns.Meme.Roll(false) else ns.ShowUI("meme") end
     elseif cmd == "deaths" or cmd == "death" then
         local arg = string.lower(rest)
-        if arg == "post" then ns.Deaths.PostBoard() elseif arg == "list" then ns.Deaths.Print() elseif arg == "test" then ns.Deaths.Test() else ns.ShowUI("meme") end
+        if arg == "post" then ns.Deaths.PostBoard() elseif arg == "list" then ns.Deaths.Print() elseif arg == "test" then ns.Deaths.Test() elseif arg == "debug" then ns.Deaths.ToggleDebug() else ns.ShowUI("meme") end
     elseif cmd == "buffs" or cmd == "buff" then
         local arg = string.lower(rest)
         if arg == "report" then ns.Buffs.Report() elseif arg == "test" then ns.Buffs.Show(true) else ns.ShowUI("buffs") end
@@ -331,6 +331,6 @@ SlashCmdList["YESSIRRAIDTOOLS"] = function(msg)
     else
         ns.Print("Commands: /yrt (open window) | settings | import | export | log [on|off|status|debug] | raid <n> | apply | invite | moves | bench | groups")
         ns.Print("Raid day: /pull [seconds|cancel] | /break [minutes|cancel] | brez | buffs [test|report] | gear [scan|report] | loot [post] | fights [report] | version [check|report]")
-        ns.Print("Other: notes | visual | whisper [on|off] | addons | profiles | virgin [roll|post] | deaths [list|post|test]")
+        ns.Print("Other: notes | visual | whisper [on|off] | addons | profiles | virgin [roll|post] | deaths [list|post|test|debug]")
     end
 end

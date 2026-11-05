@@ -326,6 +326,15 @@ end
 -- people never post at once. If the winner never posts (offline, busy), the others step in after a pause.
 local claims = {}          -- name key -> { rank, who, t }
 
+local function dlog(msg)
+    if db().deathDebug and ns.Print then ns.Print("|cff888888[deaths]|r " .. msg) end
+end
+function D.ToggleDebug()
+    local d = db()
+    d.deathDebug = not d.deathDebug
+    ns.Print("Death posting debug is " .. (d.deathDebug and "ON: it will print each claim, decision and skip in chat." or "off."))
+end
+
 local function noteClaim(key, rank, who)
     local c, t = claims[key], now()
     if not c or t - c.t > 15 or rank < c.rank or (rank == c.rank and who < c.who) then
@@ -337,12 +346,15 @@ ns.OnPayload.P = function(sender, channel, payload)
     if channel ~= "GUILD" then return end
     local key, rank = string.match(payload or "", "^([^;]+);(%d+)$")
     local base = sender and (ns.BaseName and ns.BaseName(sender) or string.match(sender, "^[^-]+"))
-    if key and rank and base then noteClaim(ns.Unesc(key), tonumber(rank), string.lower(base)) end
+    if key and rank and base then
+        noteClaim(ns.Unesc(key), tonumber(rank), string.lower(base))
+        dlog("claim from " .. base .. " for " .. ns.Unesc(key) .. ": " .. rank)
+    end
 end
 
 local CLAIM_WINDOW, BACKUP_WAIT = 2.0, 10
 local function maybePost(name, count)
-    if not D.PostOn() or not (IsInGuild and IsInGuild()) then return end
+    if not D.PostOn() or not (IsInGuild and IsInGuild()) then dlog("not posting " .. name .. ": posting is off or you are not in a guild") return end
     local key = string.lower(name)
     local me = ns.PlayerKey and ns.PlayerKey() or "me"
     pending[key] = true
@@ -352,13 +364,15 @@ local function maybePost(name, count)
     if now() - myLastPost < 120 then rank = rank + 1000000 end
     if locked then rank = rank + 5000000 end
     noteClaim(key, rank, me)
+    dlog(string.format("%s died: my claim is %d%s", name, rank, locked and " (locked out of addon messages)" or ""))
     if not locked and ns.SendPayload then pcall(ns.SendPayload, "P", ns.Esc(key) .. ";" .. rank, "GUILD") end
     local function post()
         pending[key] = nil
         local t = now()
-        if recentPost[key] and t - recentPost[key] < 10 then return end
-        if t - postedAt < 6 then return end      -- one shame post at a time; wipes do not flood guild chat
+        if recentPost[key] and t - recentPost[key] < 10 then dlog("skip " .. name .. ": already posted") return end
+        if t - postedAt < 6 then dlog("skip " .. name .. ": another post was just sent") return end   -- one shame post at a time; wipes do not flood guild chat
         postedAt = t
+        dlog("posting " .. name .. " to guild chat")
         recentPost[key] = t
         myLastPost = t
         lastPoster = me
@@ -366,11 +380,13 @@ local function maybePost(name, count)
     end
     local function decide()
         local c = claims[key]
-        if not c or c.who == me then post() return end
+        if not c or c.who == me then dlog("I won the draw for " .. name) post() return end
+        dlog(c.who .. " won the draw for " .. name .. " (" .. c.rank .. "); I post in " .. BACKUP_WAIT .. "s only if they do not")
         -- someone else won the draw; step in only if their post never shows up
         if C_Timer and C_Timer.After then
             C_Timer.After(BACKUP_WAIT, function()
-                if recentPost[key] and now() - recentPost[key] < 30 then pending[key] = nil return end
+                if recentPost[key] and now() - recentPost[key] < 30 then pending[key] = nil dlog("winner posted " .. name .. "; I stay quiet") return end
+                dlog("winner never posted " .. name .. "; backing up")
                 post()
             end)
         else

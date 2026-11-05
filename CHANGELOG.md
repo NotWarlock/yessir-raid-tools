@@ -2,6 +2,10 @@
 
 Newest first. Versions 0.5.7 and earlier were the first public builds.
 
+## v1.3.3
+
+New `/yrt deaths debug` switch: prints each death claim, who won, and why a post was sent or skipped, to track down missing guild death posts.
+
 ## v1.3.2
 
 Guild deaths: only one player posts each death. Everyone who posts now sends a quiet claim with a random number the moment they hear about it, the lowest number wins, and only the winner posts. The others step in after 10 seconds if the winner never posts.
