@@ -321,18 +321,39 @@ local function guildSend(text)
     if send and IsInGuild and IsInGuild() then pcall(send, text, "GUILD") end
 end
 
--- Only one player roasts a death. Every poster waits a different time, derived from the dead player's name, the
--- death number and their own name, so the turn moves around between them. Someone who just posted waits longer, and
--- whoever posted last time waits a little longer too. The first post arrives, the rest see it and stay quiet.
+-- Only one player roasts a death. Everyone who posts sends a quiet addon-message claim with a random number the
+-- moment they hear about the death; after a short window the lowest number wins and only that player posts, so two
+-- people never post at once. If the winner never posts (offline, busy), the others step in after a pause.
+local claims = {}          -- name key -> { rank, who, t }
+
+local function noteClaim(key, rank, who)
+    local c, t = claims[key], now()
+    if not c or t - c.t > 15 or rank < c.rank or (rank == c.rank and who < c.who) then
+        claims[key] = { rank = rank, who = who, t = (c and t - c.t <= 15) and c.t or t }
+    end
+end
+
+ns.OnPayload.P = function(sender, channel, payload)
+    if channel ~= "GUILD" then return end
+    local key, rank = string.match(payload or "", "^([^;]+);(%d+)$")
+    local base = sender and (ns.BaseName and ns.BaseName(sender) or string.match(sender, "^[^-]+"))
+    if key and rank and base then noteClaim(ns.Unesc(key), tonumber(rank), string.lower(base)) end
+end
+
+local CLAIM_WINDOW, BACKUP_WAIT = 2.0, 10
 local function maybePost(name, count)
     if not D.PostOn() or not (IsInGuild and IsInGuild()) then return end
     local key = string.lower(name)
     local me = ns.PlayerKey and ns.PlayerKey() or "me"
     pending[key] = true
-    local delay = 1.5 + (hash(key .. count .. me) % 1000) / 1000 * 4
-    if now() - myLastPost < 120 then delay = delay + 3 end
-    if lastPoster and lastPoster == me then delay = delay + 1.5 end
-    local function go()
+    local locked = C_ChatInfo and C_ChatInfo.InChatMessagingLockdown and C_ChatInfo.InChatMessagingLockdown()
+    -- people recently chosen go to the back of the line, and so does anyone who cannot send a claim right now
+    local rank = math.random(0, 999999)
+    if now() - myLastPost < 120 then rank = rank + 1000000 end
+    if locked then rank = rank + 5000000 end
+    noteClaim(key, rank, me)
+    if not locked and ns.SendPayload then pcall(ns.SendPayload, "P", ns.Esc(key) .. ";" .. rank, "GUILD") end
+    local function post()
         pending[key] = nil
         local t = now()
         if recentPost[key] and t - recentPost[key] < 10 then return end
@@ -343,7 +364,20 @@ local function maybePost(name, count)
         lastPoster = me
         guildSend(TAG .. D.Line(name, count))
     end
-    if C_Timer and C_Timer.After then C_Timer.After(delay, go) else go() end
+    local function decide()
+        local c = claims[key]
+        if not c or c.who == me then post() return end
+        -- someone else won the draw; step in only if their post never shows up
+        if C_Timer and C_Timer.After then
+            C_Timer.After(BACKUP_WAIT, function()
+                if recentPost[key] and now() - recentPost[key] < 30 then pending[key] = nil return end
+                post()
+            end)
+        else
+            pending[key] = nil
+        end
+    end
+    if C_Timer and C_Timer.After then C_Timer.After(CLAIM_WINDOW, decide) else decide() end
 end
 
 function D.OnGuildChat(text, sender)
@@ -392,6 +426,7 @@ function D.Record(name, class, level, zone, isSelf, fake)
         end
         for k, when in pairs(seen) do if t - when > 60 then seen[k] = nil end end
         for k, when in pairs(recentPost) do if t - when > 60 then recentPost[k] = nil end end
+        for k, c in pairs(claims) do if t - c.t > 60 then claims[k] = nil end end
     else
         local e = board()[key]
         count = ((e and e.count) or 0) + 1
