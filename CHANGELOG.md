@@ -2,6 +2,12 @@
 
 Newest first. Versions 0.5.7 and earlier were the first public builds.
 
+## Unreleased
+
+DEATHS LEADERBOARD WILL NOW DISPLAY TOTAL DEATHS FROM STATS PAGE. Each row shows the player's total deaths from the game's Statistics page, plus the last death place and time. Players on an older addon version show deaths counted since install until they update. New `/yrt deaths stat` prints your own stats-page number.
+
+Also in this build: only one player posts each guild death, and custom roast lines default to starting with {name}.
+
 ## v1.3.3
 
 New `/yrt deaths debug` switch: prints each death claim, who won, and why a post was sent or skipped, to track down missing guild death posts.

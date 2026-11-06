@@ -66,7 +66,7 @@ local function build(page)
     local dh = W.Text(dc, 10, C.dim)
     dh:SetPoint("TOPLEFT", 14, -32)
     dh:SetWidth(inner)
-    dh:SetText("Everyone running Yessir Raid Tools in your guild announces their own death to the others. You get a chat line and a sound, and deaths are counted on the leaderboard below.")
+    dh:SetText("Everyone running Yessir Raid Tools in your guild announces their own death to the others. You get a chat line and a sound, and the leaderboard below shows everyone's total deaths from the Statistics page.")
     mp.dOn = W.Toggle(dc, "Announce guild deaths", "Shows a line in your chat window whenever a guild member with the addon dies.", inner,
         function() return D.On() end, function(v) if ns.db then ns.db.deathOn = v and true or false end end)
     mp.dOn:SetPoint("TOPLEFT", 14, -62)
@@ -110,7 +110,7 @@ local function build(page)
     local dn = W.Text(dc, 10, C.dim)
     dn:SetPoint("TOPLEFT", 14, -354)
     dn:SetWidth(inner)
-    dn:SetText("Only players with the addon are counted, from the day they installed it. During a boss fight the message waits until the fight is over.")
+    dn:SetText("Only players with the addon appear. The last death place and time stay on each row. During a boss fight the message waits until the fight is over.")
 
     -- ---------------------------------------------------------------- custom lines
     local cc = W.Card(content, "Custom roasts and condolences", CW, 420)
@@ -225,7 +225,7 @@ function ns.RefreshMeme()
             r:Show()
             r.rank:SetText(tostring(i))
             r.who:SetText(D.Colored(e.name or "?", e.class))
-            r.n:SetText(tostring(e.count or 0))
+            r.n:SetText(tostring(D.Total(e)))
             local when = (date and e.t and e.t > 0) and date("%d %b %H:%M", e.t) or ""
             r.last:SetText((e.zone and e.zone ~= "" and (e.zone .. "  ") or "") .. when)
         else

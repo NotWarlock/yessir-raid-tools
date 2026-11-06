@@ -1,7 +1,7 @@
 -- Deaths.lua: guild death announcements, a deaths leaderboard and an "oh no" sound (part of the Meme page).
 -- Detection: the game has no guild death event here and addons cannot read the combat log, so every player running
 -- Yessir Raid Tools announces their own death to the other addon users in the guild over addon messages (kind D).
--- The leaderboard therefore counts deaths of people who run the addon, from the day you installed it.
+-- The leaderboard shows each player's total deaths from the game's Statistics page (players on an older addon version show deaths seen since install).
 local addonName, ns = ...
 
 local D = {}
@@ -178,12 +178,28 @@ local function board()
     return ns.db.deathBoard
 end
 
--- Sorted leaderboard rows: { name, class, count, zone, level, t }.
+-- Total deaths as the game's Statistics page counts them. Id 60 is "Total deaths" on Classic-style clients; change it
+-- with db.deathStatId if Forever uses another. Returns nil when the game gives no number.
+function D.ReadStat()
+    if not GetStatistic then return nil end
+    local ok, v = pcall(GetStatistic, (db().deathStatId or 60))
+    if not ok or v == nil then return nil end
+    local n = tonumber((string.gsub(tostring(v), "[,%s%.]", "")))
+    return n
+end
+
+-- What the leaderboard shows: the stats-page total when we know it, else deaths seen by the addon.
+function D.Total(e)
+    if not e then return 0 end
+    return e.total or e.count or 0
+end
+
+-- Sorted leaderboard rows: { name, class, count, total, zone, level, t }.
 function D.Top(n)
     local out = {}
     for _, e in pairs(board()) do out[#out + 1] = e end
     table.sort(out, function(a, b)
-        if (a.count or 0) ~= (b.count or 0) then return (a.count or 0) > (b.count or 0) end
+        if D.Total(a) ~= D.Total(b) then return D.Total(a) > D.Total(b) end
         return (a.t or 0) > (b.t or 0)
     end)
     if n then for i = #out, n + 1, -1 do out[i] = nil end end
@@ -426,6 +442,7 @@ end
 
 -- ------------------------------------------------------------------ recording a death
 local seen = {}
+local pendingTotal = {}   -- a total that arrived before the death message that creates the row
 -- fake = a test: announces and plays the sound but is not counted or posted.
 function D.Record(name, class, level, zone, isSelf, fake)
     dlog("recording death of " .. tostring(name) .. (isSelf and " (me)" or "") .. (fake and " (test)" or ""))
@@ -444,8 +461,9 @@ function D.Record(name, class, level, zone, isSelf, fake)
         e.count = (e.count or 0) + 1
         e.zone, e.level = zone, level
         e.t = (time and time()) or 0
+        if pendingTotal[key] then e.total, pendingTotal[key] = pendingTotal[key], nil end
         b[key] = e
-        count = e.count
+        count = D.Total(e)
         -- keep the saved board and the in-memory dedupe tables small (people leave the guild, names pile up)
         local n = 0
         for _ in pairs(b) do n = n + 1 end
@@ -461,7 +479,7 @@ function D.Record(name, class, level, zone, isSelf, fake)
         for k, c in pairs(claims) do if t - c.t > 60 then claims[k] = nil end end
     else
         local e = board()[key]
-        count = ((e and e.count) or 0) + 1
+        count = (e and D.Total(e) or 0) + 1
     end
     if D.On() then
         local where = ""
@@ -492,6 +510,7 @@ local function inLockdown()
     return C_ChatInfo and C_ChatInfo.InChatMessagingLockdown and C_ChatInfo.InChatMessagingLockdown()
 end
 
+local announce_total
 local function announce(payload, tries)
     if not (IsInGuild and IsInGuild()) then return end
     if inLockdown() then
@@ -502,6 +521,15 @@ local function announce(payload, tries)
     ns.SendPayload("D", payload, "GUILD")
 end
 
+announce_total = function(total, tries)
+    if not (IsInGuild and IsInGuild()) then return end
+    if inLockdown() then
+        if (tries or 0) < 60 and C_Timer and C_Timer.After then C_Timer.After(5, function() announce_total(total, (tries or 0) + 1) end) end
+        return
+    end
+    ns.SendPayload("S", tostring(total), "GUILD")
+end
+
 function D.OnOwnDeath()
     dlog("PLAYER_DEAD fired; announcing my own death")
     local name = (UnitName and UnitName("player")) or ""
@@ -510,6 +538,32 @@ function D.OnOwnDeath()
     local zone = string.gsub((GetZoneText and GetZoneText()) or "", "[;~]", ",")
     D.Record(name, class, level, zone, true, false)
     if D.On() then announce(string.format("%d;%s;%s", level, class or "", ns.Esc(zone))) end
+    -- the stats page needs a moment to count this death, then tell the guild the total
+    local function sendTotal()
+        local total = D.ReadStat()
+        dlog("stats-page total deaths: " .. tostring(total))
+        if not total then return end
+        local e = board()[string.lower(name)]
+        if e then e.total = total end
+        if ns.RefreshMeme then ns.RefreshMeme() end
+        if D.On() then announce_total(total) end
+    end
+    if C_Timer and C_Timer.After then C_Timer.After(4, sendTotal) else sendTotal() end
+end
+
+ns.OnPayload.S = function(sender, channel, payload)
+    if channel ~= "GUILD" or not D.On() then return end
+    local total = tonumber(string.match(payload or "", "^(%d+)$"))
+    if not total or total > 1000000 then return end
+    local e = board()[string.lower(sender)]
+    if e then e.total = total else pendingTotal[string.lower(sender)] = total end
+    dlog("total deaths from " .. tostring(sender) .. ": " .. total)
+    if ns.RefreshMeme then ns.RefreshMeme() end
+end
+
+function D.PrintStat()
+    local v = D.ReadStat()
+    ns.Print(string.format("Total deaths from the Statistics page (id %d): %s", db().deathStatId or 60, v and tostring(v) or "not available. Tell me which statistic id Forever uses."))
 end
 
 ns.OnPayload.D = function(sender, channel, payload)
@@ -528,7 +582,7 @@ function D.Print()
     local top = D.Top(10)
     if #top == 0 then ns.Print("No deaths recorded yet.") return end
     ns.Print("Deaths leaderboard:")
-    for i, e in ipairs(top) do ns.Print(string.format("%d. %s - %d", i, colored(e.name, e.class), e.count or 0)) end
+    for i, e in ipairs(top) do ns.Print(string.format("%d. %s - %d", i, colored(e.name, e.class), D.Total(e))) end
 end
 
 function D.PostBoard()
@@ -536,7 +590,7 @@ function D.PostBoard()
     local top = D.Top(5)
     if #top == 0 then ns.Print("No deaths recorded yet.") return end
     local parts = {}
-    for i, e in ipairs(top) do parts[#parts + 1] = string.format("%d. %s (%d)", i, e.name, e.count or 0) end
+    for i, e in ipairs(top) do parts[#parts + 1] = string.format("%d. %s (%d)", i, e.name, D.Total(e)) end
     guildSend(TAG .. "Deaths leaderboard: " .. table.concat(parts, ", "))
 end
 
