@@ -191,7 +191,14 @@ function ns.HandleAddonMessage(prefix, text, channel, sender)
     prefix, text, channel, sender = safe(prefix), safe(text), safe(channel), safe(sender)
     if prefix ~= ns.PREFIX or type(text) ~= "string" or type(sender) ~= "string" then return end
     local base = ns.BaseName and ns.BaseName(sender) or string.match(sender, "^[^-]+")
-    if not base or string.lower(base) == ns.PlayerKey() then return end
+    if not base then return end
+    local lower = string.lower(base)
+    if lower == ns.PlayerKey() then return end
+    -- WoW Forever can show us as first name only or first + last; our own message may come back as the other spelling
+    if GetUnitName then
+        local ok, full = pcall(GetUnitName, "player", false)
+        if ok and type(full) == "string" and full ~= "" and string.lower(full) == lower then return end
+    end
     local kind, id, seq, total, data = string.match(text, "^(%a)~(%w+)~(%d+)~(%d+)~(.*)$")
     seq, total = tonumber(seq), tonumber(total)
     if not kind or not seq or not total or seq < 1 or seq > total or total > MAX_CHUNKS then return end
