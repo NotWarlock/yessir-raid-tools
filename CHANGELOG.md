@@ -4,7 +4,7 @@ Newest first. Versions 0.5.7 and earlier were the first public builds.
 
 ## Unreleased
 
-DEATHS LEADERBOARD WILL NOW DISPLAY TOTAL DEATHS FROM STATS PAGE. Each row shows the player's total deaths from the game's Statistics page, plus the last death place and time. Players on an older addon version show deaths counted since install until they update. New `/yrt deaths stat` prints your own stats-page number. About 20 seconds after login the addon puts your real total on the board, shares it with the guild, and asks everyone else to share theirs, so the board fills in right after updating. Totals also refresh whenever someone dies. Existing last-death place and time are kept. New `/yrt deaths remove <name>` deletes one player from the board.
+DEATHS LEADERBOARD WILL NOW DISPLAY TOTAL DEATHS FROM STATS PAGE. Each row shows the player's total deaths from the game's Statistics page, plus the last death place and time. Players on an older addon version show deaths counted since install until they update. New `/yrt deaths stat` prints your own stats-page number. About 20 seconds after login the addon puts your real total on the board, shares it with the guild, and asks everyone else to share theirs, so the board fills in right after updating. Totals also refresh whenever someone dies. Existing last-death place and time are kept. The board is cleared once on first load of this version for a fresh start. New `/yrt deaths remove <name>` deletes one player from the board.
 
 Also in this build: only one player posts each guild death, and custom roast lines default to starting with {name}.
 

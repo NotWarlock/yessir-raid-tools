@@ -174,6 +174,11 @@ end
 
 local function board()
     if not ns.db then return {} end
+    -- one-time fresh start: the board changed to stats-page totals, so old since-install rows are dropped once
+    if ns.db.deathBoardVer ~= 2 then
+        ns.db.deathBoard = {}
+        ns.db.deathBoardVer = 2
+    end
     ns.db.deathBoard = ns.db.deathBoard or {}
     return ns.db.deathBoard
 end
