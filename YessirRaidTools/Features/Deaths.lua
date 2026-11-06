@@ -667,14 +667,20 @@ function D.PostBoard()
     guildSend(TAG .. "Deaths leaderboard: " .. table.concat(parts, ", "))
 end
 
+local synced = false
 local f = CreateFrame("Frame")
 f:SetScript("OnEvent", function(_, event, ...)
     if event == "PLAYER_DEAD" then D.OnOwnDeath()
     elseif event == "CHAT_MSG_GUILD" then D.OnGuildChat(...)
-    elseif event == "PLAYER_LOGIN" then
-        if C_Timer and C_Timer.After then C_Timer.After(20, D.StartupSync) end
+    elseif event == "PLAYER_LOGIN" or event == "PLAYER_ENTERING_WORLD" then
+        -- fires on login AND on /reload; do it once per load
+        if not synced then
+            synced = true
+            if C_Timer and C_Timer.After then C_Timer.After(10, D.StartupSync) else D.StartupSync() end
+        end
     end
 end)
 pcall(f.RegisterEvent, f, "PLAYER_DEAD")
 pcall(f.RegisterEvent, f, "CHAT_MSG_GUILD")
 pcall(f.RegisterEvent, f, "PLAYER_LOGIN")
+pcall(f.RegisterEvent, f, "PLAYER_ENTERING_WORLD")
