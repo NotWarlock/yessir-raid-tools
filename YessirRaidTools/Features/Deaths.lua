@@ -215,6 +215,7 @@ function D.AddCustom(kind, text, who)
     who = string.gsub(tostring(who or ""), "[%c|]", "")
     who = string.gsub(who, "^%s+", "")
     who = string.gsub(who, "%s+$", "")
+    if not string.find(text, "{name}", 1, true) then text = "{name} " .. text end   -- a line without {name} starts with it
     local entry = { kind = kind, text = text }
     if who ~= "" then entry.who = string.lower(string.match(who, "^[^-]+") or who) end
     list[#list + 1] = entry
@@ -271,12 +272,12 @@ local function lineRaw(name, count, style)
     end
     return fill(pool[math.random(1, #pool)])
 end
--- Every line must name the player who died (custom lines written without {name} would otherwise read as
--- "Has been slain by ..." with no one in it, and the other players could not tell which death it covers).
+-- Every line must name the player who died: a custom line written without {name} starts with {name} (added when it is
+-- saved; lines saved earlier get it here), so it never reads as "Has been slain by ..." with no one in it.
 function D.Line(name, count, style)
     local text = lineRaw(name, count, style)
     if not string.find(string.lower(text), string.lower(tostring(name)), 1, true) then
-        text = tostring(name) .. ": " .. text
+        text = tostring(name) .. " " .. text           -- saved lines from before: same as starting with {name}
     end
     return text
 end
