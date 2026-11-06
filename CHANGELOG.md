@@ -2,6 +2,10 @@
 
 Newest first. Versions 0.5.7 and earlier were the first public builds.
 
+## Unreleased
+
+Fix: a character showing twice on the deaths leaderboard (once as first name, once as first + last name). WoW Forever lets players show either, so every death and total message now carries the sender's full name plus a per-session id: the full name is the leaderboard row, and your own message coming back under another spelling is ignored. Players with the same first name but different last names stay separate. The board is cleared once more on first load to drop existing duplicates.
+
 ## v1.4.0
 
 DEATHS LEADERBOARD WILL NOW DISPLAY TOTAL DEATHS FROM STATS PAGE. Each row shows the player's total deaths from the game's Statistics page, plus the last death place and time. Players on an older addon version show deaths counted since install until they update. New `/yrt deaths stat` prints your own stats-page number. About 10 seconds after login or /reload the addon puts your real total on the board, shares it with the guild, and asks everyone else to share theirs, so the board fills in right after updating. Totals also refresh whenever someone dies. Existing last-death place and time are kept. The board is cleared once on first load of this version for a fresh start. New `/yrt deaths remove <name>` deletes one player from the board.

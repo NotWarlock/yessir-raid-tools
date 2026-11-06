@@ -175,12 +175,40 @@ end
 local function board()
     if not ns.db then return {} end
     -- one-time fresh start: the board changed to stats-page totals, so old since-install rows are dropped once
-    if ns.db.deathBoardVer ~= 2 then
+    if ns.db.deathBoardVer ~= 3 then
         ns.db.deathBoard = {}
-        ns.db.deathBoardVer = 2
+        ns.db.deathBoardVer = 3
     end
     ns.db.deathBoard = ns.db.deathBoard or {}
     return ns.db.deathBoard
+end
+
+-- WoW Forever lets players show just their first name or first + last name, and the name a guildmate's message
+-- arrives under can differ from the one the game gives us for ourselves. So: every death/total message carries the
+-- sender's FULL name and a random per-session id. The full name is the leaderboard key (so "Booty" and "Booty Shake"
+-- are one row), and the id lets us ignore our own message however our name is spelled.
+local SESSION = tostring(math.random(100000, 999999)) .. tostring((time and time() or 0) % 100000)
+function D.MyName()
+    local best = ""
+    local function try(v)
+        if type(v) ~= "string" or v == "" then return end
+        if ns.BaseName then v = ns.BaseName(v) or v end
+        if #v > #best then best = v end
+    end
+    if UnitName then try((UnitName("player"))) end
+    if GetUnitName then
+        pcall(function() try((GetUnitName("player", false))) end)
+        pcall(function() try((GetUnitName("player", true))) end)
+    end
+    if UnitFullName then pcall(function() try((UnitFullName("player"))) end) end
+    return best
+end
+
+-- The name a message should be filed under: the full name it carries, else the one it arrived from.
+local function senderName(sender, full)
+    full = ns.Unesc(full or "")
+    if full ~= "" and #full <= 40 and not string.find(full, "[;~|]") then return full end
+    return sender
 end
 
 -- Total deaths as the game's Statistics page counts them. Id 60 is "Total deaths" on Classic-style clients; change it
@@ -558,14 +586,14 @@ announce_total = function(total, tries)
         return
     end
     local class = select(2, UnitClass("player")) or ""
-    ns.SendPayload("S", tostring(total) .. ";" .. class, "GUILD")
+    ns.SendPayload("S", tostring(total) .. ";" .. class .. ";" .. ns.Esc(D.MyName()) .. ";" .. SESSION, "GUILD")
 end
 
 -- Put my own stats-page total on my row and tell the guild. Runs shortly after login and when someone asks.
 function D.SyncTotal(quiet)
     local total = D.ReadStat()
     if not total then return end
-    local name = (UnitName and UnitName("player")) or ""
+    local name = D.MyName()
     if name == "" then return end
     local key = string.lower(name)
     local b = board()
@@ -596,12 +624,12 @@ end
 
 function D.OnOwnDeath()
     dlog("PLAYER_DEAD fired; announcing my own death")
-    local name = (UnitName and UnitName("player")) or ""
+    local name = D.MyName()
     local class = select(2, UnitClass("player"))
     local level = (UnitLevel and UnitLevel("player")) or 0
     local zone = string.gsub((GetZoneText and GetZoneText()) or "", "[;~]", ",")
     D.Record(name, class, level, zone, true, false)
-    if D.On() then announce(string.format("%d;%s;%s", level, class or "", ns.Esc(zone))) end
+    if D.On() then announce(string.format("%d;%s;%s;%s;%s", level, class or "", ns.Esc(zone), ns.Esc(name), SESSION)) end
     -- the stats page needs a moment to count this death, then tell the guild the total
     local function sendTotal()
         local total = D.ReadStat()
@@ -617,9 +645,11 @@ end
 
 ns.OnPayload.S = function(sender, channel, payload)
     if channel ~= "GUILD" or not D.On() then return end
-    local num, class = string.match(payload or "", "^(%d+);?(%u*)")
+    local num, class, full, sid = string.match(payload or "", "^(%d+);?(%u*);?([^;]*);?([^;]*)")
     local total = tonumber(num)
     if not total or total > 1000000 then return end
+    if sid == SESSION then return end   -- my own message coming back
+    sender = senderName(sender, full)
     local key = string.lower(sender)
     local b = board()
     local e = b[key]
@@ -642,8 +672,10 @@ end
 ns.OnPayload.D = function(sender, channel, payload)
     dlog("death message from " .. tostring(sender) .. " (" .. tostring(channel) .. "): " .. tostring(payload) .. (D.On() and "" or "  [ignored: death announcements are off]"))
     if channel ~= "GUILD" or not D.On() then return end
-    local level, class, zone = string.match(payload or "", "^(%d+);(%u*);([^;]*)")
+    local level, class, zone, full, sid = string.match(payload or "", "^(%d+);(%u*);([^;]*);?([^;]*);?([^;]*)")
     if not level then return end
+    if sid == SESSION then dlog("ignored my own death message coming back as " .. tostring(sender)) return end
+    sender = senderName(sender, full)
     zone = ns.Unesc(zone)
     if #zone > 60 then zone = string.sub(zone, 1, 60) end
     if class == "" then class = nil end
