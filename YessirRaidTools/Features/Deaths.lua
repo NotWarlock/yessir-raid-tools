@@ -247,7 +247,7 @@ function D.InMyGroup(name)
     return false
 end
 
-function D.Line(name, count, style)
+local function lineRaw(name, count, style)
     style = style or D.Style()
     local key = string.lower(tostring(name or ""))
     local custom = D.CustomList()
@@ -270,6 +270,15 @@ function D.Line(name, count, style)
         if c.kind == kind and not c.who then pool[#pool + 1] = c.text end
     end
     return fill(pool[math.random(1, #pool)])
+end
+-- Every line must name the player who died (custom lines written without {name} would otherwise read as
+-- "Has been slain by ..." with no one in it, and the other players could not tell which death it covers).
+function D.Line(name, count, style)
+    local text = lineRaw(name, count, style)
+    if not string.find(string.lower(text), string.lower(tostring(name)), 1, true) then
+        text = tostring(name) .. ": " .. text
+    end
+    return text
 end
 D.COUNTS = { #ROAST, #SYMPATHY }
 
@@ -407,7 +416,10 @@ function D.OnGuildChat(text, sender)
     lastPoster = base and string.lower(base) or lastPoster
     local low = string.lower(text)
     for key in pairs(pending) do
-        if string.find(low, key, 1, true) then recentPost[key] = t end
+        local c = claims[key]
+        if string.find(low, key, 1, true) or (c and base and c.who == string.lower(base) and t - c.t < 20) then
+            recentPost[key] = t
+        end
     end
 end
 
