@@ -188,20 +188,44 @@ end
 -- sender's FULL name and a random per-session id. The full name is the leaderboard key (so "Booty" and "Booty Shake"
 -- are one row), and the id lets us ignore our own message however our name is spelled.
 local SESSION = tostring(math.random(100000, 999999)) .. tostring((time and time() or 0) % 100000)
+-- Every way we know to ask the game for our own name. The "My Secondary Name" nameplate option may change what some
+-- of them return, so the leaderboard name is the longest answer and /yrt deaths name shows them all.
+local function nameSources()
+    local out = {}
+    local function add(label, f)
+        local ok, v = pcall(f)
+        out[#out + 1] = { label, ok and type(v) == "string" and v or nil }
+    end
+    add("UnitName", function() return (UnitName("player")) end)
+    add("GetUnitName(false)", function() return (GetUnitName("player", false)) end)
+    add("GetUnitName(true)", function() return (GetUnitName("player", true)) end)
+    add("UnitFullName", function() return (UnitFullName("player")) end)
+    add("GetPlayerInfoByGUID", function() return select(6, GetPlayerInfoByGUID(UnitGUID("player"))) end)
+    add("guild roster", function()
+        local guid = UnitGUID("player")
+        for i = 1, (GetNumGuildMembers and GetNumGuildMembers() or 0) do
+            local r = { GetGuildRosterInfo(i) }
+            if r[17] == guid then return r[1] end
+        end
+    end)
+    return out
+end
+
 function D.MyName()
     local best = ""
-    local function try(v)
-        if type(v) ~= "string" or v == "" then return end
-        if ns.BaseName then v = ns.BaseName(v) or v end
-        if #v > #best then best = v end
+    for _, src in ipairs(nameSources()) do
+        local v = src[2]
+        if v and v ~= "" then
+            if ns.BaseName then v = ns.BaseName(v) or v end
+            if #v > #best then best = v end
+        end
     end
-    if UnitName then try((UnitName("player"))) end
-    if GetUnitName then
-        pcall(function() try((GetUnitName("player", false))) end)
-        pcall(function() try((GetUnitName("player", true))) end)
-    end
-    if UnitFullName then pcall(function() try((UnitFullName("player"))) end) end
     return best
+end
+
+function D.PrintNames()
+    for _, src in ipairs(nameSources()) do ns.Print(string.format("%s: %s", src[1], src[2] and ('"' .. src[2] .. '"') or "(nothing)")) end
+    ns.Print('Leaderboard name used: "' .. D.MyName() .. '"')
 end
 
 -- The name a message should be filed under: the full name it carries, else the one it arrived from.
