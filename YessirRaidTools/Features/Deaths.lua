@@ -207,22 +207,29 @@ function D.Top(n)
 end
 
 local pendingTotal = {}
+local seen = {}
 -- Remove one player's row from the board (for duplicates / leavers).
 function D.Remove(name)
     name = string.lower(string.gsub(name or "", "^%s+", ""))
     name = string.gsub(name, "%s+$", "")
     if name == "" then ns.Print("Usage: /yrt deaths remove <name>") return end
     local b = board()
-    if b[name] then
-        local shown = b[name].name
-        b[name] = nil
-        pendingTotal[name] = nil
-        ns.Print("Removed " .. shown .. " from the deaths leaderboard.")
+    local removed, names = 0, {}
+    for k, e in pairs(b) do
+        if string.lower(tostring(k)) == name or string.lower(tostring(e.name or "")) == name then
+            b[k] = nil
+            removed = removed + 1
+        else
+            names[#names + 1] = tostring(e.name or k)
+        end
+    end
+    pendingTotal[name] = nil
+    seen[name] = nil
+    if removed > 0 then
+        ns.Print(string.format("Removed %d entr%s for %s from the deaths leaderboard.", removed, removed == 1 and "y" or "ies", name))
         if ns.RefreshMeme then ns.RefreshMeme() end
     else
-        local names = {}
-        for _, e in pairs(b) do names[#names + 1] = e.name end
-        ns.Print("No one called \"" .. name .. "\" on the board. Names: " .. table.concat(names, ", "))
+        ns.Print("No one called \"" .. name .. "\" on the board. Names there: " .. table.concat(names, ", "))
     end
 end
 
@@ -461,7 +468,6 @@ function D.OnGuildChat(text, sender)
 end
 
 -- ------------------------------------------------------------------ recording a death
-local seen = {}   -- a total that arrived before the death message that creates the row
 -- fake = a test: announces and plays the sound but is not counted or posted.
 function D.Record(name, class, level, zone, isSelf, fake)
     dlog("recording death of " .. tostring(name) .. (isSelf and " (me)" or "") .. (fake and " (test)" or ""))
