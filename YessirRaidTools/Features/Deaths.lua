@@ -527,7 +527,41 @@ announce_total = function(total, tries)
         if (tries or 0) < 60 and C_Timer and C_Timer.After then C_Timer.After(5, function() announce_total(total, (tries or 0) + 1) end) end
         return
     end
-    ns.SendPayload("S", tostring(total), "GUILD")
+    local class = select(2, UnitClass("player")) or ""
+    ns.SendPayload("S", tostring(total) .. ";" .. class, "GUILD")
+end
+
+-- Put my own stats-page total on my row and tell the guild. Runs shortly after login and when someone asks.
+function D.SyncTotal(quiet)
+    local total = D.ReadStat()
+    if not total then return end
+    local name = (UnitName and UnitName("player")) or ""
+    if name == "" then return end
+    local key = string.lower(name)
+    local b = board()
+    local e = b[key]
+    if not e then e = { name = name, count = 0, t = 0 } b[key] = e end
+    e.total = total
+    e.class = select(2, UnitClass("player")) or e.class
+    if ns.RefreshMeme then ns.RefreshMeme() end
+    if D.On() then announce_total(total) end
+end
+
+local lastReply = 0
+ns.OnPayload.U = function(sender, channel, payload)
+    if channel ~= "GUILD" or not D.On() then return end
+    local t = now()
+    if t - lastReply < 120 then return end
+    lastReply = t
+    dlog("total deaths requested by " .. tostring(sender))
+    local wait = 2 + math.random() * 10   -- spread replies so the whole guild does not answer at once
+    if C_Timer and C_Timer.After then C_Timer.After(wait, function() D.SyncTotal(true) end) else D.SyncTotal(true) end
+end
+
+-- After login: show my real total, then ask the guild for theirs.
+function D.StartupSync()
+    D.SyncTotal(true)
+    if D.On() and IsInGuild and IsInGuild() then ns.SendPayload("U", "1", "GUILD") end
 end
 
 function D.OnOwnDeath()
@@ -553,10 +587,19 @@ end
 
 ns.OnPayload.S = function(sender, channel, payload)
     if channel ~= "GUILD" or not D.On() then return end
-    local total = tonumber(string.match(payload or "", "^(%d+)$"))
+    local num, class = string.match(payload or "", "^(%d+);?(%u*)")
+    local total = tonumber(num)
     if not total or total > 1000000 then return end
-    local e = board()[string.lower(sender)]
-    if e then e.total = total else pendingTotal[string.lower(sender)] = total end
+    local key = string.lower(sender)
+    local b = board()
+    local e = b[key]
+    if not e then
+        -- first time we hear of this player: add them with their total; the last-death info fills in on their next death
+        e = { name = sender, count = 0, t = 0 }
+        b[key] = e
+    end
+    e.total = total
+    if class and class ~= "" then e.class = class end
     dlog("total deaths from " .. tostring(sender) .. ": " .. total)
     if ns.RefreshMeme then ns.RefreshMeme() end
 end
@@ -597,7 +640,11 @@ end
 local f = CreateFrame("Frame")
 f:SetScript("OnEvent", function(_, event, ...)
     if event == "PLAYER_DEAD" then D.OnOwnDeath()
-    elseif event == "CHAT_MSG_GUILD" then D.OnGuildChat(...) end
+    elseif event == "CHAT_MSG_GUILD" then D.OnGuildChat(...)
+    elseif event == "PLAYER_LOGIN" then
+        if C_Timer and C_Timer.After then C_Timer.After(20, D.StartupSync) end
+    end
 end)
 pcall(f.RegisterEvent, f, "PLAYER_DEAD")
 pcall(f.RegisterEvent, f, "CHAT_MSG_GUILD")
+pcall(f.RegisterEvent, f, "PLAYER_LOGIN")
