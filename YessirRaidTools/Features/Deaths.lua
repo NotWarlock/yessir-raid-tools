@@ -610,7 +610,9 @@ announce_total = function(total, tries)
         return
     end
     local class = select(2, UnitClass("player")) or ""
-    ns.SendPayload("S", tostring(total) .. ";" .. class .. ";" .. ns.Esc(D.MyName()) .. ";" .. SESSION, "GUILD")
+    local ld = db().lastDeath or {}
+    ns.SendPayload("S", string.format("%d;%s;%s;%s;%s;%d", total, class, ns.Esc(D.MyName()), SESSION,
+        ns.Esc(ld.zone or ""), tonumber(ld.t) or 0), "GUILD")
 end
 
 -- Put my own stats-page total on my row and tell the guild. Runs shortly after login and when someone asks.
@@ -625,6 +627,8 @@ function D.SyncTotal(quiet)
     if not e then e = { name = name, count = 0, t = 0 } b[key] = e end
     e.total = total
     e.class = select(2, UnitClass("player")) or e.class
+    local ld = db().lastDeath
+    if ld and (tonumber(ld.t) or 0) > (e.t or 0) then e.zone, e.level, e.t = ld.zone, ld.level, ld.t end
     if ns.RefreshMeme then ns.RefreshMeme() end
     if D.On() then announce_total(total) end
 end
@@ -653,6 +657,8 @@ function D.OnOwnDeath()
     local level = (UnitLevel and UnitLevel("player")) or 0
     local zone = string.gsub((GetZoneText and GetZoneText()) or "", "[;~]", ",")
     D.Record(name, class, level, zone, true, false)
+    -- keep my own last death in my saved data, so it can be shared again after a reload or when the board is rebuilt
+    if ns.db then ns.db.lastDeath = { zone = zone, level = level, t = (time and time()) or 0 } end
     if D.On() then announce(string.format("%d;%s;%s;%s;%s", level, class or "", ns.Esc(zone), ns.Esc(name), SESSION)) end
     -- the stats page needs a moment to count this death, then tell the guild the total
     local function sendTotal()
@@ -669,7 +675,7 @@ end
 
 ns.OnPayload.S = function(sender, channel, payload)
     if channel ~= "GUILD" or not D.On() then return end
-    local num, class, full, sid = string.match(payload or "", "^(%d+);?(%u*);?([^;]*);?([^;]*)")
+    local num, class, full, sid, zone, when = string.match(payload or "", "^(%d+);?(%u*);?([^;]*);?([^;]*);?([^;]*);?(%d*)")
     local total = tonumber(num)
     if not total or total > 1000000 then return end
     if sid == SESSION then return end   -- my own message coming back
@@ -684,6 +690,12 @@ ns.OnPayload.S = function(sender, channel, payload)
     end
     e.total = total
     if class and class ~= "" then e.class = class end
+    -- their last death place and time, kept by their own addon
+    zone, when = ns.Unesc(zone or ""), tonumber(when) or 0
+    if zone ~= "" and when > (e.t or 0) and when <= ((time and time()) or 0) + 300 then
+        if #zone > 60 then zone = string.sub(zone, 1, 60) end
+        e.zone, e.t = zone, when
+    end
     dlog("total deaths from " .. tostring(sender) .. ": " .. total)
     if ns.RefreshMeme then ns.RefreshMeme() end
 end

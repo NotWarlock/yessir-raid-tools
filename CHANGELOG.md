@@ -4,7 +4,7 @@ Newest first. Versions 0.5.7 and earlier were the first public builds.
 
 ## Unreleased
 
-Fix: a character showing twice on the deaths leaderboard (once as first name, once as first + last name). WoW Forever lets players show either, so every death and total message now carries the sender's full name plus a per-session id: the full name is the leaderboard row, and your own message coming back under another spelling is ignored. Players with the same first name but different last names stay separate. The board is cleared once more on first load to drop existing duplicates. New `/yrt deaths name` shows every name the game gives your character (it can change with the "My Secondary Name" nameplate option).
+Fix: a character showing twice on the deaths leaderboard (once as first name, once as first + last name). WoW Forever lets players show either, so every death and total message now carries the sender's full name plus a per-session id: the full name is the leaderboard row, and your own message coming back under another spelling is ignored. Players with the same first name but different last names stay separate. The board is cleared once more on first load to drop existing duplicates. Your own last death place and time are now saved on your own character and shared along with your total, so the leaderboard keeps showing them after a reload or a board reset. New `/yrt deaths name` shows every name the game gives your character (it can change with the "My Secondary Name" nameplate option).
 
 ## v1.4.0
 
