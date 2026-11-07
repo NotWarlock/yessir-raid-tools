@@ -140,7 +140,19 @@ function M.Pick()
     return names, scanned, unscanned
 end
 
+-- Ask the guild's addons to send their /played again (they answer within about 10 seconds). Rate limited.
+local lastAsk = 0
+function M.AskGuild()
+    local t = (GetTime and GetTime()) or 0
+    if lastAsk > 0 and t - lastAsk < 60 then return end
+    if not (IsInGuild and IsInGuild()) or not ns.SendPayload then return end
+    lastAsk = t
+    pcall(ns.SendPayload, "U", "1", "GUILD")
+    mlog("/played: asked the guild to send theirs")
+end
+
 function M.List()
+    M.AskGuild()
     local list = M.Standings()
     if #list == 0 then ns.Print("No /played times yet. They arrive from guildmates running the addon, about 10 seconds after they log in.") return end
     ns.Print("/played times. " .. M.RuleText())
@@ -162,8 +174,10 @@ local function muteChat(on)
     end
 end
 
+local function mlog(msg) if ns.Deaths and ns.Deaths.Log then ns.Deaths.Log(msg) end end
+
 function M.SharePlayed(force)
-    if not RequestTimePlayed then return end
+    if not RequestTimePlayed then mlog("/played: this client has no RequestTimePlayed") return end
     local t = (GetTime and GetTime()) or 0
     if not force and lastShare > 0 and t - lastShare < 120 then return end
     lastShare = t
@@ -180,7 +194,7 @@ function M.OnTimePlayed(total)
     local secs = tonumber(total)
     local D = ns.Deaths
     local name = D and D.MyName and D.MyName() or ""
-    if not secs or name == "" then return end
+    if not secs or name == "" then mlog("/played: no usable answer from the game") return end
     local class = select(2, UnitClass("player"))
     M.StorePlayed(name, secs, class)
     if ns.RefreshMeme then ns.RefreshMeme() end
@@ -189,7 +203,12 @@ function M.OnTimePlayed(total)
         if not locked then
             local sid = D.Session and D.Session() or ""
             pcall(ns.SendPayload, "L", string.format("%d;%s;%s;%s", secs, class or "", ns.Esc(name), sid), "GUILD")
+            mlog(string.format("/played shared with the guild: %dh", math.floor(secs / 3600)))
+        else
+            mlog("/played not shared: addon messages are locked right now")
         end
+    else
+        mlog("/played not shared: not in a guild")
     end
 end
 
@@ -203,6 +222,7 @@ ns.OnPayload.L = function(sender, channel, payload)
     full = ns.Unesc(full or "")
     local name = (full ~= "" and #full <= 40 and not string.find(full, "[;~|]")) and full or sender
     M.StorePlayed(name, secs, class ~= "" and class or nil)
+    mlog(string.format("/played received from %s: %dh", name, math.floor(secs / 3600)))
     if ns.RefreshMeme then ns.RefreshMeme() end
 end
 
@@ -424,6 +444,10 @@ local lastPost = 0
 function M.Roll(post)
     if not (ns.ReadGroup and #ns.ReadGroup() > 0) then ns.Print("You are not in a group.") return nil end
     local names, total, unscanned = M.Pick()
+    if (unscanned or 0) > 0 then
+        M.AskGuild()
+        ns.Print(string.format("%d in this group have no /played data yet. I asked their addons to send it; try again in about 15 seconds. Anyone not running Yessir Raid Tools 1.4.2 or newer can't be scanned.", unscanned))
+    end
     local lines = M.Lines(names, total, unscanned)
     M.last = lines
     if post then

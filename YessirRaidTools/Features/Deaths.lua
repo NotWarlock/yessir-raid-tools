@@ -668,9 +668,14 @@ announce_total = function(total, tries)
 end
 
 -- Put my own stats-page total on my row and tell the guild. Runs shortly after login and when someone asks.
+D.Log = function(msg) dlog(msg) end
+
 function D.SyncTotal(quiet)
     local total = D.ReadStat()
-    if not total then return end
+    if not total then
+        if ns.Meme and ns.Meme.SharePlayed then ns.Meme.SharePlayed() end   -- /played does not depend on the stats page
+        return
+    end
     local name = D.MyName()
     if name == "" then return end
     local key = string.lower(name)
@@ -693,6 +698,7 @@ ns.OnPayload.U = function(sender, channel, payload)
     if t - lastReply < 120 then return end
     lastReply = t
     dlog("total deaths requested by " .. tostring(sender))
+    if ns.Meme and ns.Meme.SharePlayed then ns.Meme.SharePlayed() end
     local wait = 2 + math.random() * 10   -- spread replies so the whole guild does not answer at once
     if C_Timer and C_Timer.After then C_Timer.After(wait, function() D.SyncTotal(true) end) else D.SyncTotal(true) end
 end
