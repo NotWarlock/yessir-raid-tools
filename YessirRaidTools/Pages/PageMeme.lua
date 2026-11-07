@@ -85,7 +85,7 @@ local function build(page)
     local gh = W.Text(gc, 10, C.dim)
     gh:SetPoint("TOPLEFT", 14, -32)
     gh:SetWidth(inner)
-    gh:SetText("When someone types only #dong in guild chat, one player's addon answers with that person's size, from 0.1mm to 14 inches. The same player always gets the same size.")
+    gh:SetText("When someone types only #dong in guild chat, one player's addon answers as the inspector with that person's size, from 0.1mm to 14 inches. Everyone is up for a new size, from a new inspector, every hour.")
     mp.dong = W.Toggle(gc, "Answer #dong in guild chat", "Off = your addon never answers #dong.", inner,
         function() return M.DongOn() end, function(v) if ns.db then ns.db.memeDong = v and true or false end end)
     mp.dong:SetPoint("TOPLEFT", 14, -58)

@@ -207,8 +207,9 @@ ns.OnPayload.L = function(sender, channel, payload)
 end
 
 -- ------------------------------------------------------------------ #dong
--- Someone types exactly #dong in guild chat; ONE player's addon answers with a size for them. The size comes from
--- their name, so it is always the same for the same player, and if two addons ever answer it is the same number.
+-- Someone types exactly #dong in guild chat; ONE player's addon answers as the inspector, with a size for them. The size
+-- comes from their name and the current hour: it stays the same for an hour, then they are up for a new size, and if two
+-- addons ever answer in the same hour it is the same number.
 local DONG_TAG = "[YRT DONG] "
 function M.DongOn() return db().memeDong ~= false end
 
@@ -226,8 +227,11 @@ local RARE_ODDS = 0.002
 local RARE_TAG = "MEGA ULTRA SUPER RARE SPAWN! "
 local function frac(key) return hash32(key) / 4294967296 end
 
-function M.DongSize(name)
-    local key = string.lower(name or "")
+-- The size changes every hour (everyone's addon works out the same number for the same hour).
+function M.DongHour() return math.floor(nowTs() / 3600) end
+
+function M.DongSize(name, hour)
+    local key = string.lower(name or "") .. "@" .. tostring(hour or M.DongHour())
     local u = frac(key)
     if u < RARE_ODDS then                      -- micro: 0.1 mm to 5 mm
         return (0.1 + frac(key .. "#m") * 4.9) / 25.4
@@ -250,13 +254,14 @@ local TIERS = {
     { 99,   "MASSIVE HOG DONG. A legend. The council of elders has been summoned." },
 }
 
-function M.DongLine(name)
+function M.DongLine(name, inspector)
     local inches = M.DongSize(name)
     local size = inches < 1 and string.format("%.1fmm", inches * 25.4) or string.format("%.1f inches", inches)
     local desc = TIERS[#TIERS][2]
     for _, t in ipairs(TIERS) do if inches < t[1] then desc = t[2] break end end
     local rare = (inches < 0.25 or inches >= 13.5) and RARE_TAG or ""
-    return string.format("%s%sInspected %s: %s. %s", DONG_TAG, rare, name, size, desc)
+    local by = (inspector and inspector ~= "") and (" by " .. inspector) or ""
+    return string.format("%s%sInspected %s%s: %s. %s", DONG_TAG, rare, name, by, size, desc)
 end
 
 local dongClaims, dongAnswered, dongAsked, lastDong = {}, {}, {}, 0
@@ -289,7 +294,7 @@ function M.OnGuildChat(text, sender)
     -- somebody's addon answered: nobody else needs to
     if string.sub(text, 1, #DONG_TAG) == DONG_TAG then
         for key in pairs(dongAsked) do
-            if string.find(low, key, 1, true) then dongAnswered[key] = t end
+            if string.find(low, "inspected " .. key, 1, true) then dongAnswered[key] = t end
         end
         return
     end
@@ -313,7 +318,8 @@ function M.OnGuildChat(text, sender)
         if now - lastDong < 3 then return end
         lastDong = now
         dongAnswered[key] = now
-        sayGuild(M.DongLine(base))
+        local D = ns.Deaths
+        sayGuild(M.DongLine(base, D and D.MyName and D.MyName() or nil))
     end
     local function decide()
         local c = dongClaims[key]
