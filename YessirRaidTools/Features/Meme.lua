@@ -414,9 +414,7 @@ function M.Lines(names, total, unscanned)
         first = false
     end
     out[#out + 1] = cur .. "."
-    local rule = M.Phase() == 1 and string.format("Rule: %dh+/day of /played since launch.", HOURS_PER_DAY)
-        or string.format("Rule: top %d%% of guild /played.", TOP_PCT)
-    local tail = string.format(CLOSERS[math.random(1, #CLOSERS)]) .. " " .. rule
+    local tail = string.format(CLOSERS[math.random(1, #CLOSERS)])
     if (unscanned or 0) > 0 then tail = tail .. string.format(" %d without the addon not scanned.", unscanned) end
     out[#out + 1] = tail
     return out
