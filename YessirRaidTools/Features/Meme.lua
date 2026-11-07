@@ -207,7 +207,7 @@ ns.OnPayload.L = function(sender, channel, payload)
 end
 
 -- ------------------------------------------------------------------ #dong
--- Someone types exactly #dong in guild chat; ONE player's addon answers as the inspector, with a size for them. The size
+-- Someone types exactly #longdong (length) or #widewang (girth) in guild chat; ONE player's addon answers as the inspector, with a size for them. The size
 -- comes from their name and the current hour: it stays the same for an hour, then they are up for a new size, and if two
 -- addons ever answer in the same hour it is the same number.
 local DONG_TAG = "[YRT DONG] "
@@ -264,6 +264,44 @@ function M.DongLine(name, inspector)
     return string.format("%s%sInspected %s%s: %s. %s", DONG_TAG, rare, name, by, size, desc)
 end
 
+-- #widewang: the same idea for girth (distance around, in inches). Bell curve between 2.5 and 8 inches; the two ends
+-- are MEGA ULTRA SUPER RARE (1 in 500 each): pencil (0.5 to 1.5 inches) and soda can (8.5 to 9.5 inches).
+function M.GirthSize(name, hour)
+    local key = string.lower(name or "") .. "@" .. tostring(hour or M.DongHour()) .. "#girth"
+    local u = frac(key)
+    if u < RARE_ODDS then return 0.5 + frac(key .. "#m") * 1.0 end
+    if u >= 1 - RARE_ODDS then return 8.5 + frac(key .. "#h") * 1.0 end
+    local avg = (frac(key .. "#a") + frac(key .. "#b") + frac(key .. "#c")) / 3
+    return 2.5 + avg * 5.5
+end
+
+local GIRTH_TIERS = {
+    { 1.5, "Pencil. The pencil is offended by the comparison." },
+    { 3.5, "Slim. Aerodynamic. Very efficient." },
+    { 4.5, "Average girth. A solid, dependable choice." },
+    { 5.5, "Thick. Noticeably so." },
+    { 6.5, "Chunky. Door frames take note." },
+    { 7.5, "Very thick. Handle with both hands." },
+    { 8.5, "Absolutely wide. Please do not lift anything heavy afterwards." },
+    { 99,  "SODA CAN. Gigantic. The fire department is on standby." },
+}
+
+function M.GirthLine(name, inspector)
+    local inches = M.GirthSize(name)
+    local desc = GIRTH_TIERS[#GIRTH_TIERS][2]
+    for _, t in ipairs(GIRTH_TIERS) do if inches < t[1] then desc = t[2] break end end
+    local rare = (inches < 1.5 or inches >= 8.5) and RARE_TAG or ""
+    local by = (inspector and inspector ~= "") and (" by " .. inspector) or ""
+    return string.format("%s%sGirth-checked %s%s: %.1f inches around. %s", DONG_TAG, rare, name, by, inches, desc)
+end
+
+local DONG_KINDS = {
+    ["#longdong"] = { id = "long", marker = "inspected ",     line = function(n, i) return M.DongLine(n, i) end },
+    ["#widewang"] = { id = "wide", marker = "girth-checked ", line = function(n, i) return M.GirthLine(n, i) end },
+}
+local KIND_BY_ID = {}
+for _, k in pairs(DONG_KINDS) do KIND_BY_ID[k.id] = k end
+
 local dongClaims, dongAnswered, dongAsked, lastDong = {}, {}, {}, 0
 local DONG_WINDOW, DONG_BACKUP = 2.0, 8
 
@@ -293,17 +331,20 @@ function M.OnGuildChat(text, sender)
     local low = string.lower(text)
     -- somebody's addon answered: nobody else needs to
     if string.sub(text, 1, #DONG_TAG) == DONG_TAG then
-        for key in pairs(dongAsked) do
-            if string.find(low, "inspected " .. key, 1, true) then dongAnswered[key] = t end
+        for ak in pairs(dongAsked) do
+            local id, name = string.match(ak, "^(%a+):(.*)$")
+            local kind = id and KIND_BY_ID[id]
+            if kind and string.find(low, kind.marker .. name, 1, true) then dongAnswered[ak] = t end
         end
         return
     end
     if not M.DongOn() then return end
     local trimmed = string.lower((string.gsub(string.gsub(text, "^%s+", ""), "%s+$", "")))
-    if trimmed ~= "#dong" then return end
+    local kind = DONG_KINDS[trimmed]
+    if not kind then return end
     local base = sender and (ns.BaseName and ns.BaseName(sender) or string.match(sender, "^[^-]+"))
     if not base or base == "" then return end
-    local key = string.lower(base)
+    local key = kind.id .. ":" .. string.lower(base)
     if dongAsked[key] and t - dongAsked[key] < 30 then return end   -- the same person spamming it
     dongAsked[key] = t
     local me = ns.PlayerKey and ns.PlayerKey() or "me"
@@ -319,7 +360,7 @@ function M.OnGuildChat(text, sender)
         lastDong = now
         dongAnswered[key] = now
         local D = ns.Deaths
-        sayGuild(M.DongLine(base, D and D.MyName and D.MyName() or nil))
+        sayGuild(kind.line(base, D and D.MyName and D.MyName() or nil))
     end
     local function decide()
         local c = dongClaims[key]

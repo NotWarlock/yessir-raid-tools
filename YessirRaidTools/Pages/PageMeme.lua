@@ -13,7 +13,7 @@ local ROW_H = 24
 local CUSTOM_ROWS = 10
 local TABS = {
     { key = "virgin",  label = "Virgin tracker" },
-    { key = "dong",    label = "#dong" },
+    { key = "dong",    label = "Dong meters" },
     { key = "deaths",  label = "Guild deaths" },
     { key = "roasts",  label = "Custom lines" },
     { key = "board",   label = "Leaderboard" },
@@ -80,15 +80,15 @@ local function build(page)
     mp.out:SetJustifyV("TOP")
 
     -- ---------------------------------------------------------------- #dong
-    local gc = W.Card(mp.areas.dong.content, "#dong", CW, 104)
+    local gc = W.Card(mp.areas.dong.content, "Dong meters", CW, 118)
     gc:SetPoint("TOPLEFT", 0, 0)
     local gh = W.Text(gc, 10, C.dim)
     gh:SetPoint("TOPLEFT", 14, -32)
     gh:SetWidth(inner)
-    gh:SetText("When someone types only #dong in guild chat, one player's addon answers as the inspector with that person's size, from 0.1mm to 14 inches. Everyone is up for a new size, from a new inspector, every hour.")
-    mp.dong = W.Toggle(gc, "Answer #dong in guild chat", "Off = your addon never answers #dong.", inner,
+    gh:SetText("When someone types only #longdong in guild chat, one player's addon answers as the inspector with that person's length, from 0.1mm to 14 inches. #widewang does the same for girth. Everyone is up for a new size, from a new inspector, every hour.")
+    mp.dong = W.Toggle(gc, "Answer #longdong and #widewang in guild chat", "Off = your addon never answers them.", inner,
         function() return M.DongOn() end, function(v) if ns.db then ns.db.memeDong = v and true or false end end)
-    mp.dong:SetPoint("TOPLEFT", 14, -58)
+    mp.dong:SetPoint("TOPLEFT", 14, -72)
 
     -- ---------------------------------------------------------------- guild deaths
     local D = ns.Deaths
@@ -227,7 +227,7 @@ local function build(page)
     end)
     mp.reset:SetPoint("BOTTOMRIGHT", -14, 12)
     mp.areas.virgin:SetContentHeight(330 + 8)
-    mp.areas.dong:SetContentHeight(104 + 8)
+    mp.areas.dong:SetContentHeight(118 + 8)
     mp.areas.deaths:SetContentHeight(404 + 8)
     mp.areas.roasts:SetContentHeight(420 + 8)
     mp.areas.board:SetContentHeight(60 + ROWS * ROW_H + 50 + 8)
@@ -273,5 +273,5 @@ function ns.RefreshMeme()
     end
 end
 
-ns.RegisterPage({ key = "meme", label = "Meme", title = "Meme", sub = "Virgin tracker, #dong and guild deaths.", order = 130,
+ns.RegisterPage({ key = "meme", label = "Meme", title = "Meme", sub = "Virgin tracker, dong meters and guild deaths.", order = 130,
     build = build, refresh = function() ns.RefreshMeme() end })

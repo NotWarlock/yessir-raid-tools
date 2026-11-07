@@ -18,7 +18,7 @@ Open it with `/yrt` or `/yessir`.
 - **Whisper invites**: players whisper a keyword and are invited automatically (off by default).
 - **Combat log**: turns logging on and off for you when you enter raids.
 - **Versions**: shows who in the group has the addon and who is out of date.
-- **Extras**: John Cena level-up celebration, guild death announcements, the virgin tracker (judged by /played time), the #dong guild meme, profiles.
+- **Extras**: John Cena level-up celebration, guild death announcements, the virgin tracker (judged by /played time), the #longdong and #widewang guild memes, profiles.
 
 ## Slash commands
 
