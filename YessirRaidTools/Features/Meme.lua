@@ -207,7 +207,7 @@ ns.OnPayload.L = function(sender, channel, payload)
 end
 
 -- ------------------------------------------------------------------ #dong
--- Someone types exactly #longdong (length) or #widewang (girth) in guild chat; ONE player's addon answers as the inspector, with a size for them. The size
+-- Someone types exactly #dong (both), #longdong (length) or #widewang (girth) in guild chat; ONE player's addon answers as the inspector, with a size for them. The size
 -- comes from their name and the current hour: it stays the same for an hour, then they are up for a new size, and if two
 -- addons ever answer in the same hour it is the same number.
 local DONG_TAG = "[YRT DONG] "
@@ -295,7 +295,20 @@ function M.GirthLine(name, inspector)
     return string.format("%s%sGirth-checked %s%s: %.1f inches around. %s", DONG_TAG, rare, name, by, inches, desc)
 end
 
+-- #dong: both measurements in one message
+function M.BothLine(name, inspector)
+    local len, gir = M.DongSize(name), M.GirthSize(name)
+    local lenTxt = len < 1 and string.format("%.1fmm", len * 25.4) or string.format("%.1f inches", len)
+    local lenDesc, girDesc = TIERS[#TIERS][2], GIRTH_TIERS[#GIRTH_TIERS][2]
+    for _, t in ipairs(TIERS) do if len < t[1] then lenDesc = t[2] break end end
+    for _, t in ipairs(GIRTH_TIERS) do if gir < t[1] then girDesc = t[2] break end end
+    local rare = (len < 0.25 or len >= 13.5 or gir < 1.5 or gir >= 8.5) and RARE_TAG or ""
+    local by = (inspector and inspector ~= "") and (" by " .. inspector) or ""
+    return string.format("%s%sMeasured %s%s: %s long, %.1f inches around. %s %s", DONG_TAG, rare, name, by, lenTxt, gir, lenDesc, girDesc)
+end
+
 local DONG_KINDS = {
+    ["#dong"]     = { id = "both", marker = "measured ",     line = function(n, i) return M.BothLine(n, i) end },
     ["#longdong"] = { id = "long", marker = "inspected ",     line = function(n, i) return M.DongLine(n, i) end },
     ["#widewang"] = { id = "wide", marker = "girth-checked ", line = function(n, i) return M.GirthLine(n, i) end },
 }
