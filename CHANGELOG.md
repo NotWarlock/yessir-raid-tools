@@ -2,7 +2,7 @@
 
 Newest first. Versions 0.5.7 and earlier were the first public builds.
 
-## Unreleased
+## v1.4.2
 
 Virgin tracker now uses real /played time instead of a random pick. Everyone running the addon shares their /played with the guild (about 10 seconds after login or /reload, and once an hour). In the first month after launch (4 Nov 2026), anyone averaging 10+ hours a day of /played since launch is a virgin; from 4 Dec it becomes the top 15% of /played time in the guild. Only players with the addon can be scanned. The "share of the group" slider is gone. New `/yrt virgin list` shows the ranking.
 

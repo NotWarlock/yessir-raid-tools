@@ -15,7 +15,7 @@ local DEFAULTS = {
 do
     local getMeta = (C_AddOns and C_AddOns.GetAddOnMetadata) or GetAddOnMetadata
     local ok, v = pcall(function() return getMeta and getMeta(addonName, "Version") end)
-    ns.version = (ok and v) or "1.4.1"
+    ns.version = (ok and v) or "1.4.2"
 end
 
 function ns.SetPlan(plan, text)
