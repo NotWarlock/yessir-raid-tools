@@ -11,15 +11,35 @@ ns.ui.meme = mp
 local ROWS = 10
 local ROW_H = 24
 local CUSTOM_ROWS = 10
-local SHIFT = 116   -- room for the #dong card
+local TABS = {
+    { key = "virgin",  label = "Virgin tracker" },
+    { key = "dong",    label = "#dong" },
+    { key = "deaths",  label = "Guild deaths" },
+    { key = "roasts",  label = "Custom lines" },
+    { key = "board",   label = "Leaderboard" },
+}
 
 local function build(page)
-    mp.scroll = W.ScrollArea(page, PAGE_W, BODY_H)
-    mp.scroll:SetPoint("TOPLEFT", 0, 0)
-    local content = mp.scroll.content
+    -- one scrolling area per tab, so no single list gets too long
+    mp.areas = {}
+    for _, t in ipairs(TABS) do
+        local a = W.ScrollArea(page, PAGE_W, BODY_H - 44)
+        a:SetPoint("TOPLEFT", 0, -44)
+        a:Hide()
+        mp.areas[t.key] = a
+    end
+    local function showTab(key)
+        for k, a in pairs(mp.areas) do if k == key then a:Show() else a:Hide() end end
+        if ns.db then ns.db.memeTab = key end
+    end
+    mp.tabs = W.Segmented(page, 640, TABS,
+        function() return (ns.db and ns.db.memeTab) or "virgin" end,
+        function(k) showTab(k) end)
+    mp.tabs:SetPoint("TOPLEFT", 0, 0)
+    mp.showTab = showTab
     local CW = PAGE_W - 12
     local inner = CW - 28
-    local card = W.Card(content, "Virgin tracker", CW, 330)
+    local card = W.Card(mp.areas.virgin.content, "Virgin tracker", CW, 330)
     card:SetPoint("TOPLEFT", 0, 0)
     local help = W.Text(card, 10, C.dim)
     help:SetPoint("TOPLEFT", 14, -32)
@@ -60,8 +80,8 @@ local function build(page)
     mp.out:SetJustifyV("TOP")
 
     -- ---------------------------------------------------------------- #dong
-    local gc = W.Card(content, "#dong", CW, 104)
-    gc:SetPoint("TOPLEFT", 0, -342)
+    local gc = W.Card(mp.areas.dong.content, "#dong", CW, 104)
+    gc:SetPoint("TOPLEFT", 0, 0)
     local gh = W.Text(gc, 10, C.dim)
     gh:SetPoint("TOPLEFT", 14, -32)
     gh:SetWidth(inner)
@@ -72,8 +92,8 @@ local function build(page)
 
     -- ---------------------------------------------------------------- guild deaths
     local D = ns.Deaths
-    local dc = W.Card(content, "Guild deaths", CW, 404)
-    dc:SetPoint("TOPLEFT", 0, -(342 + SHIFT))
+    local dc = W.Card(mp.areas.deaths.content, "Guild deaths", CW, 404)
+    dc:SetPoint("TOPLEFT", 0, 0)
     local dh = W.Text(dc, 10, C.dim)
     dh:SetPoint("TOPLEFT", 14, -32)
     dh:SetWidth(inner)
@@ -124,8 +144,8 @@ local function build(page)
     dn:SetText("Only players with the addon appear. The last death place and time stay on each row. During a boss fight the message waits until the fight is over.")
 
     -- ---------------------------------------------------------------- custom lines
-    local cc = W.Card(content, "Custom roasts and condolences", CW, 420)
-    cc:SetPoint("TOPLEFT", 0, -(342 + SHIFT + 416))
+    local cc = W.Card(mp.areas.roasts.content, "Custom roasts and condolences", CW, 420)
+    cc:SetPoint("TOPLEFT", 0, 0)
     local ch = W.Text(cc, 10, C.dim)
     ch:SetPoint("TOPLEFT", 14, -32)
     ch:SetWidth(inner)
@@ -175,8 +195,8 @@ local function build(page)
     mp.cEmpty:SetText("No custom lines yet.")
 
     -- ---------------------------------------------------------------- leaderboard
-    local lb = W.Card(content, "Deaths leaderboard", CW, 60 + ROWS * ROW_H + 50)
-    lb:SetPoint("TOPLEFT", 0, -(342 + SHIFT + 416 + 432))
+    local lb = W.Card(mp.areas.board.content, "Deaths leaderboard", CW, 60 + ROWS * ROW_H + 50)
+    lb:SetPoint("TOPLEFT", 0, 0)
     mp.rows = {}
     for _, h in ipairs({ { "#", 0 }, { "PLAYER", 30 }, { "DEATHS", 230 }, { "LAST DEATH", 310 } }) do
         local t = W.Text(lb, 10, C.dim)
@@ -206,11 +226,18 @@ local function build(page)
         W.Confirm("Clear the deaths leaderboard?", function() D.Reset() end)
     end)
     mp.reset:SetPoint("BOTTOMRIGHT", -14, 12)
-    mp.scroll:SetContentHeight(342 + SHIFT + 416 + 432 + 60 + ROWS * ROW_H + 50 + 8)
+    mp.areas.virgin:SetContentHeight(330 + 8)
+    mp.areas.dong:SetContentHeight(104 + 8)
+    mp.areas.deaths:SetContentHeight(404 + 8)
+    mp.areas.roasts:SetContentHeight(420 + 8)
+    mp.areas.board:SetContentHeight(60 + ROWS * ROW_H + 50 + 8)
+    showTab((ns.db and ns.db.memeTab) or "virgin")
+    mp.tabs:Refresh()
 end
 
 function ns.RefreshMeme()
     if not mp.rule then return end
+    mp.tabs:Refresh()
     mp.rule:SetText(M.RuleText())
     mp.dong:Refresh() mp.dd:Refresh() mp.self:Refresh()
     mp.out:SetText(M.last and table.concat(M.last, "\n") or "")

@@ -6,7 +6,9 @@ Newest first. Versions 0.5.7 and earlier were the first public builds.
 
 Virgin tracker now uses real /played time instead of a random pick. Everyone running the addon shares their /played with the guild (about 10 seconds after login or /reload, and once an hour). In the first month after launch (4 Nov 2026), anyone averaging 10+ hours a day of /played since launch is a virgin; from 4 Dec it becomes the top 15% of /played time in the guild. Only players with the addon can be scanned. The "share of the group" slider is gone. New `/yrt virgin list` shows the ranking.
 
-New #dong guild meme: when someone types only #dong in guild chat, one player's addon answers with that person's size, from 0.1mm to 14 inches (always the same for the same player). Can be switched off on the Meme page.
+New #dong guild meme: when someone types only #dong in guild chat, one player's addon answers with that person's size, from 0.1mm to 14 inches (always the same for the same player). The two ends are MEGA ULTRA SUPER RARE: micro (0.1mm to 5mm) and massive hog dong (13.5 to 14 inches) are each about 1 in 500 players, and the answer is flagged when it happens. Can be switched off on the Meme page.
+
+The Meme page now has tabs (Virgin tracker, #dong, Guild deaths, Custom lines, Leaderboard) instead of one long scrolling list.
 
 Guild deaths, less spam after wipes: a player who hears about a death late (for example someone locked out of addon messages during a fight) now checks guild chat and stays quiet if that death was already roasted in the last 45 seconds. New `/yrt deaths log [lines|clear]` shows the last 300 debug lines (kept even with debug off, saved across reloads, with a [LOCKED] tag when addon messages were blocked) so a spam burst can be looked at afterwards.
 

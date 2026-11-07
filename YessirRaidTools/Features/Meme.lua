@@ -215,31 +215,38 @@ function M.DongOn() return db().memeDong ~= false end
 local function hash32(str)
     local h = 5381
     for i = 1, #str do h = (h * 33 + string.byte(str, i)) % 4294967296 end
-    -- names that differ by one letter should land far apart: stir with a few linear-congruential rounds (all values stay exact)
-    for _ = 1, 4 do h = (h * 1664525 + 1013904223) % 4294967296 end
+    -- names that differ by one letter should land far apart: stir with a few multiply-and-fold rounds (all values stay exact)
+    for _ = 1, 8 do h = (h * 40503 + math.floor(h / 65536) + 12345) % 4294967296 end
     return h
 end
 
--- size in inches, from 0.1 mm up to 14 inches
+-- Size in inches, from 0.1 mm up to 14 inches. The two ends are MEGA ULTRA SUPER RARE: 1 in 500 names each.
+-- Everybody else lands on a bell curve between 1 and 13.4 inches.
+local RARE_ODDS = 0.002
+local RARE_TAG = "MEGA ULTRA SUPER RARE SPAWN! "
+local function frac(key) return hash32(key) / 4294967296 end
+
 function M.DongSize(name)
-    local u = hash32(string.lower(name or "")) / 4294967296
-    if u < 0.04 then
-        local mm = 0.1 + ((u / 0.04) ^ 2) * 9.9
-        return mm / 25.4
+    local key = string.lower(name or "")
+    local u = frac(key)
+    if u < RARE_ODDS then                      -- micro: 0.1 mm to 5 mm
+        return (0.1 + frac(key .. "#m") * 4.9) / 25.4
+    elseif u >= 1 - RARE_ODDS then             -- massive hog dong: 13.5 to 14 inches
+        return 13.5 + frac(key .. "#h") * 0.5
     end
-    local t = (u - 0.04) / 0.96
-    return 1 + (t ^ 1.4) * 13
+    local avg = (frac(key .. "#a") + frac(key .. "#b") + frac(key .. "#c")) / 3
+    return 1 + avg * 12.4
 end
 
 local TIERS = {
-    { 0.4,  "Micro. A magnifying glass has been dispatched." },
+    { 0.25, "Micro. A magnifying glass has been dispatched." },
     { 2,    "Tiny. The inspection team needed tweezers." },
     { 4,    "Below average. A big personality helps." },
     { 6,    "Average. Perfectly fine. Nobody is talking about you." },
     { 8,    "Above average. Respectable. Carry on." },
     { 10,   "Big. Walk like you know it." },
     { 12,   "Huge. Warn people before you sit down." },
-    { 13.8, "Enormous. The authorities have been notified." },
+    { 13.5, "Enormous. The authorities have been notified." },
     { 99,   "MASSIVE HOG DONG. A legend. The council of elders has been summoned." },
 }
 
@@ -248,7 +255,8 @@ function M.DongLine(name)
     local size = inches < 1 and string.format("%.1fmm", inches * 25.4) or string.format("%.1f inches", inches)
     local desc = TIERS[#TIERS][2]
     for _, t in ipairs(TIERS) do if inches < t[1] then desc = t[2] break end end
-    return string.format("%sInspected %s: %s. %s", DONG_TAG, name, size, desc)
+    local rare = (inches < 0.25 or inches >= 13.5) and RARE_TAG or ""
+    return string.format("%s%sInspected %s: %s. %s", DONG_TAG, rare, name, size, desc)
 end
 
 local dongClaims, dongAnswered, dongAsked, lastDong = {}, {}, {}, 0
