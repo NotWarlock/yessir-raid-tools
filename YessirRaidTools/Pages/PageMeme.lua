@@ -11,6 +11,7 @@ ns.ui.meme = mp
 local ROWS = 10
 local ROW_H = 24
 local CUSTOM_ROWS = 10
+local SHIFT = 116   -- room for the #dong card
 
 local function build(page)
     mp.scroll = W.ScrollArea(page, PAGE_W, BODY_H)
@@ -23,13 +24,12 @@ local function build(page)
     local help = W.Text(card, 10, C.dim)
     help:SetPoint("TOPLEFT", 14, -32)
     help:SetWidth(inner)
-    help:SetText("A joke. Picks a share of your group at random and calls them out in chat. The pick means nothing; use it with people who are in on it.")
+    help:SetText("A joke. Compares everyone's /played time across the guild (shared by the addon) and calls out the virgins. Only players running Yessir Raid Tools can be scanned. Use it with people who are in on it.")
 
-    mp.pct = W.Slider(card, "Share of the group picked", inner, 10, 100, 5,
-        function() return M.Percent() end,
-        function(v) if ns.db then ns.db.memePct = v end end,
-        function(v) return string.format("%d%%", v) end)
-    mp.pct:SetPoint("TOPLEFT", 14, -62)
+    mp.rule = W.Text(card, 11, C.text)
+    mp.rule:SetPoint("TOPLEFT", 14, -68)
+    mp.rule:SetWidth(inner)
+    mp.rule:SetJustifyV("TOP")
 
     local cl = W.Text(card, 12, C.text)
     cl:SetPoint("TOPLEFT", 14, -118)
@@ -59,10 +59,21 @@ local function build(page)
     mp.out:SetWidth(inner)
     mp.out:SetJustifyV("TOP")
 
+    -- ---------------------------------------------------------------- #dong
+    local gc = W.Card(content, "#dong", CW, 104)
+    gc:SetPoint("TOPLEFT", 0, -342)
+    local gh = W.Text(gc, 10, C.dim)
+    gh:SetPoint("TOPLEFT", 14, -32)
+    gh:SetWidth(inner)
+    gh:SetText("When someone types only #dong in guild chat, one player's addon answers with that person's size, from 0.1mm to 14 inches. The same player always gets the same size.")
+    mp.dong = W.Toggle(gc, "Answer #dong in guild chat", "Off = your addon never answers #dong.", inner,
+        function() return M.DongOn() end, function(v) if ns.db then ns.db.memeDong = v and true or false end end)
+    mp.dong:SetPoint("TOPLEFT", 14, -58)
+
     -- ---------------------------------------------------------------- guild deaths
     local D = ns.Deaths
     local dc = W.Card(content, "Guild deaths", CW, 404)
-    dc:SetPoint("TOPLEFT", 0, -342)
+    dc:SetPoint("TOPLEFT", 0, -(342 + SHIFT))
     local dh = W.Text(dc, 10, C.dim)
     dh:SetPoint("TOPLEFT", 14, -32)
     dh:SetWidth(inner)
@@ -114,7 +125,7 @@ local function build(page)
 
     -- ---------------------------------------------------------------- custom lines
     local cc = W.Card(content, "Custom roasts and condolences", CW, 420)
-    cc:SetPoint("TOPLEFT", 0, -(342 + 416))
+    cc:SetPoint("TOPLEFT", 0, -(342 + SHIFT + 416))
     local ch = W.Text(cc, 10, C.dim)
     ch:SetPoint("TOPLEFT", 14, -32)
     ch:SetWidth(inner)
@@ -165,7 +176,7 @@ local function build(page)
 
     -- ---------------------------------------------------------------- leaderboard
     local lb = W.Card(content, "Deaths leaderboard", CW, 60 + ROWS * ROW_H + 50)
-    lb:SetPoint("TOPLEFT", 0, -(342 + 416 + 432))
+    lb:SetPoint("TOPLEFT", 0, -(342 + SHIFT + 416 + 432))
     mp.rows = {}
     for _, h in ipairs({ { "#", 0 }, { "PLAYER", 30 }, { "DEATHS", 230 }, { "LAST DEATH", 310 } }) do
         local t = W.Text(lb, 10, C.dim)
@@ -195,12 +206,13 @@ local function build(page)
         W.Confirm("Clear the deaths leaderboard?", function() D.Reset() end)
     end)
     mp.reset:SetPoint("BOTTOMRIGHT", -14, 12)
-    mp.scroll:SetContentHeight(342 + 416 + 432 + 60 + ROWS * ROW_H + 50 + 8)
+    mp.scroll:SetContentHeight(342 + SHIFT + 416 + 432 + 60 + ROWS * ROW_H + 50 + 8)
 end
 
 function ns.RefreshMeme()
-    if not mp.pct then return end
-    mp.pct:Refresh() mp.dd:Refresh() mp.self:Refresh()
+    if not mp.rule then return end
+    mp.rule:SetText(M.RuleText())
+    mp.dong:Refresh() mp.dd:Refresh() mp.self:Refresh()
     mp.out:SetText(M.last and table.concat(M.last, "\n") or "")
     local D = ns.Deaths
     local cl = D.CustomList()
@@ -234,5 +246,5 @@ function ns.RefreshMeme()
     end
 end
 
-ns.RegisterPage({ key = "meme", label = "Meme", title = "Meme", sub = "Virgin tracker and guild deaths.", order = 130,
+ns.RegisterPage({ key = "meme", label = "Meme", title = "Meme", sub = "Virgin tracker, #dong and guild deaths.", order = 130,
     build = build, refresh = function() ns.RefreshMeme() end })

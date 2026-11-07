@@ -236,6 +236,7 @@ local function nameSources()
     return out
 end
 
+function D.Session() return SESSION end
 function D.MyName()
     local best = ""
     for _, src in ipairs(nameSources()) do
@@ -682,6 +683,7 @@ function D.SyncTotal(quiet)
     if ld and (tonumber(ld.t) or 0) > (e.t or 0) then e.zone, e.level, e.t = ld.zone, ld.level, ld.t end
     if ns.RefreshMeme then ns.RefreshMeme() end
     if D.On() then announce_total(total) end
+    if ns.Meme and ns.Meme.SharePlayed then ns.Meme.SharePlayed() end   -- my /played time goes out with it
 end
 
 local lastReply = 0

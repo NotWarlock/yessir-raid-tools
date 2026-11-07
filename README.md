@@ -18,7 +18,7 @@ Open it with `/yrt` or `/yessir`.
 - **Whisper invites**: players whisper a keyword and are invited automatically (off by default).
 - **Combat log**: turns logging on and off for you when you enter raids.
 - **Versions**: shows who in the group has the addon and who is out of date.
-- **Extras**: John Cena level-up celebration, guild death announcements, the virgin tracker, profiles.
+- **Extras**: John Cena level-up celebration, guild death announcements, the virgin tracker (judged by /played time), the #dong guild meme, profiles.
 
 ## Slash commands
 
@@ -48,7 +48,7 @@ Open it with `/yrt` or `/yessir`.
 | `/yrt version [check\|report\|notify]` | Addon versions in your group |
 | `/yrt addons` | Built-in extras (John Cena Level) |
 | `/yrt profiles` | Settings profiles |
-| `/yrt virgin [roll\|post]` | Virgin tracker (also `meme`) |
+| `/yrt virgin [roll\|post\|list]` | Virgin tracker, judged by guild /played times; `list` shows the ranking (also `meme`) |
 | `/yrt deaths [list\|post\|test\|debug\|log\|stat\|name\|remove]` | Guild death board |
 
 An unknown command prints the full list in chat.
