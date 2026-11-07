@@ -4,7 +4,7 @@ Newest first. Versions 0.5.7 and earlier were the first public builds.
 
 ## Unreleased
 
-Virgin tracker sharing fixes: `/played` is now shared with the guild even when the stats-page number is unavailable, answers to a guild request for it, and rolling the tracker (or `/yrt virgin list`) now asks the guild's addons to send their `/played` when some group members have none yet. Everything about `/played` sharing is written to `/yrt deaths log`, so it is easy to see whether messages were sent or received.
+Virgin tracker now lists EVERYONE in the guild who meets the rule, not just your group (it works without being in a group). It uses the /played times every addon shares with the guild, and rolling it asks the guild's addons to refresh theirs for the next roll. Sharing fixes: `/played` is shared even when the stats-page number is unavailable and is sent in answer to a guild request. Sending and receiving `/played` are written to `/yrt deaths log`. Fixed an error when asking the guild for `/played`.
 
 ## v1.4.2
 

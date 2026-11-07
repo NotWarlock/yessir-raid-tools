@@ -44,7 +44,7 @@ local function build(page)
     local help = W.Text(card, 10, C.dim)
     help:SetPoint("TOPLEFT", 14, -32)
     help:SetWidth(inner)
-    help:SetText("A joke. Compares everyone's /played time across the guild (shared by the addon) and calls out the virgins. Only players running Yessir Raid Tools can be scanned. Use it with people who are in on it.")
+    help:SetText("A joke. Compares everyone's /played time across the whole guild (shared by the addon) and lists EVERY virgin, not just your group. Only players running Yessir Raid Tools can be scanned. Use it with people who are in on it.")
 
     mp.rule = W.Text(card, 11, C.text)
     mp.rule:SetPoint("TOPLEFT", 14, -68)

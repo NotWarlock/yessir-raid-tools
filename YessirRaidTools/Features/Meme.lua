@@ -42,6 +42,8 @@ function M.IncludeSelf() return db().memeSelf ~= false end
 -- each group member against the whole guild. WoW Forever launched 4 Nov 2026 23:00 UTC.
 --   first month:   10 hours a day or more, on average, since launch = virgin
 --   after a month: the top 15% of /played time in the guild = virgin
+local function mlog(msg) if ns.Deaths and ns.Deaths.Log then ns.Deaths.Log(msg) end end
+
 local LAUNCH = 1793833200
 local PHASE2_AFTER = 30 * 86400
 local HOURS_PER_DAY, TOP_PCT = 10, 15
@@ -106,38 +108,19 @@ function M.RuleText()
     return string.format("Top %d%% of /played time in the guild. %d players reporting.", TOP_PCT, #list)
 end
 
--- find the /played entry for a group member (the game may show only their first name)
-local function findEntry(map, c)
-    if GetUnitName and c.unit then
-        local ok, full = pcall(GetUnitName, c.unit, false)
-        if ok and type(full) == "string" and map[string.lower(full)] then return map[string.lower(full)] end
-    end
-    if map[c.name] then return map[c.name] end
-    local found, n = nil, 0
-    for key, e in pairs(map) do
-        if string.match(key, "^(%S+)") == c.name then found, n = e, n + 1 end
-    end
-    if n == 1 then return found end
-end
-
--- Group members judged by /played: returns virgin names (with hours), players scanned, players without data.
+-- Everyone in the guild who meets the rule, ranked by /played time: returns virgin names (with hours) and how many
+-- players were scanned. Not limited to your group: it covers every player whose addon has shared their time.
 function M.Pick()
-    local _, map = M.Standings()
-    local names, scanned, unscanned = {}, 0, 0
-    local me = ns.PlayerKey and ns.PlayerKey()
-    for _, c in ipairs(ns.ReadGroup()) do
-        if M.IncludeSelf() or c.name ~= me then
-            local e = findEntry(map, c)
-            if e then
-                scanned = scanned + 1
-                if e.virgin then names[#names + 1] = string.format("%s (%dh)", e.name, math.floor(e.s / 3600 + 0.5)) end
-            else
-                unscanned = unscanned + 1
-            end
+    local list = M.Standings()
+    local names, scanned = {}, 0
+    local mine = ns.Deaths and ns.Deaths.MyName and string.lower(ns.Deaths.MyName()) or nil
+    for _, e in ipairs(list) do
+        if M.IncludeSelf() or e.key ~= mine then
+            scanned = scanned + 1
+            if e.virgin then names[#names + 1] = string.format("%s (%dh)", e.name, math.floor(e.s / 3600 + 0.5)) end
         end
     end
-    table.sort(names)
-    return names, scanned, unscanned
+    return names, scanned, 0
 end
 
 -- Ask the guild's addons to send their /played again (they answer within about 10 seconds). Rate limited.
@@ -173,8 +156,6 @@ local function muteChat(on)
         if f then pcall(on and f.UnregisterEvent or f.RegisterEvent, f, "TIME_PLAYED_MSG") end
     end
 end
-
-local function mlog(msg) if ns.Deaths and ns.Deaths.Log then ns.Deaths.Log(msg) end end
 
 function M.SharePlayed(force)
     if not RequestTimePlayed then mlog("/played: this client has no RequestTimePlayed") return end
@@ -418,7 +399,7 @@ end
 -- Chat lines for a pick (names split over lines of at most ~230 characters).
 function M.Lines(names, total, unscanned)
     if total == 0 then
-        return { "VIRGIN TRACKER: no /played data for this group yet. It comes from guildmates running Yessir Raid Tools." }
+        return { "VIRGIN TRACKER: no /played data yet. It comes from guildmates running Yessir Raid Tools; I just asked them to send it, try again in about 15 seconds." }
     end
     if #names == 0 then return { string.format("VIRGIN TRACKER: nobody tested positive (%d scanned). Suspicious.", total) } end
     local head = string.format(OPENERS[math.random(1, #OPENERS)], #names, total)
@@ -435,19 +416,14 @@ function M.Lines(names, total, unscanned)
     end
     out[#out + 1] = cur .. "."
     local tail = string.format(CLOSERS[math.random(1, #CLOSERS)])
-    if (unscanned or 0) > 0 then tail = tail .. string.format(" %d without the addon not scanned.", unscanned) end
     out[#out + 1] = tail
     return out
 end
 
 local lastPost = 0
 function M.Roll(post)
-    if not (ns.ReadGroup and #ns.ReadGroup() > 0) then ns.Print("You are not in a group.") return nil end
     local names, total, unscanned = M.Pick()
-    if (unscanned or 0) > 0 then
-        M.AskGuild()
-        ns.Print(string.format("%d in this group have no /played data yet. I asked their addons to send it; try again in about 15 seconds. Anyone not running Yessir Raid Tools 1.4.2 or newer can't be scanned.", unscanned))
-    end
+    M.AskGuild()   -- ask the guild's addons to refresh their /played for the next roll
     local lines = M.Lines(names, total, unscanned)
     M.last = lines
     if post then
