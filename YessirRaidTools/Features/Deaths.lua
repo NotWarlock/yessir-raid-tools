@@ -147,8 +147,33 @@ local SYMPATHY = {
 local function db() return ns.db or {} end
 local function now() return (GetTime and GetTime()) or 0 end
 
+-- Debug log. The last 300 lines are always kept in the saved data (so a spam burst can be looked at afterwards with
+-- /yrt deaths log); with /yrt deaths debug they are also printed live.
+local LOG_MAX = 300
 local function dlog(msg)
-    if db().deathDebug and ns.Print then ns.Print("|cff888888[deaths]|r " .. msg) end
+    local d = db()
+    if ns.db then
+        local lg = d.deathLog
+        if not lg then lg = {} d.deathLog = lg end
+        local stamp = (date and time) and date("%H:%M:%S", time()) or "?"
+        local lock = (C_ChatInfo and C_ChatInfo.InChatMessagingLockdown and C_ChatInfo.InChatMessagingLockdown() == true) and " [LOCKED]" or ""
+        lg[#lg + 1] = stamp .. lock .. " " .. msg
+        if #lg > LOG_MAX then table.remove(lg, 1) end
+    end
+    if d.deathDebug and ns.Print then ns.Print("|cff888888[deaths]|r " .. msg) end
+end
+
+function D.ShowLog(arg)
+    local lg = db().deathLog or {}
+    if arg == "clear" then
+        if ns.db then ns.db.deathLog = {} end
+        ns.Print("Death log cleared.")
+        return
+    end
+    local n = tonumber(arg) or 40
+    if #lg == 0 then ns.Print("The death log is empty.") return end
+    ns.Print(string.format("Death log (last %d of %d lines):", math.min(n, #lg), #lg))
+    for i = math.max(1, #lg - n + 1), #lg do ns.Print("|cff888888" .. lg[i] .. "|r") end
 end
 function D.ToggleDebug()
     local d = db()
@@ -446,11 +471,14 @@ end
 -- moment they hear about the death; after a short window the lowest number wins and only that player posts, so two
 -- people never post at once. If the winner never posts (offline, busy), the others step in after a pause.
 local claims = {}          -- name key -> { rank, who, t }
+local roasts, roastedRecently   -- filled in below (guild chat memory)
 
 local function noteClaim(key, rank, who)
     local c, t = claims[key], now()
     if not c or t - c.t > 15 or rank < c.rank or (rank == c.rank and who < c.who) then
-        claims[key] = { rank = rank, who = who, t = (c and t - c.t <= 15) and c.t or t }
+        claims[key] = { rank = rank, who = who, t = (c and t - c.t <= 15) and c.t or t, n = ((c and t - c.t <= 15) and c.n or 0) + 1 }
+    elseif c then
+        c.n = (c.n or 1) + 1
     end
 end
 
@@ -482,6 +510,8 @@ local function maybePost(name, count)
         pending[key] = nil
         local t = now()
         if recentPost[key] and t - recentPost[key] < 10 then dlog("skip " .. name .. ": already posted") return end
+        local who = roastedRecently(name)
+        if who then dlog("skip " .. name .. ": " .. tostring(who) .. " already posted a line about them in guild chat") return end
         if t - postedAt < 6 then dlog("skip " .. name .. ": another post was just sent") return end   -- one shame post at a time; wipes do not flood guild chat
         postedAt = t
         dlog("posting " .. name .. " to guild chat")
@@ -492,7 +522,7 @@ local function maybePost(name, count)
     end
     local function decide()
         local c = claims[key]
-        if not c or c.who == me then dlog("I won the draw for " .. name) post() return end
+        if not c or c.who == me then dlog("I won the draw for " .. name .. " (claims heard: " .. tostring(c and c.n or 0) .. ")") post() return end
         dlog(c.who .. " won the draw for " .. name .. " (" .. c.rank .. "); I post in " .. BACKUP_WAIT .. "s only if they do not")
         -- someone else won the draw; step in only if their post never shows up
         if C_Timer and C_Timer.After then
@@ -508,8 +538,29 @@ local function maybePost(name, count)
     if C_Timer and C_Timer.After then C_Timer.After(CLAIM_WINDOW, decide) else decide() end
 end
 
+-- Every roast line seen in guild chat in the last minute, so a late-hearing client (someone who was locked out of
+-- addon messages during a fight) can still see that the death was already roasted.
+roasts = {}
+roastedRecently = function(name)
+    local t, low = now(), string.lower(name)
+    local first = string.match(low, "^(%S+)")
+    for i = #roasts, 1, -1 do
+        local r = roasts[i]
+        if t - r.t > 45 then break end
+        if string.find(r.low, low, 1, true) or (first and #first >= 3 and first ~= low and string.find(r.low, first, 1, true)) then
+            return r.who
+        end
+    end
+end
+
 function D.OnGuildChat(text, sender)
     if type(text) ~= "string" or string.sub(text, 1, #TAG) ~= TAG then return end
+    do
+        local b = sender and (ns.BaseName and ns.BaseName(sender) or string.match(sender, "^[^-]+")) or "?"
+        roasts[#roasts + 1] = { low = string.lower(text), t = now(), who = b }
+        while #roasts > 60 or (roasts[1] and now() - roasts[1].t > 90) do table.remove(roasts, 1) end
+        dlog("saw a roast from " .. b .. ": " .. string.sub(text, 1, 70))
+    end
     local base = sender and (ns.BaseName and ns.BaseName(sender) or string.match(sender, "^[^-]+"))
     if base and ns.PlayerKey and string.lower(base) == ns.PlayerKey() then return end
     local t = now()

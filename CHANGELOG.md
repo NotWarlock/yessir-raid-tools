@@ -2,6 +2,10 @@
 
 Newest first. Versions 0.5.7 and earlier were the first public builds.
 
+## Unreleased
+
+Guild deaths, less spam after wipes: a player who hears about a death late (for example someone locked out of addon messages during a fight) now checks guild chat and stays quiet if that death was already roasted in the last 45 seconds. New `/yrt deaths log [lines|clear]` shows the last 300 debug lines (kept even with debug off, saved across reloads, with a [LOCKED] tag when addon messages were blocked) so a spam burst can be looked at afterwards.
+
 ## v1.4.1
 
 Fix: a character showing twice on the deaths leaderboard (once as first name, once as first + last name). WoW Forever lets players show either, so every death and total message now carries the sender's full name plus a per-session id: the full name is the leaderboard row, and your own message coming back under another spelling is ignored. Players with the same first name but different last names stay separate. The board is cleared once more on first load to drop existing duplicates. Your own last death place and time are now saved on your own character and shared along with your total, so the leaderboard keeps showing them after a reload or a board reset. New `/yrt deaths name` shows every name the game gives your character (it can change with the "My Secondary Name" nameplate option).
