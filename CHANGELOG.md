@@ -2,6 +2,10 @@
 
 Newest first. Versions 0.5.7 and earlier were the first public builds.
 
+## Unreleased
+
+Fix for a double guild death post: a backup that had waited its turn (up to about 45 seconds when many guildmates claim a death) forgot that the draw winner had already posted, because the memory of the winner's line only lasted 30 to 45 seconds. A backup now counts any line about that death posted since the death started, however long ago, and also one posted up to 45 seconds before it even heard about the death.
+
 ## v1.4.3
 
 Wipe spam fix (guild death posts): during a wipe, the player picked to post could be silenced by the one-post-at-a-time rule, because seeing someone else's roast blocked their own for 6 seconds and the post was thrown away. Then every backup stepped in at the same moment and all posted at once. Now a blocked post waits its turn instead of being dropped, and backups go one at a time (the better a player's claim ranks, the sooner they step in, 4 seconds apart), so the first backup's line is already in chat before the next one's turn. Everyone needs the new version for this to fully work.
