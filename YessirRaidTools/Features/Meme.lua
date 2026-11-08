@@ -222,25 +222,78 @@ local function hash32(str)
     return h
 end
 
--- Size in inches, from 0.1 mm up to 14 inches. The two ends are MEGA ULTRA SUPER RARE: 1 in 500 names each.
--- Everybody else lands on a bell curve between 1 and 13.4 inches.
-local RARE_ODDS = 0.002
+-- Size in inches, from 0.1 mm up to 14 inches. Every hour the addon picks ONE online guild member to be the micro and
+-- ONE to be the massive hog dong (the two ends); everybody else is spread evenly between 1 and 13.4 inches.
+-- The pick is a "highest score wins" draw over the online guild list, so every addon that sees the same people
+-- reaches the same answer without any messages.
 local RARE_TAG = "MEGA ULTRA SUPER RARE SPAWN! "
 local function frac(key) return hash32(key) / 4294967296 end
 
 -- The size changes every hour (everyone's addon works out the same number for the same hour).
 function M.DongHour() return math.floor(nowTs() / 3600) end
 
-function M.DongSize(name, hour)
-    local key = string.lower(name or "") .. "@" .. tostring(hour or M.DongHour())
-    local u = frac(key)
-    if u < RARE_ODDS then                      -- micro: 0.1 mm to 5 mm
-        return (0.1 + frac(key .. "#m") * 4.9) / 25.4
-    elseif u >= 1 - RARE_ODDS then             -- massive hog dong: 13.5 to 14 inches
-        return 13.5 + frac(key .. "#h") * 0.5
+-- Online guild members, as a set of lowercase names. Always includes `extra` (the person asking).
+local poolCache, poolAt = nil, -1e9
+function M.DongPool(extra)
+    local pool
+    if M._pool then
+        pool = {}
+        for k in pairs(M._pool) do pool[k] = true end
+    else
+        local t = (GetTime and GetTime()) or 0
+        if poolCache and t - poolAt < 20 then
+            pool = {}
+            for k in pairs(poolCache) do pool[k] = true end
+        else
+            pool = {}
+            if GetNumGuildMembers and GetGuildRosterInfo then
+                for i = 1, (tonumber((GetNumGuildMembers())) or 0) do
+                    local ok, name, _, _, _, _, _, _, _, online = pcall(GetGuildRosterInfo, i)
+                    if ok and type(name) == "string" and online == true then
+                        local base = ns.BaseName and ns.BaseName(name) or string.match(name, "^[^-]+")
+                        if base then pool[string.lower(base)] = true end
+                    end
+                end
+            end
+            poolCache, poolAt = pool, t
+            local copy = {}
+            for k in pairs(pool) do copy[k] = true end
+            pool = copy
+        end
     end
-    local avg = (frac(key .. "#a") + frac(key .. "#b") + frac(key .. "#c")) / 3
-    return 1 + avg * 12.4
+    if extra and extra ~= "" then pool[string.lower(extra)] = true end
+    return pool
+end
+
+-- who wins the draw `tag` this hour (skipping `skip`), among a pool with at least 3 people
+local function drawWinner(pool, hour, tag, skip)
+    local best, bestScore
+    for key in pairs(pool) do
+        if key ~= skip then
+            local sc = frac(key .. "@" .. hour .. "#" .. tag)
+            if not bestScore or sc > bestScore or (sc == bestScore and key < best) then best, bestScore = key, sc end
+        end
+    end
+    return best
+end
+
+local function roles(pool, hour, lowTag, highTag)
+    local n = 0
+    for _ in pairs(pool) do n = n + 1 end
+    if n < 3 then return nil, nil end   -- too few people online to hand out the extremes
+    local low = drawWinner(pool, hour, lowTag)
+    local high = drawWinner(pool, hour, highTag, low)
+    return low, high
+end
+
+function M.DongSize(name, hour, pool)
+    hour = hour or M.DongHour()
+    local key = string.lower(name or "")
+    local low, high = roles(pool or M.DongPool(name), hour, "micro", "hog")
+    local base = key .. "@" .. hour
+    if key == low then return (0.1 + frac(base .. "#m") * 4.9) / 25.4 end   -- micro: 0.1 mm to 5 mm
+    if key == high then return 13.5 + frac(base .. "#h") * 0.5 end           -- massive hog dong: 13.5 to 14 inches
+    return 1 + frac(base .. "#n") * 12.4
 end
 
 local TIERS = {
@@ -265,15 +318,16 @@ function M.DongLine(name, inspector)
     return string.format("%s%sInspected %s%s: %s. %s", DONG_TAG, rare, name, by, size, desc)
 end
 
--- #widewang: the same idea for girth (distance around, in inches). Bell curve between 2.5 and 8 inches; the two ends
--- are MEGA ULTRA SUPER RARE (1 in 500 each): pencil (0.5 to 1.5 inches) and soda can (8.5 to 9.5 inches).
-function M.GirthSize(name, hour)
-    local key = string.lower(name or "") .. "@" .. tostring(hour or M.DongHour()) .. "#girth"
-    local u = frac(key)
-    if u < RARE_ODDS then return 0.5 + frac(key .. "#m") * 1.0 end
-    if u >= 1 - RARE_ODDS then return 8.5 + frac(key .. "#h") * 1.0 end
-    local avg = (frac(key .. "#a") + frac(key .. "#b") + frac(key .. "#c")) / 3
-    return 2.5 + avg * 5.5
+-- #widewang: the same idea for girth (distance around, in inches). Everybody is spread evenly between 2.5 and 8 inches;
+-- each hour one online member is the pencil (0.5 to 1.5 inches) and one is the soda can (8.5 to 9.5 inches).
+function M.GirthSize(name, hour, pool)
+    hour = hour or M.DongHour()
+    local key = string.lower(name or "")
+    local low, high = roles(pool or M.DongPool(name), hour, "pencil", "can")
+    local base = key .. "@" .. hour .. "#girth"
+    if key == low then return 0.5 + frac(base .. "#m") * 1.0 end
+    if key == high then return 8.5 + frac(base .. "#h") * 1.0 end
+    return 2.5 + frac(base .. "#n") * 5.5
 end
 
 local GIRTH_TIERS = {
@@ -391,7 +445,13 @@ gf:SetScript("OnEvent", function(_, event, ...)
 end)
 pcall(gf.RegisterEvent, gf, "CHAT_MSG_GUILD")
 pcall(gf.RegisterEvent, gf, "TIME_PLAYED_MSG")
+function M.RefreshRoster()
+    if IsInGuild and IsInGuild() then pcall(function() (C_GuildInfo and C_GuildInfo.GuildRoster or GuildRoster)() end) end
+end
+if C_Timer and C_Timer.After then C_Timer.After(15, M.RefreshRoster) end
 if C_Timer and C_Timer.NewTicker then
+    -- keep the guild roster fresh (who is online decides who gets the hourly extremes)
+    C_Timer.NewTicker(300, M.RefreshRoster)
     -- refresh my /played for the guild once an hour
     C_Timer.NewTicker(3600, function() if IsInGuild and IsInGuild() then M.SharePlayed(true) end end)
 end

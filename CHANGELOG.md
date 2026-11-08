@@ -4,6 +4,8 @@ Newest first. Versions 0.5.7 and earlier were the first public builds.
 
 ## Unreleased
 
+Dong meters, more extremes: every hour the addon now picks ONE online guild member to be the micro (0.1mm to 5mm) and ONE to be the massive hog dong (13.5 to 14 inches), and the same for girth (one pencil, one soda can). Everyone else is spread evenly across the whole range instead of bunching up around average. The pick is worked out the same way on every addon from the online guild list, so it needs no messages and everyone agrees (when fewer than 3 people are online nobody gets an extreme).
+
 Virgin tracker now lists EVERYONE in the guild who meets the rule, not just your group (it works without being in a group). It uses the /played times every addon shares with the guild, and rolling it asks the guild's addons to refresh theirs for the next roll. Sharing fixes: `/played` is shared even when the stats-page number is unavailable and is sent in answer to a guild request. Sending and receiving `/played` are written to `/yrt deaths log`. Fixed an error when asking the guild for `/played`.
 
 ## v1.4.2
