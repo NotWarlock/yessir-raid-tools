@@ -49,7 +49,13 @@ local PHASE2_AFTER = 30 * 86400
 local HOURS_PER_DAY, TOP_PCT = 10, 15
 M.LAUNCH = LAUNCH
 
-local function nowTs() return (M._now and M._now()) or (time and time()) or 0 end
+-- The game server's clock when we can get it, so everyone agrees on the hour even if a PC clock is off.
+local function nowTs()
+    if M._now then return M._now() end
+    local ok, st = pcall(function() return GetServerTime and GetServerTime() end)
+    if ok and type(st) == "number" and st > 0 then return st end
+    return (time and time()) or 0
+end
 local function played()
     if not ns.db then return {} end
     ns.db.played = ns.db.played or {}
@@ -233,7 +239,7 @@ local function frac(key) return hash32(key) / 4294967296 end
 function M.DongHour() return math.floor(nowTs() / 3600) end
 
 -- Online guild members, as a set of lowercase names. Always includes `extra` (the person asking).
-local poolCache, poolAt = nil, -1e9
+local poolCache, poolAt, poolHour = nil, -1e9, nil
 function M.DongPool(extra)
     local pool
     if M._pool then
@@ -241,7 +247,7 @@ function M.DongPool(extra)
         for k in pairs(M._pool) do pool[k] = true end
     else
         local t = (GetTime and GetTime()) or 0
-        if poolCache and t - poolAt < 20 then
+        if poolCache and t - poolAt < 20 and poolHour == M.DongHour() then
             pool = {}
             for k in pairs(poolCache) do pool[k] = true end
         else
@@ -255,7 +261,7 @@ function M.DongPool(extra)
                     end
                 end
             end
-            poolCache, poolAt = pool, t
+            poolCache, poolAt, poolHour = pool, t, M.DongHour()
             local copy = {}
             for k in pairs(pool) do copy[k] = true end
             pool = copy
@@ -448,6 +454,26 @@ pcall(gf.RegisterEvent, gf, "TIME_PLAYED_MSG")
 function M.RefreshRoster()
     if IsInGuild and IsInGuild() then pcall(function() (C_GuildInfo and C_GuildInfo.GuildRoster or GuildRoster)() end) end
 end
+
+-- At the top of every hour (game server time) the sizes reset: refresh the roster right then so everyone works from a
+-- fresh online list for the new hour.
+local function untilNextHour()
+    local t = nowTs()
+    return 3600 - (t % 3600)
+end
+M.UntilNextHour = untilNextHour
+local lastTickHour
+local function hourTick()
+    local h = M.DongHour()
+    if lastTickHour and h ~= lastTickHour then
+        poolCache = nil
+        M.RefreshRoster()   -- a new hour just started
+    end
+    lastTickHour = h
+end
+M.HourTick = hourTick
+if C_Timer and C_Timer.NewTicker then C_Timer.NewTicker(10, hourTick) end
+
 if C_Timer and C_Timer.After then C_Timer.After(15, M.RefreshRoster) end
 if C_Timer and C_Timer.NewTicker then
     -- keep the guild roster fresh (who is online decides who gets the hourly extremes)
