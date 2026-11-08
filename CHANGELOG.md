@@ -4,6 +4,8 @@ Newest first. Versions 0.5.7 and earlier were the first public builds.
 
 ## Unreleased
 
+Wipe spam fix (guild death posts): during a wipe, the player picked to post could be silenced by the one-post-at-a-time rule, because seeing someone else's roast blocked their own for 6 seconds and the post was thrown away. Then every backup stepped in at the same moment and all posted at once. Now a blocked post waits its turn instead of being dropped, and backups go one at a time (the better a player's claim ranks, the sooner they step in, 4 seconds apart), so the first backup's line is already in chat before the next one's turn. Everyone needs the new version for this to fully work.
+
 Dong meters, more extremes: every hour the addon now picks ONE online guild member to be the micro (0.1mm to 5mm) and ONE to be the massive hog dong (13.5 to 14 inches), and the same for girth (one pencil, one soda can). Everyone else is spread evenly across the whole range instead of bunching up around average. The pick is worked out the same way on every addon from the online guild list, so it needs no messages and everyone agrees (when fewer than 3 people are online nobody gets an extreme).
 
 Virgin tracker now lists EVERYONE in the guild who meets the rule, not just your group (it works without being in a group). It uses the /played times every addon shares with the guild, and rolling it asks the guild's addons to refresh theirs for the next roll. Sharing fixes: `/played` is shared even when the stats-page number is unavailable and is sent in answer to a guild request. Sending and receiving `/played` are written to `/yrt deaths log`. Fixed an error when asking the guild for `/played`.

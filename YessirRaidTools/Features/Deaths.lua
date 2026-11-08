@@ -474,8 +474,12 @@ end
 local claims = {}          -- name key -> { rank, who, t }
 local roasts, roastedRecently   -- filled in below (guild chat memory)
 
+local claimAll = {}   -- name key -> { t, r = { who -> rank } }: everyone who claimed, to order the backups
 local function noteClaim(key, rank, who)
     local c, t = claims[key], now()
+    local a = claimAll[key]
+    if not a or t - a.t > 15 then a = { t = t, r = {} } claimAll[key] = a end
+    a.r[who] = rank
     if not c or t - c.t > 15 or rank < c.rank or (rank == c.rank and who < c.who) then
         claims[key] = { rank = rank, who = who, t = (c and t - c.t <= 15) and c.t or t, n = ((c and t - c.t <= 15) and c.n or 0) + 1 }
     elseif c then
@@ -493,7 +497,7 @@ ns.OnPayload.P = function(sender, channel, payload)
     end
 end
 
-local CLAIM_WINDOW, BACKUP_WAIT = 2.0, 10
+local CLAIM_WINDOW, BACKUP_WAIT, BACKUP_STEP = 2.0, 10, 4
 local function maybePost(name, count)
     if not D.PostOn() or not (IsInGuild and IsInGuild()) then dlog("not posting " .. name .. ": posting is off or you are not in a guild") return end
     local key = string.lower(name)
@@ -507,13 +511,24 @@ local function maybePost(name, count)
     noteClaim(key, rank, me)
     dlog(string.format("%s died: my claim is %d%s", name, rank, locked and " (locked out of addon messages)" or ""))
     if not locked and ns.SendPayload then pcall(ns.SendPayload, "P", ns.Esc(key) .. ";" .. rank, "GUILD") end
-    local function post()
+    local function post(tries)
+        tries = tries or 0
         pending[key] = nil
         local t = now()
         if recentPost[key] and t - recentPost[key] < 10 then dlog("skip " .. name .. ": already posted") return end
         local who = roastedRecently(name)
         if who then dlog("skip " .. name .. ": " .. tostring(who) .. " already posted a line about them in guild chat") return end
-        if t - postedAt < 6 then dlog("skip " .. name .. ": another post was just sent") return end   -- one shame post at a time; wipes do not flood guild chat
+        if t - postedAt < 6 then
+            -- one shame post at a time, so wipes do not flood guild chat. Wait for our turn instead of dropping it:
+            -- dropping it left the draw winner silent and made every backup fire at once.
+            if tries < 8 and C_Timer and C_Timer.After then
+                dlog("holding " .. name .. ": another post was just sent, I post after it")
+                C_Timer.After(6 - (t - postedAt) + 0.3, function() post(tries + 1) end)
+                return
+            end
+            dlog("skip " .. name .. ": another post was just sent")
+            return
+        end
         postedAt = t
         dlog("posting " .. name .. " to guild chat")
         recentPost[key] = t
@@ -524,10 +539,21 @@ local function maybePost(name, count)
     local function decide()
         local c = claims[key]
         if not c or c.who == me then dlog("I won the draw for " .. name .. " (claims heard: " .. tostring(c and c.n or 0) .. ")") post() return end
-        dlog(c.who .. " won the draw for " .. name .. " (" .. c.rank .. "); I post in " .. BACKUP_WAIT .. "s only if they do not")
+        dlog(c.who .. " won the draw for " .. name .. " (" .. c.rank .. "); I step in only if they do not post")
         -- someone else won the draw; step in only if their post never shows up
+        -- backups go one at a time: the better my claim ranks among the others, the sooner I step in, so the
+        -- first backup's post is already in chat before the next one's turn
+        local pos = 1
+        local a = claimAll[key]
+        if a then
+            for w, r in pairs(a.r) do
+                if w ~= c.who and w ~= me and (r < rank or (r == rank and w < me)) then pos = pos + 1 end
+            end
+        end
+        local wait = BACKUP_WAIT + (pos - 1) * BACKUP_STEP
+        if wait ~= BACKUP_WAIT then dlog("I am backup number " .. pos .. ", so I wait " .. wait .. "s") end
         if C_Timer and C_Timer.After then
-            C_Timer.After(BACKUP_WAIT, function()
+            C_Timer.After(wait, function()
                 if recentPost[key] and now() - recentPost[key] < 30 then pending[key] = nil dlog("winner posted " .. name .. "; I stay quiet") return end
                 dlog("winner never posted " .. name .. "; backing up")
                 post()
