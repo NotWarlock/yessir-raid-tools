@@ -328,25 +328,19 @@ function M.DongPool(extra)
     return pool
 end
 
--- who wins the draw `tag` this hour (skipping `skip`), among a pool with at least 3 people
-local function drawWinner(pool, hour, tag, skip)
-    local best, bestScore
-    for key in pairs(pool) do
-        if key ~= skip then
-            local sc = frac(key .. "@" .. hour .. "#" .. tag)
-            if not bestScore or sc > bestScore or (sc == bestScore and key < best) then best, bestScore = key, sc end
-        end
-    end
-    return best
+-- Extremes are a personal roll, not a draw among whoever is online: each hour every person has a 1 in 50 chance of the
+-- small extreme and a 1 in 50 chance of the big one (never both: they share one roll). Same answer on every client.
+local EXTREME_ODDS = 1 / 50
+local function extreme(key, hour, tag)
+    local r = frac(key .. "@" .. hour .. "#" .. tag)
+    if r < EXTREME_ODDS then return "low" end
+    if r >= 1 - EXTREME_ODDS then return "high" end
+    return nil
 end
 
-local function roles(pool, hour, lowTag, highTag)
-    local n = 0
-    for _ in pairs(pool) do n = n + 1 end
-    if n < 3 then return nil, nil end   -- too few people online to hand out the extremes
-    local low = drawWinner(pool, hour, lowTag)
-    local high = drawWinner(pool, hour, highTag, low)
-    return low, high
+-- a stable pick from a list of lines for this person this hour
+local function pickLine(list, key, hour, tag)
+    return list[math.floor(frac(key .. "@" .. hour .. "#" .. tag) * #list) + 1]
 end
 
 -- 1 in 500 per person per hour: the 67 meme. 67 inches long, 67 inches around. Beats every other result.
@@ -360,24 +354,85 @@ function M.DongSize(name, hour, pool)
     hour = hour or M.DongHour()
     local key = string.lower(name or "")
     if M.IsSixSeven(name, hour) then return 67 end
-    local low, high = roles(pool or M.DongPool(name), hour, "micro", "hog")
+    local ex = extreme(key, hour, "ext")
     local base = key .. "@" .. hour
-    if key == low then return (0.1 + frac(base .. "#m") * 4.9) / 25.4 end   -- micro: 0.1 mm to 5 mm
-    if key == high then return 13.5 + frac(base .. "#h") * 0.5 end           -- massive hog dong: 13.5 to 14 inches
+    if ex == "low" then return (0.1 + frac(base .. "#m") * 4.9) / 25.4 end   -- micro: 0.1 mm to 5 mm
+    if ex == "high" then return 13.5 + frac(base .. "#h") * 0.5 end           -- massive hog dong: 13.5 to 14 inches
     return 1 + frac(base .. "#n") * 12.4
 end
 
 local TIERS = {
-    { 0.25, "Micro. A magnifying glass has been dispatched." },
-    { 2,    "Tiny. The inspection team needed tweezers." },
-    { 4,    "Below average. A big personality helps." },
-    { 6,    "Average. Perfectly fine. Nobody is talking about you." },
-    { 8,    "Above average. Respectable. Carry on." },
-    { 10,   "Big. Walk like you know it." },
-    { 12,   "Huge. Warn people before you sit down." },
-    { 13.5, "Enormous. The authorities have been notified." },
-    { 99,   "MASSIVE HOG DONG. A legend. The council of elders has been summoned." },
+    { 0.25, {
+        "Micro. A magnifying glass has been dispatched.",
+        "Micro. Scientists are calling it a rumour.",
+        "Micro. It is not small, it is just shy. Extremely shy.",
+        "Micro. The inspector checked twice and then apologised to everyone.",
+        "Micro. Technically present. Legally debatable.",
+    } },
+    { 2, {
+        "Tiny. The inspection team needed tweezers.",
+        "Tiny. Cute, in the way a thumbtack is cute.",
+        "Tiny. It tried its best and we respect the effort.",
+        "Tiny. The tape measure got there before it did.",
+        "Tiny. Good thing it is the personality that counts.",
+    } },
+    { 4, {
+        "Below average. A big personality helps.",
+        "Below average. Confidence is carrying this one.",
+        "Below average. Compact, travel friendly, easy to hide.",
+        "Below average. It is what it is, and it is not much.",
+        "Below average. Strong on potential, weak on current results.",
+    } },
+    { 6, {
+        "Average. Perfectly fine. Nobody is talking about you.",
+        "Average. Reliable, forgettable, nothing to report.",
+        "Average. A solid 5 out of 10 and a strong handshake.",
+        "Average. The Honda Civic of dongs.",
+        "Average. No notes. No complaints. No songs written either.",
+    } },
+    { 8, {
+        "Above average. Respectable. Carry on.",
+        "Above average. Quietly impressive, like a good pair of boots.",
+        "Above average. Someone will notice this and be nice about it.",
+        "Above average. A pleasant surprise at the inspection.",
+        "Above average. Solid work. The council nods approvingly.",
+    } },
+    { 10, {
+        "Big. Walk like you know it.",
+        "Big. Pants are working harder than usual today.",
+        "Big. The inspector wants a moment to collect themselves.",
+        "Big. Impressive. Do not make it weird.",
+        "Big. That is a serious piece of equipment.",
+    } },
+    { 12, {
+        "Huge. Warn people before you sit down.",
+        "Huge. Seat belts are strongly advised.",
+        "Huge. Please keep it away from the ceiling fan.",
+        "Huge. It entered the room before you did.",
+        "Huge. Whole-guild respect. Mostly fear, a little respect.",
+    } },
+    { 13.5, {
+        "Enormous. The authorities have been notified.",
+        "Enormous. Legally classified as a load-bearing structure.",
+        "Enormous. Shipping it requires a permit.",
+        "Enormous. Even the tape measure is looking away.",
+        "Enormous. A moment of silence for whoever stands next to it.",
+    } },
+    { 99, {
+        "MASSIVE HOG DONG. A legend. The elders have been summoned.",
+        "MASSIVE HOG DONG. Songs will be sung. Doors will be widened.",
+        "MASSIVE HOG DONG. The raid is now a documentary.",
+        "MASSIVE HOG DONG. Please leave the guild hall in an orderly fashion.",
+        "MASSIVE HOG DONG. The tape measure has filed a complaint.",
+    } },
 }
+
+-- the description for a size: the tier is fixed by the number, the exact wording is a stable pick per person per hour
+local function tierText(tiers, value, key, hour, tag)
+    local list = tiers[#tiers][2]
+    for _, t in ipairs(tiers) do if value < t[1] then list = t[2] break end end
+    return pickLine(list, key, hour, tag)
+end
 
 function M.DongLine(name, inspector)
     local inches = M.DongSize(name)
@@ -386,35 +441,82 @@ function M.DongLine(name, inspector)
         return string.format("%s%sInspected %s%s: 67 inches long. Six... seven... The guild is shouting it and nobody knows why. It is the meme, not a measurement.", DONG_TAG, SIX_SEVEN_TAG, name, by)
     end
     local size = inches < 1 and string.format("%.1fmm", inches * 25.4) or string.format("%.1f inches", inches)
-    local desc = TIERS[#TIERS][2]
-    for _, t in ipairs(TIERS) do if inches < t[1] then desc = t[2] break end end
+    local desc = tierText(TIERS, inches, string.lower(name or ""), M.DongHour(), "dl")
     local rare = (inches < 0.25 or inches >= 13.5) and RARE_TAG or ""
     local by = (inspector and inspector ~= "") and (" by " .. inspector) or ""
     return string.format("%s%sInspected %s%s: %s. %s", DONG_TAG, rare, name, by, size, desc)
 end
 
 -- #widewang: the same idea for girth (distance around, in inches). Everybody is spread evenly between 2.5 and 8 inches;
--- each hour one online member is the pencil (0.5 to 1.5 inches) and one is the soda can (8.5 to 9.5 inches).
+-- the pencil (0.5 to 1.5 inches) and the soda can (8.5 to 9.5 inches) are rare personal rolls.
 function M.GirthSize(name, hour, pool)
     hour = hour or M.DongHour()
     local key = string.lower(name or "")
     if M.IsSixSeven(name, hour) then return 67 end
-    local low, high = roles(pool or M.DongPool(name), hour, "pencil", "can")
+    local ex = extreme(key, hour, "gext")
     local base = key .. "@" .. hour .. "#girth"
-    if key == low then return 0.5 + frac(base .. "#m") * 1.0 end
-    if key == high then return 8.5 + frac(base .. "#h") * 1.0 end
+    if ex == "low" then return 0.5 + frac(base .. "#m") * 1.0 end
+    if ex == "high" then return 8.5 + frac(base .. "#h") * 1.0 end
     return 2.5 + frac(base .. "#n") * 5.5
 end
 
 local GIRTH_TIERS = {
-    { 1.5, "Pencil. The pencil is offended by the comparison." },
-    { 3.5, "Slim. Aerodynamic. Very efficient." },
-    { 4.5, "Average girth. A solid, dependable choice." },
-    { 5.5, "Thick. Noticeably so." },
-    { 6.5, "Chunky. Door frames take note." },
-    { 7.5, "Very thick. Handle with both hands." },
-    { 8.5, "Absolutely wide. Please do not lift anything heavy afterwards." },
-    { 99,  "SODA CAN. Gigantic. The fire department is on standby." },
+    { 1.5, {
+        "Pencil. The pencil is offended by the comparison.",
+        "Pencil. A breeze could take it. A light one.",
+        "Pencil. Slides through a keyhole without looking.",
+        "Pencil. Number 2, and not even the good kind.",
+        "Pencil. Impressively thin. Medically thin.",
+    } },
+    { 3.5, {
+        "Slim. Aerodynamic. Very efficient.",
+        "Slim. Streamlined. Fits where others cannot.",
+        "Slim. Elegant if you squint. Underwhelming if you do not.",
+        "Slim. Built for speed, not for comfort.",
+        "Slim. Neat, tidy, easy to carry.",
+    } },
+    { 4.5, {
+        "Average girth. A solid, dependable choice.",
+        "Average girth. Nothing to see here, and that is fine.",
+        "Average girth. Goldilocks would approve.",
+        "Average girth. Respectable and entirely forgettable.",
+        "Average girth. The beige wall paint of girths.",
+    } },
+    { 5.5, {
+        "Thick. Noticeably so.",
+        "Thick. Has real presence at a table.",
+        "Thick. Good grip, strong opinions.",
+        "Thick. A pleasant weight. Someone will remember this.",
+        "Thick. The inspector had to use both hands.",
+    } },
+    { 6.5, {
+        "Chunky. Door frames take note.",
+        "Chunky. Built like a tree trunk with a wifi signal.",
+        "Chunky. Does not so much enter a room as arrive.",
+        "Chunky. Rounded, heavy, undeniably committed.",
+        "Chunky. A well fed boy.",
+    } },
+    { 7.5, {
+        "Very thick. Handle with both hands.",
+        "Very thick. That is a rolled up sleeping bag.",
+        "Very thick. Guild bank storage space has been requested.",
+        "Very thick. Please do not try to hold the door.",
+        "Very thick. A serious piece of lumber.",
+    } },
+    { 8.5, {
+        "Absolutely wide. Do not lift anything heavy afterwards.",
+        "Absolutely wide. Measured twice because nobody believed it.",
+        "Absolutely wide. Doorways negotiate on its behalf.",
+        "Absolutely wide. It has its own gravity.",
+        "Absolutely wide. The inspector needs a longer tape.",
+    } },
+    { 99, {
+        "SODA CAN. Gigantic. The fire department is on standby.",
+        "SODA CAN. Open it carefully, it is under pressure.",
+        "SODA CAN. Refreshing, cylindrical and carbonated.",
+        "SODA CAN. Recycling bins across the realm are nervous.",
+        "SODA CAN. A tall, cold, undeniably wide one.",
+    } },
 }
 
 function M.GirthLine(name, inspector)
@@ -423,8 +525,7 @@ function M.GirthLine(name, inspector)
         local by = (inspector and inspector ~= "") and (" by " .. inspector) or ""
         return string.format("%s%sGirth-checked %s%s: 67 inches around. Six... seven... Doctors are baffled. It is not a body part, it is a vibe.", DONG_TAG, SIX_SEVEN_TAG, name, by)
     end
-    local desc = GIRTH_TIERS[#GIRTH_TIERS][2]
-    for _, t in ipairs(GIRTH_TIERS) do if inches < t[1] then desc = t[2] break end end
+    local desc = tierText(GIRTH_TIERS, inches, string.lower(name or ""), M.DongHour(), "gl")
     local rare = (inches < 1.5 or inches >= 8.5) and RARE_TAG or ""
     local by = (inspector and inspector ~= "") and (" by " .. inspector) or ""
     return string.format("%s%sGirth-checked %s%s: %.1f inches around. %s", DONG_TAG, rare, name, by, inches, desc)
@@ -438,9 +539,9 @@ function M.BothLine(name, inspector)
         return string.format("%s%sMeasured %s%s: 67 inches long and 67 inches around. 6-7! 6-7! The council has no explanation, only the meme.", DONG_TAG, SIX_SEVEN_TAG, name, by)
     end
     local lenTxt = len < 1 and string.format("%.1fmm", len * 25.4) or string.format("%.1f inches", len)
-    local lenDesc, girDesc = TIERS[#TIERS][2], GIRTH_TIERS[#GIRTH_TIERS][2]
-    for _, t in ipairs(TIERS) do if len < t[1] then lenDesc = t[2] break end end
-    for _, t in ipairs(GIRTH_TIERS) do if gir < t[1] then girDesc = t[2] break end end
+    local key, hour = string.lower(name or ""), M.DongHour()
+    local lenDesc = tierText(TIERS, len, key, hour, "dl")
+    local girDesc = tierText(GIRTH_TIERS, gir, key, hour, "gl")
     local rare = (len < 0.25 or len >= 13.5 or gir < 1.5 or gir >= 8.5) and RARE_TAG or ""
     local by = (inspector and inspector ~= "") and (" by " .. inspector) or ""
     return string.format("%s%sMeasured %s%s: %s long, %.1f inches around. %s %s", DONG_TAG, rare, name, by, lenTxt, gir, lenDesc, girDesc)
