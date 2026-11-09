@@ -4,6 +4,10 @@ Newest first. Versions 0.5.7 and earlier were the first public builds.
 
 ## Unreleased
 
+New rare result: once in 500 sizings (per person, per hour) the dong meters read 67 inches long and 67 inches around, with a very important message about the six-seven meme. Everyone with the addon who sees that line in guild chat gets a full-screen 67 flash, like the John Cena level-up. It can be switched off on the Dong meters tab ("Screen flash when someone rolls a 67").
+
+#dong answers are more reliable: the claim window is a little longer, the winner waits a random fraction of a second and checks again before answering, a throttled answer now waits its turn instead of being dropped, and each step is written to `/yrt deaths log` to help track down a duplicate answer.
+
 Fix for a double guild death post: a backup that had waited its turn (up to about 45 seconds when many guildmates claim a death) forgot that the draw winner had already posted, because the memory of the winner's line only lasted 30 to 45 seconds. A backup now counts any line about that death posted since the death started, however long ago, and also one posted up to 45 seconds before it even heard about the death.
 
 ## v1.4.3
