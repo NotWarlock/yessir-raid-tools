@@ -224,8 +224,8 @@ function M.FlashOn() return db().meme67 ~= false end
 -- The 67 popup: a 3 second clip of the meme played as a flipbook of stills with its sound, in the middle of the screen.
 local FRAMES, FPS = 24, 8
 local flash67
-function M.Flash67()
-    if not M.FlashOn() or not CreateFrame or not UIParent then return end
+function M.Flash67(force)
+    if (not force and not M.FlashOn()) or not CreateFrame or not UIParent then return end
     local base = "Interface\\AddOns\\" .. (addonName or "YessirRaidTools") .. "\\Media\\"
     if not flash67 then
         flash67 = CreateFrame("Frame", "YessirRaidTools67", UIParent)

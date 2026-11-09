@@ -293,6 +293,8 @@ SlashCmdList["YESSIRRAIDTOOLS"] = function(msg)
         if string.lower(rest) == "report" then ns.Encounters.Report() else ns.ShowUI("fights") end
     elseif cmd == "groups" then
         ns.ShowUI("groups")
+    elseif cmd == "67" then
+        ns.Meme.Flash67(true)   -- test: plays the popup locally, nothing is sent to anyone
     elseif cmd == "virgin" or cmd == "meme" then
         local arg = string.lower(rest)
         if arg == "post" then ns.Meme.Roll(true) elseif arg == "roll" then ns.Meme.Roll(false) elseif arg == "list" then ns.Meme.List() else ns.ShowUI("meme") end
@@ -331,6 +333,6 @@ SlashCmdList["YESSIRRAIDTOOLS"] = function(msg)
     else
         ns.Print("Commands: /yrt (open window) | settings | import | export | log [on|off|status|debug] | raid <n> | apply | invite | moves | bench | groups")
         ns.Print("Raid day: /pull [seconds|cancel] | /break [minutes|cancel] | brez | buffs [test|report] | gear [scan|report] | loot [post] | fights [report] | version [check|report]")
-        ns.Print("Other: notes | visual | whisper [on|off] | addons | profiles | virgin [roll|post|list] | deaths [list|post|test|debug|log|stat|name|remove]")
+        ns.Print("Other: notes | visual | whisper [on|off] | addons | profiles | virgin [roll|post|list] | 67 (test the popup) | deaths [list|post|test|debug|log|stat|name|remove]")
     end
 end
