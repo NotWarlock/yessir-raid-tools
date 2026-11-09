@@ -224,29 +224,55 @@ function M.FlashOn() return db().meme67 ~= false end
 -- The 67 popup: a 3 second clip of the meme played as a flipbook of stills with its sound, in the middle of the screen.
 local FRAMES, FPS = 24, 8
 local flash67
-function M.Flash67(force)
-    if (not force and not M.FlashOn()) or not CreateFrame or not UIParent then return end
+local function build67()
     local base = "Interface\\AddOns\\" .. (addonName or "YessirRaidTools") .. "\\Media\\"
     if not flash67 then
         flash67 = CreateFrame("Frame", "YessirRaidTools67", UIParent)
         flash67:SetFrameStrata("FULLSCREEN_DIALOG")
         flash67:SetSize(640, 360)
         flash67:SetPoint("CENTER", UIParent, "CENTER", 0, 80)
-        flash67.tex = flash67:CreateTexture(nil, "ARTWORK")
-        flash67.tex:SetAllPoints(flash67)
+        -- every frame is its own texture, all drawn from the start (invisible ones at alpha 0), so the game has
+        -- already loaded them all and nothing blinks while the next picture is swapped in
+        flash67.frames = {}
+        for i = 1, FRAMES do
+            local tx = flash67:CreateTexture(nil, "ARTWORK")
+            tx:SetAllPoints(flash67)
+            tx:SetTexture(base .. string.format("67_%02d.tga", i))
+            tx:SetAlpha(i == 1 and 1 or 0)
+            flash67.frames[i] = tx
+        end
         flash67:Hide()
         flash67:SetScript("OnUpdate", function(self, elapsed)
+            if not self.playing then return end
             self.t = (self.t or 0) + (elapsed or 0)
             local i = math.floor(self.t * FPS) + 1
-            if i > FRAMES then self:Hide() return end
+            if i > FRAMES then self.playing = false self:Hide() return end
             if i ~= self.shown then
+                if self.shown and self.frames[self.shown] then self.frames[self.shown]:SetAlpha(0) end
+                self.frames[i]:SetAlpha(1)
                 self.shown = i
-                self.tex:SetTexture(base .. string.format("67_%02d.tga", i))
             end
         end)
     end
-    flash67.t, flash67.shown = 0, nil
-    flash67.tex:SetTexture(base .. "67_01.tga")
+    return base
+end
+
+-- Load every picture once, early and invisible, so the first real popup does not stutter or blink.
+function M.Preload67()
+    if flash67 or not CreateFrame or not UIParent then return end
+    build67()
+    flash67:SetAlpha(0)
+    flash67:Show()
+    if C_Timer and C_Timer.After then C_Timer.After(1.5, function() if not flash67.playing then flash67:Hide() end end) end
+end
+
+function M.Flash67(force)
+    if (not force and not M.FlashOn()) or not CreateFrame or not UIParent then return end
+    local base = build67()
+    if flash67.shown and flash67.frames[flash67.shown] then flash67.frames[flash67.shown]:SetAlpha(0) end
+    flash67.frames[1]:SetAlpha(1)
+    flash67.t, flash67.shown, flash67.playing = 0, nil, true
+    flash67:SetAlpha(1)
     flash67:Show()
     if PlaySoundFile then pcall(PlaySoundFile, base .. "67.ogg", "Master") end
 end
@@ -521,9 +547,12 @@ end
 local gf = CreateFrame("Frame")
 gf:SetScript("OnEvent", function(_, event, ...)
     if event == "CHAT_MSG_GUILD" then M.OnGuildChat(...)
+    elseif event == "PLAYER_ENTERING_WORLD" then
+        if C_Timer and C_Timer.After and not M._pre then M._pre = true C_Timer.After(8, M.Preload67) end
     elseif event == "TIME_PLAYED_MSG" then M.OnTimePlayed(...) end
 end)
 pcall(gf.RegisterEvent, gf, "CHAT_MSG_GUILD")
+pcall(gf.RegisterEvent, gf, "PLAYER_ENTERING_WORLD")
 pcall(gf.RegisterEvent, gf, "TIME_PLAYED_MSG")
 function M.RefreshRoster()
     if IsInGuild and IsInGuild() then pcall(function() (C_GuildInfo and C_GuildInfo.GuildRoster or GuildRoster)() end) end
