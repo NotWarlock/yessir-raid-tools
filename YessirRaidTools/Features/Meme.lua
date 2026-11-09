@@ -919,16 +919,22 @@ function M.ParseDongLine(text)
     if not name then name, tail = string.match(rest, "^([^:]-): (.*)$") end
     if not name or name == "" or #name > 40 then return nil end
     local res = { name = name, mega = false, micro = false, s67 = seven }
-    if not seven then
+    if seven then
+        if lv ~= "girth-checked" then res.len = 67 end
+        if lv ~= "inspected" then res.gir = 67 end
+    else
         local lenNum, lenUnit = string.match(tail, "^([%d%.]+) ?(mm)")
         if not lenNum then lenNum, lenUnit = string.match(tail, "^([%d%.]+) (inches)") end
         if lenNum and lv ~= "girth-checked" then
-            if lenUnit == "mm" then res.micro = true
-            elseif (tonumber(lenNum) or 0) >= 13.5 then res.mega = true end
+            local v = tonumber(lenNum) or 0
+            if lenUnit == "mm" then res.micro = true v = v / 25.4
+            elseif v >= 13.5 then res.mega = true end
+            res.len = v
         end
         local gir = string.match(tail, "([%d%.]+) inches around")
         if gir then
             gir = tonumber(gir) or 0
+            res.gir = gir
             if gir < 1.5 then res.micro = true elseif gir >= 8.5 then res.mega = true end
         end
     end
@@ -961,6 +967,13 @@ function M.RecordDongLine(text)
     if not r then return end
     local hour = M.DongHour()
     local hit
+    local measured = false
+    if r.len and M.NoteMeasure(r.name, "len", r.len, hour) then measured = true end
+    if r.gir and M.NoteMeasure(r.name, "gir", r.gir, hour) then measured = true end
+    if measured then
+        if isMe(r.name) then M.ShareAvgRow(r.name, false) end
+        if ns.RefreshMeme then ns.RefreshMeme() end
+    end
     if r.mega and M.NoteHit(r.name, "mega", hour) then hit = true end
     if r.micro and M.NoteHit(r.name, "micro", hour) then hit = true end
     if r.s67 and M.NoteHit(r.name, "s67", hour) then hit = true end
@@ -1020,4 +1033,143 @@ if C_Timer and C_Timer.After then
         end)
     end)
     pcall(lf.RegisterEvent, lf, "PLAYER_ENTERING_WORLD")
+end
+
+
+-- ------------------------------------------------------------------ dong averages
+-- Every measurement an addon sees in guild chat is added to that person's running average (one per person, per kind,
+-- per hour, since the size only changes on the hour). Totals are kept in thousandths of an inch. Rows are shared
+-- between addons (message kind "E") and merged by keeping whichever side has seen more measurements, so people who were
+-- offline catch up. After login an addon asks the guild for rows (kind "F"); two or three random addons answer.
+local function avgBoard()
+    if not ns.db then return {} end
+    ns.db.dongAvg = ns.db.dongAvg or {}
+    return ns.db.dongAvg
+end
+
+function M.NoteMeasure(name, which, inches, hour)
+    if not name or name == "" or not ns.db or type(inches) ~= "number" then return false end
+    local b = avgBoard()
+    local key = string.lower(name)
+    local e = b[key]
+    if not e then e = { name = name, nL = 0, sL = 0, nG = 0, sG = 0, hL = 0, hG = 0 } b[key] = e end
+    local n, sum, hk = which == "len" and "nL" or "nG", which == "len" and "sL" or "sG", which == "len" and "hL" or "hG"
+    if (e[hk] or 0) >= hour then return false end
+    e[hk] = hour
+    e[n] = (e[n] or 0) + 1
+    e[sum] = (e[sum] or 0) + math.floor(inches * 1000 + 0.5)
+    e.t = nowTs()
+    pruneBoard(b, key)
+    return true
+end
+
+local function avgRowPayload(e, first)
+    return string.format("%s;%d;%d;%d;%d;%d;%d;%d", ns.Esc(e.name), e.nL or 0, e.sL or 0, e.nG or 0, e.sG or 0, e.hL or 0, e.hG or 0, first and 1 or 0)
+end
+
+function M.ShareAvgRow(name, first)
+    if not (IsInGuild and IsInGuild()) or not ns.SendPayload then return end
+    local e = avgBoard()[string.lower(name or "")]
+    if not e then return end
+    local locked = C_ChatInfo and C_ChatInfo.InChatMessagingLockdown and C_ChatInfo.InChatMessagingLockdown()
+    if locked then return end
+    pcall(ns.SendPayload, "E", avgRowPayload(e, first), "GUILD")
+end
+
+local batchesHeard = 0
+ns.OnPayload.E = function(sender, channel, payload)
+    if channel ~= "GUILD" or not ns.db then return end
+    local name, nL, sL, nG, sG, hL, hG, first = string.match(payload or "", "^([^;]*);(%d+);(%d+);(%d+);(%d+);(%d+);(%d+);?(%d*)$")
+    if not name then return end
+    if first == "1" then batchesHeard = batchesHeard + 1 end
+    name = ns.Unesc(name)
+    if name == "" or #name > 40 or string.find(name, "[;~|]") then return end
+    nL, sL, nG, sG, hL, hG = tonumber(nL), tonumber(sL), tonumber(nG), tonumber(sG), tonumber(hL), tonumber(hG)
+    if nL > 5000 or nG > 5000 then return end
+    if (nL > 0 and sL / nL > 70000) or (nG > 0 and sG / nG > 70000) then return end    -- more than 70 inches on average: not real
+    if nL == 0 and nG == 0 then return end
+    local b = avgBoard()
+    local key = string.lower(name)
+    local e = b[key]
+    if not e then e = { name = name, nL = 0, sL = 0, nG = 0, sG = 0, hL = 0, hG = 0 } b[key] = e end
+    if nL > (e.nL or 0) then e.nL, e.sL = nL, sL end
+    if nG > (e.nG or 0) then e.nG, e.sG = nG, sG end
+    e.hL, e.hG = math.max(e.hL or 0, hL), math.max(e.hG or 0, hG)
+    e.t = nowTs()
+    pruneBoard(b, key)
+    if ns.RefreshMeme then ns.RefreshMeme() end
+end
+
+-- someone is asking for the board
+local requestedAt = -1e9
+ns.OnPayload.F = function(sender, channel, payload)
+    if channel ~= "GUILD" or not ns.db then return end
+    local t = (GetTime and GetTime()) or 0
+    if t - requestedAt < 20 then return end
+    requestedAt = t
+    batchesHeard = 0
+    local function reply()
+        if batchesHeard >= 2 then mlog("dong averages: enough addons already answered, I stay quiet") return end
+        local list = {}
+        for _, e in pairs(avgBoard()) do list[#list + 1] = e end
+        table.sort(list, function(a, b) return (a.nL or 0) + (a.nG or 0) > (b.nL or 0) + (b.nG or 0) end)
+        local sent = 0
+        for i = 1, math.min(#list, 25) do M.ShareAvgRow(list[i].name, i == 1) sent = sent + 1 end
+        local rare = M.DongTop(10)
+        for _, r in ipairs(rare) do M.ShareBoardRow(r.name) end
+        mlog(string.format("dong averages: answered a sync request with %d rows (+%d rare rows)", sent, #rare))
+    end
+    local delay = 1 + math.random() * 9
+    if C_Timer and C_Timer.After then C_Timer.After(delay, reply) else reply() end
+end
+
+local lastAsk = -1e9
+function M.AskAverages(force)
+    if not (IsInGuild and IsInGuild()) or not ns.SendPayload then return false end
+    local t = (GetTime and GetTime()) or 0
+    if not force and t - lastAsk < 60 then return false end
+    lastAsk = t
+    local locked = C_ChatInfo and C_ChatInfo.InChatMessagingLockdown and C_ChatInfo.InChatMessagingLockdown()
+    if locked then return false end
+    pcall(ns.SendPayload, "F", "1", "GUILD")
+    return true
+end
+
+-- sorted rows: sort = "len" or "gir"
+function M.AvgTop(sort, n)
+    local list = {}
+    for k, e in pairs(avgBoard()) do
+        local aL = (e.nL or 0) > 0 and e.sL / e.nL / 1000 or nil
+        local aG = (e.nG or 0) > 0 and e.sG / e.nG / 1000 or nil
+        if (sort == "gir" and aG) or (sort ~= "gir" and aL) then
+            list[#list + 1] = { key = k, name = e.name or k, avgLen = aL, avgGir = aG, nL = e.nL or 0, nG = e.nG or 0 }
+        end
+    end
+    table.sort(list, function(a, b)
+        local x, y
+        if sort == "gir" then x, y = a.avgGir, b.avgGir else x, y = a.avgLen, b.avgLen end
+        if x ~= y then return x > y end
+        return a.name < b.name
+    end)
+    local out = {}
+    for i = 1, math.min(n or 10, #list) do out[i] = list[i] end
+    return out
+end
+
+function M.AvgReset() if ns.db then ns.db.dongAvg = {} end if ns.RefreshMeme then ns.RefreshMeme() end end
+
+if C_Timer and C_Timer.After then
+    local af = CreateFrame("Frame")
+    local askedAtLogin
+    af:SetScript("OnEvent", function()
+        if askedAtLogin then return end
+        askedAtLogin = true
+        C_Timer.After(20, function()
+            local D = ns.Deaths
+            local nm = D and D.MyName and D.MyName()
+            if nm and nm ~= "" then M.ShareAvgRow(nm, false) end
+            M.AskAverages(true)
+        end)
+    end)
+    pcall(af.RegisterEvent, af, "PLAYER_ENTERING_WORLD")
 end

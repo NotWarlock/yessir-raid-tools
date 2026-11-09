@@ -15,6 +15,7 @@ local TABS = {
     { key = "virgin",  label = "Virgin tracker" },
     { key = "dong",    label = "Dong meters" },
     { key = "dongboard", label = "Dong board" },
+    { key = "dongavg", label = "Dong averages" },
     { key = "deaths",  label = "Guild deaths" },
     { key = "roasts",  label = "Custom lines" },
     { key = "board",   label = "Leaderboard" },
@@ -33,7 +34,7 @@ local function build(page)
         for k, a in pairs(mp.areas) do if k == key then a:Show() else a:Hide() end end
         if ns.db then ns.db.memeTab = key end
     end
-    mp.tabs = W.Segmented(page, 738, TABS,
+    mp.tabs = W.Segmented(page, 744, TABS,
         function() return (ns.db and ns.db.memeTab) or "virgin" end,
         function(k) showTab(k) end)
     mp.tabs:SetPoint("TOPLEFT", 0, 0)
@@ -134,6 +135,55 @@ local function build(page)
     end)
     mp.dReset:SetPoint("BOTTOMRIGHT", -14, 12)
     mp.areas.dongboard:SetContentHeight(60 + DROWS * ROW_H + 50 + 8)
+
+    -- ---------------------------------------------------------------- dong averages
+    local AROWS = 12
+    mp.aSort = "len"
+    local ac = W.Card(mp.areas.dongavg.content, "Dong averages", CW, 96 + AROWS * ROW_H + 50)
+    ac:SetPoint("TOPLEFT", 0, 0)
+    local asub = W.Text(ac, 10, C.dim)
+    asub:SetPoint("TOPLEFT", 14, -30)
+    asub:SetWidth(inner)
+    asub:SetText("Every #dong, #longdong and #widewang result the guild has seen, averaged per person. Shared between addons, so it fills in when you log in.")
+    mp.aSortBtn = W.Segmented(ac, 220, { { key = "len", label = "Sort by length" }, { key = "gir", label = "Sort by girth" } },
+        function() return mp.aSort end, function(v) mp.aSort = v if ns.RefreshMeme then ns.RefreshMeme() end end)
+    mp.aSortBtn:SetPoint("TOPLEFT", 14, -52)
+    for _, h in ipairs({ { "#", 0 }, { "PLAYER", 30 }, { "AVG LENGTH", 250 }, { "AVG GIRTH", 370 }, { "DONGS", 500 } }) do
+        local t = W.Text(ac, 10, C.dim)
+        t:SetPoint("TOPLEFT", 14 + h[2], -84)
+        t:SetText(h[1])
+    end
+    mp.aRows = {}
+    for i = 1, AROWS do
+        local r = CreateFrame("Frame", nil, ac)
+        r:SetSize(inner, ROW_H)
+        r:SetPoint("TOPLEFT", 14, -100 - (i - 1) * ROW_H)
+        r.rank = W.Text(r, 11, C.dim)
+        r.rank:SetPoint("LEFT", 0, 0)
+        r.who = W.Text(r, 11, C.text)
+        r.who:SetPoint("LEFT", 30, 0)
+        r.who:SetWidth(210)
+        r.len = W.Text(r, 11, C.text)
+        r.len:SetPoint("LEFT", 250, 0)
+        r.gir = W.Text(r, 11, C.text)
+        r.gir:SetPoint("LEFT", 370, 0)
+        r.n = W.Text(r, 11, C.dim)
+        r.n:SetPoint("LEFT", 500, 0)
+        mp.aRows[i] = r
+    end
+    mp.aEmpty = W.Text(ac, 11, C.dim)
+    mp.aEmpty:SetPoint("TOPLEFT", 14, -104)
+    mp.aEmpty:SetWidth(inner)
+    mp.aEmpty:SetText("No measurements yet. Type #dong in guild chat, or press Sync with guild to ask other addons for their data.")
+    mp.aSync = W.Button(ac, "Sync with guild", 130, function()
+        if M.AskAverages(false) then ns.Print("Asked the guild for dong data. Rows appear here as addons answer.") else ns.Print("Please wait a minute between syncs.") end
+    end)
+    mp.aSync:SetPoint("BOTTOMLEFT", 14, 12)
+    mp.aReset = W.Button(ac, "Reset averages", 130, function()
+        W.Confirm("Clear the dong averages?", function() M.AvgReset() end)
+    end)
+    mp.aReset:SetPoint("BOTTOMRIGHT", -14, 12)
+    mp.areas.dongavg:SetContentHeight(96 + AROWS * ROW_H + 50 + 8)
 
     -- ---------------------------------------------------------------- guild deaths
     local D = ns.Deaths
@@ -296,6 +346,22 @@ function ns.RefreshMeme()
             r.idx = i
             r.tag:SetText((e.kind == "ROAST" and "Roast" or "Condolence") .. (e.who and (" - " .. e.who) or ""))
             r.text:SetText(e.text)
+        else
+            r:Hide()
+        end
+    end
+    local atop = M.AvgTop(mp.aSort, #mp.aRows)
+    mp.aEmpty:SetShown(#atop == 0)
+    mp.aSortBtn:Refresh()
+    for i = 1, #mp.aRows do
+        local r, e = mp.aRows[i], atop[i]
+        if e then
+            r:Show()
+            r.rank:SetText(tostring(i))
+            r.who:SetText(ns.Deaths.Colored(e.name, (ns.db and ns.db.played and ns.db.played[e.key] and ns.db.played[e.key].class) or nil))
+            r.len:SetText(e.avgLen and (e.avgLen < 0.3 and string.format("%.1f mm", e.avgLen * 25.4) or string.format("%.2f in", e.avgLen)) or "-")
+            r.gir:SetText(e.avgGir and string.format("%.2f in", e.avgGir) or "-")
+            r.n:SetText(tostring(math.max(e.nL, e.nG)))
         else
             r:Hide()
         end

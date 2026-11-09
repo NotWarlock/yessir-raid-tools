@@ -2,6 +2,10 @@
 
 Newest first. Versions 0.5.7 and earlier were the first public builds.
 
+## Unreleased
+
+New "Dong averages" tab in the Meme page: every #dong, #longdong and #widewang result the guild has seen is averaged per person (average length, average girth and how many results), sorted by length or girth. Addons share their data with each other, and after you log in yours asks the guild for what you missed, so the board fills in on its own. There is also a "Sync with guild" button.
+
 ## v1.4.4
 
 Type `!virg` in guild chat and one addon posts the virgin list for the whole guild. After a post the whole guild waits 4 hours before it can be posted again (every addon shares the cooldown, so it cannot be spammed). It can be switched off on the Virgin tracker tab. If you type it during the cooldown you get a private message in your own chat with the time left.
