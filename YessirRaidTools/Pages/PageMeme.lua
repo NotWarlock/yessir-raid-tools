@@ -89,7 +89,7 @@ local function build(page)
     mp.dong = W.Toggle(gc, "Answer #dong, #longdong and #widewang in guild chat", "Off = your addon never answers them.", inner,
         function() return M.DongOn() end, function(v) if ns.db then ns.db.memeDong = v and true or false end end)
     mp.dong:SetPoint("TOPLEFT", 14, -72)
-    mp.flash67 = W.Toggle(gc, "Screen flash when someone rolls a 67", "Off = no full-screen picture. Everything else still works.", inner,
+    mp.flash67 = W.Toggle(gc, "Show the 67 clip when someone rolls a 67", "Off = no popup and no sound. Everything else still works.", inner,
         function() return M.FlashOn() end, function(v) if ns.db then ns.db.meme67 = v and true or false end end)
     mp.flash67:SetPoint("TOPLEFT", 14, -114)
 

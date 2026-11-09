@@ -4,5 +4,6 @@ CurseForge page: https://www.curseforge.com/wow/addons/john-cena-level (owner: A
 Creative Commons 4.0. It is sideloaded into Yessir Raid Tools unchanged in behaviour: on level up it plays the
 sound and pulses the image over the screen. Switch it on or off on the Addons page.
 
-67 screen flash (67.tga and Flash67 in Features/Meme.lua)
-Original artwork made for Yessir Raid Tools. The flash behaviour copies the John Cena level-up pulse.
+67 clip (67_01.tga to 67_24.tga and 67.ogg, shown by Flash67 in Features/Meme.lua)
+A 3 second excerpt (10s to 13s) of the "67 kid" meme video, https://www.youtube.com/watch?v=XEFZ30Cvdnc, cut into stills and audio.
+The clip belongs to its original creators and is used here only as a joke for a guild addon.

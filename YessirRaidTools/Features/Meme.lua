@@ -221,26 +221,34 @@ local DONG_TAG = "[YRT DONG] "
 function M.DongOn() return db().memeDong ~= false end
 function M.FlashOn() return db().meme67 ~= false end
 
--- The 67 screen flash: the same trick as the John Cena level-up, with the 67 picture.
+-- The 67 popup: a 3 second clip of the meme played as a flipbook of stills with its sound, in the middle of the screen.
+local FRAMES, FPS = 24, 8
 local flash67
 function M.Flash67()
     if not M.FlashOn() or not CreateFrame or not UIParent then return end
+    local base = "Interface\\AddOns\\" .. (addonName or "YessirRaidTools") .. "\\Media\\"
     if not flash67 then
         flash67 = CreateFrame("Frame", "YessirRaidTools67", UIParent)
-        flash67:SetFrameStrata("BACKGROUND")
-        flash67:SetAllPoints(UIParent)
-        local tex = flash67:CreateTexture(nil, "BACKGROUND")
-        tex:SetTexture("Interface\\AddOns\\" .. (addonName or "YessirRaidTools") .. "\\Media\\67.tga")
-        tex:SetAlpha(0.5)
-        tex:SetAllPoints(flash67)
+        flash67:SetFrameStrata("FULLSCREEN_DIALOG")
+        flash67:SetSize(640, 360)
+        flash67:SetPoint("CENTER", UIParent, "CENTER", 0, 80)
+        flash67.tex = flash67:CreateTexture(nil, "ARTWORK")
+        flash67.tex:SetAllPoints(flash67)
         flash67:Hide()
+        flash67:SetScript("OnUpdate", function(self, elapsed)
+            self.t = (self.t or 0) + (elapsed or 0)
+            local i = math.floor(self.t * FPS) + 1
+            if i > FRAMES then self:Hide() return end
+            if i ~= self.shown then
+                self.shown = i
+                self.tex:SetTexture(base .. string.format("67_%02d.tga", i))
+            end
+        end)
     end
-    if UIFrameFlash then
-        UIFrameFlash(flash67, 0.4, 0.4, 4, false)
-    else
-        flash67:Show()
-        if C_Timer and C_Timer.After then C_Timer.After(4, function() flash67:Hide() end) end
-    end
+    flash67.t, flash67.shown = 0, nil
+    flash67.tex:SetTexture(base .. "67_01.tga")
+    flash67:Show()
+    if PlaySoundFile then pcall(PlaySoundFile, base .. "67.ogg", "Master") end
 end
 
 local function hash32(str)
