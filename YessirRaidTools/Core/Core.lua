@@ -15,7 +15,7 @@ local DEFAULTS = {
 do
     local getMeta = (C_AddOns and C_AddOns.GetAddOnMetadata) or GetAddOnMetadata
     local ok, v = pcall(function() return getMeta and getMeta(addonName, "Version") end)
-    ns.version = (ok and v) or "1.4.3"
+    ns.version = (ok and v) or "1.4.4"
 end
 
 function ns.SetPlan(plan, text)
@@ -333,6 +333,6 @@ SlashCmdList["YESSIRRAIDTOOLS"] = function(msg)
     else
         ns.Print("Commands: /yrt (open window) | settings | import | export | log [on|off|status|debug] | raid <n> | apply | invite | moves | bench | groups")
         ns.Print("Raid day: /pull [seconds|cancel] | /break [minutes|cancel] | brez | buffs [test|report] | gear [scan|report] | loot [post] | fights [report] | version [check|report]")
-        ns.Print("Other: notes | visual | whisper [on|off] | addons | profiles | virgin [roll|post|list] | 67 (test the popup) | deaths [list|post|test|debug|log|stat|name|remove]")
+        ns.Print("Other: notes | visual | whisper [on|off] | addons | profiles | virgin [roll|post|list] | deaths [list|post|test|debug|log|stat|name|remove]")
     end
 end
