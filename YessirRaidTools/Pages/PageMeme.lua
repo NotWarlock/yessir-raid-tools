@@ -14,6 +14,7 @@ local CUSTOM_ROWS = 10
 local TABS = {
     { key = "virgin",  label = "Virgin tracker" },
     { key = "dong",    label = "Dong meters" },
+    { key = "dongboard", label = "Dong board" },
     { key = "deaths",  label = "Guild deaths" },
     { key = "roasts",  label = "Custom lines" },
     { key = "board",   label = "Leaderboard" },
@@ -32,14 +33,14 @@ local function build(page)
         for k, a in pairs(mp.areas) do if k == key then a:Show() else a:Hide() end end
         if ns.db then ns.db.memeTab = key end
     end
-    mp.tabs = W.Segmented(page, 640, TABS,
+    mp.tabs = W.Segmented(page, 738, TABS,
         function() return (ns.db and ns.db.memeTab) or "virgin" end,
         function(k) showTab(k) end)
     mp.tabs:SetPoint("TOPLEFT", 0, 0)
     mp.showTab = showTab
     local CW = PAGE_W - 12
     local inner = CW - 28
-    local card = W.Card(mp.areas.virgin.content, "Virgin tracker", CW, 330)
+    local card = W.Card(mp.areas.virgin.content, "Virgin tracker", CW, 396)
     card:SetPoint("TOPLEFT", 0, 0)
     local help = W.Text(card, 10, C.dim)
     help:SetPoint("TOPLEFT", 14, -32)
@@ -69,13 +70,17 @@ local function build(page)
         function(v) if ns.db then ns.db.memeSelf = v and true or false end end)
     mp.self:SetPoint("TOPLEFT", 14, -152)
 
+    mp.virg = W.Toggle(card, "Answer !virg in guild chat", "When anyone types !virg, one addon posts the list. The whole guild shares a 4 hour cooldown, so it cannot be spammed.", inner,
+        function() return M.VirgOn() end, function(v) if ns.db then ns.db.memeVirgChat = v and true or false end end)
+    mp.virg:SetPoint("TOPLEFT", 14, -200)
+
     mp.preview = W.Button(card, "Roll (only show me)", 170, function() M.Roll(false) end)
-    mp.preview:SetPoint("TOPLEFT", 14, -200)
+    mp.preview:SetPoint("TOPLEFT", 14, -266)
     mp.post = W.Button(card, "Roll and post", 150, function() M.Roll(true) end, true)
     mp.post:SetPoint("LEFT", mp.preview, "RIGHT", 8, 0)
 
     mp.out = W.Text(card, 11, C.text)
-    mp.out:SetPoint("TOPLEFT", 14, -240)
+    mp.out:SetPoint("TOPLEFT", 14, -306)
     mp.out:SetWidth(inner)
     mp.out:SetJustifyV("TOP")
 
@@ -92,6 +97,43 @@ local function build(page)
     mp.flash67 = W.Toggle(gc, "Show the 67 clip when someone rolls a 67", "Off = no popup and no sound. Everything else still works.", inner,
         function() return M.FlashOn() end, function(v) if ns.db then ns.db.meme67 = v and true or false end end)
     mp.flash67:SetPoint("TOPLEFT", 14, -114)
+
+    -- ---------------------------------------------------------------- dong board
+    local DROWS = 12
+    local dbc = W.Card(mp.areas.dongboard.content, "Dong leaderboard", CW, 60 + DROWS * ROW_H + 50)
+    dbc:SetPoint("TOPLEFT", 0, 0)
+    mp.dRows = {}
+    for _, h in ipairs({ { "#", 0 }, { "PLAYER", 30 }, { "MEGA DONG", 250 }, { "MICRO DONG", 370 }, { "67 DONG", 500 } }) do
+        local t = W.Text(dbc, 10, C.dim)
+        t:SetPoint("TOPLEFT", 14 + h[2], -32)
+        t:SetText(h[1])
+    end
+    for i = 1, DROWS do
+        local r = CreateFrame("Frame", nil, dbc)
+        r:SetSize(inner, ROW_H)
+        r:SetPoint("TOPLEFT", 14, -48 - (i - 1) * ROW_H)
+        r.rank = W.Text(r, 11, C.dim)
+        r.rank:SetPoint("LEFT", 0, 0)
+        r.who = W.Text(r, 11, C.text)
+        r.who:SetPoint("LEFT", 30, 0)
+        r.who:SetWidth(210)
+        r.mega = W.Text(r, 11, C.text)
+        r.mega:SetPoint("LEFT", 250, 0)
+        r.micro = W.Text(r, 11, C.text)
+        r.micro:SetPoint("LEFT", 370, 0)
+        r.s67 = W.Text(r, 11, C.text)
+        r.s67:SetPoint("LEFT", 500, 0)
+        mp.dRows[i] = r
+    end
+    mp.dEmpty = W.Text(dbc, 11, C.dim)
+    mp.dEmpty:SetPoint("TOPLEFT", 14, -52)
+    mp.dEmpty:SetWidth(inner)
+    mp.dEmpty:SetText("Nobody has hit a rare dong yet. Rare results (mega, micro and 67) show up here when the guild's #dong answers contain one.")
+    mp.dReset = W.Button(dbc, "Reset dong board", 150, function()
+        W.Confirm("Clear the dong leaderboard?", function() M.DongReset() end)
+    end)
+    mp.dReset:SetPoint("BOTTOMRIGHT", -14, 12)
+    mp.areas.dongboard:SetContentHeight(60 + DROWS * ROW_H + 50 + 8)
 
     -- ---------------------------------------------------------------- guild deaths
     local D = ns.Deaths
@@ -229,7 +271,7 @@ local function build(page)
         W.Confirm("Clear the deaths leaderboard?", function() D.Reset() end)
     end)
     mp.reset:SetPoint("BOTTOMRIGHT", -14, 12)
-    mp.areas.virgin:SetContentHeight(330 + 8)
+    mp.areas.virgin:SetContentHeight(396 + 8)
     mp.areas.dong:SetContentHeight(160 + 8)
     mp.areas.deaths:SetContentHeight(404 + 8)
     mp.areas.roasts:SetContentHeight(420 + 8)
@@ -242,7 +284,7 @@ function ns.RefreshMeme()
     if not mp.rule then return end
     mp.tabs:Refresh()
     mp.rule:SetText(M.RuleText())
-    mp.dong:Refresh() mp.flash67:Refresh() mp.dd:Refresh() mp.self:Refresh()
+    mp.dong:Refresh() mp.virg:Refresh() mp.flash67:Refresh() mp.dd:Refresh() mp.self:Refresh()
     mp.out:SetText(M.last and table.concat(M.last, "\n") or "")
     local D = ns.Deaths
     local cl = D.CustomList()
@@ -254,6 +296,22 @@ function ns.RefreshMeme()
             r.idx = i
             r.tag:SetText((e.kind == "ROAST" and "Roast" or "Condolence") .. (e.who and (" - " .. e.who) or ""))
             r.text:SetText(e.text)
+        else
+            r:Hide()
+        end
+    end
+    local dtop = M.DongTop(#mp.dRows)
+    mp.dEmpty:SetShown(#dtop == 0)
+    local pl = ns.db and ns.db.played or {}
+    for i = 1, #mp.dRows do
+        local r, e = mp.dRows[i], dtop[i]
+        if e then
+            r:Show()
+            r.rank:SetText(tostring(i))
+            r.who:SetText(ns.Deaths.Colored(e.name, pl[e.key] and pl[e.key].class))
+            r.mega:SetText(tostring(e.mega))
+            r.micro:SetText(tostring(e.micro))
+            r.s67:SetText(tostring(e.s67))
         else
             r:Hide()
         end
@@ -276,5 +334,5 @@ function ns.RefreshMeme()
     end
 end
 
-ns.RegisterPage({ key = "meme", label = "Meme", title = "Meme", sub = "Virgin tracker, dong meters and guild deaths.", order = 130,
+ns.RegisterPage({ key = "meme", label = "Meme", title = "Meme", sub = "Virgin tracker, dong meters, dong board and guild deaths.", order = 130,
     build = build, refresh = function() ns.RefreshMeme() end })

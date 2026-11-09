@@ -218,6 +218,8 @@ end
 -- comes from their name and the current hour: it stays the same for an hour, then they are up for a new size, and if two
 -- addons ever answer in the same hour it is the same number.
 local DONG_TAG = "[YRT DONG] "
+local VIRG_TAG = "[YRT VIRGIN] "
+local VIRG_COOLDOWN = 4 * 3600   -- seconds, across every YRT user in the guild
 function M.DongOn() return db().memeDong ~= false end
 function M.FlashOn() return db().meme67 ~= false end
 
@@ -571,9 +573,12 @@ end
 
 ns.OnPayload.G = function(sender, channel, payload)
     if channel ~= "GUILD" then return end
-    local key, rank = string.match(payload or "", "^([^;]+);(%d+)$")
+    local key, rank, last = string.match(payload or "", "^([^;]+);(%d+);?(%d*)$")
     local base = sender and (ns.BaseName and ns.BaseName(sender) or string.match(sender, "^[^-]+"))
-    if key and rank and base then noteDong(ns.Unesc(key), tonumber(rank), string.lower(base)) end
+    if key and rank and base then
+        noteDong(ns.Unesc(key), tonumber(rank), string.lower(base))
+        if last and last ~= "" then M.AdoptVirgLast(tonumber(last)) end   -- a claim also tells me when the last !virg answer was
+    end
 end
 
 local function sayGuild(text)
@@ -585,8 +590,15 @@ function M.OnGuildChat(text, sender)
     if type(text) ~= "string" then return end
     local t = (GetTime and GetTime()) or 0
     local low = string.lower(text)
+    -- somebody's addon posted the virgin list: the guild-wide cooldown starts now
+    if string.sub(text, 1, #VIRG_TAG) == VIRG_TAG then
+        M.AdoptVirgLast(nowTs())
+        mlog("saw a !virg answer from " .. tostring(sender) .. ": cooldown started")
+        return
+    end
     -- somebody's addon answered: nobody else needs to
     if string.sub(text, 1, #DONG_TAG) == DONG_TAG then
+        M.RecordDongLine(text)
         if string.find(text, SIX_SEVEN_TAG, #DONG_TAG + 1, true) then M.Flash67() end
         mlog("saw a #dong answer from " .. tostring(sender))
         for ak in pairs(dongAsked) do
@@ -596,8 +608,9 @@ function M.OnGuildChat(text, sender)
         end
         return
     end
-    if not M.DongOn() then return end
     local trimmed = string.lower((string.gsub(string.gsub(text, "^%s+", ""), "%s+$", "")))
+    if trimmed == "!virg" then M.OnVirgRequest(sender) return end
+    if not M.DongOn() then return end
     local kind = DONG_KINDS[trimmed]
     if not kind then return end
     local base = sender and (ns.BaseName and ns.BaseName(sender) or string.match(sender, "^[^-]+"))
@@ -740,4 +753,231 @@ function M.Roll(post)
     end
     if ns.RefreshMeme then ns.RefreshMeme() end
     return lines
+end
+
+
+-- ------------------------------------------------------------------ !virg in guild chat
+-- Anyone types !virg: ONE addon posts the virgin list to guild chat (same claim draw as #dong). After a post nobody gets
+-- another for 4 hours, for the whole guild. Every addon notes the time when it sees the tagged first line, and claims
+-- carry the newest time they know, so someone who just logged in cannot answer inside the cooldown.
+function M.VirgOn() return db().memeVirgChat ~= false end
+function M.VirgLast() return tonumber(db().virgLast) or 0 end
+function M.AdoptVirgLast(ts)
+    ts = tonumber(ts) or 0
+    if ns.db and ts > M.VirgLast() and ts <= nowTs() + 60 then ns.db.virgLast = ts end
+end
+function M.VirgLeft()
+    return math.max(0, VIRG_COOLDOWN - (nowTs() - M.VirgLast()))
+end
+
+local virgAsked, virgAnswered = -1e9, -1e9
+function M.OnVirgRequest(sender)
+    if not M.VirgOn() then return end
+    local t = (GetTime and GetTime()) or 0
+    if t - virgAsked < 30 then return end                 -- one request in flight at a time
+    local left = M.VirgLeft()
+    if left > 0 then
+        mlog(string.format("!virg from %s ignored: cooldown, %d min left", tostring(sender), math.ceil(left / 60)))
+        return
+    end
+    virgAsked = t
+    local key = "virg:all"
+    local me = ns.PlayerKey and ns.PlayerKey() or "me"
+    local locked = C_ChatInfo and C_ChatInfo.InChatMessagingLockdown and C_ChatInfo.InChatMessagingLockdown()
+    local rank = math.random(0, 999999)
+    if locked then rank = rank + 5000000 end
+    dongClaims[key] = nil
+    noteDong(key, rank, me)
+    mlog(string.format("!virg request from %s: my claim is %d", tostring(sender), rank))
+    if not locked and ns.SendPayload then
+        pcall(ns.SendPayload, "G", ns.Esc(key) .. ";" .. rank .. ";" .. M.VirgLast(), "GUILD")
+    end
+    local function respond()
+        local now = (GetTime and GetTime()) or 0
+        if M.VirgLeft() > 0 then mlog("!virg: somebody already answered, I stay quiet") return end
+        if now - virgAnswered < 10 then return end
+        virgAnswered = now
+        local names, total, unscanned = M.Pick()
+        M.AskGuild()
+        local lines = M.Lines(names, total, unscanned)
+        if total > 0 then
+            lines[1] = VIRG_TAG .. lines[1]
+            M.AdoptVirgLast(nowTs())                      -- the cooldown starts with my post
+        end
+        mlog(string.format("!virg: posting %d lines (%d scanned)", #lines, total))
+        for i, m in ipairs(lines) do
+            if i == 1 or not (C_Timer and C_Timer.After) then sayGuild(m) else C_Timer.After((i - 1) * 0.6, function() sayGuild(m) end) end
+        end
+    end
+    local function decide()
+        local c = dongClaims[key]
+        if M.VirgLeft() > 0 then return end              -- somebody posted while the draw ran
+        if not c or c.who == me then
+            mlog(string.format("!virg: I won the draw (claims heard: %d)", c and c.n or 0))
+            if C_Timer and C_Timer.After then C_Timer.After(math.random() * 1.2, respond) else respond() end
+            return
+        end
+        mlog(string.format("!virg: %s won the draw; I answer only if they do not", c.who))
+        if C_Timer and C_Timer.After then C_Timer.After(DONG_BACKUP, respond) end
+    end
+    if C_Timer and C_Timer.After then C_Timer.After(DONG_WINDOW, decide) else decide() end
+end
+
+-- ------------------------------------------------------------------ dong leaderboard
+-- Every addon reads the inspector's line in guild chat and counts the rare results per person: MEGA (a length of
+-- 13.5 inches or more, or a soda can girth), MICRO (a length in millimetres, or a pencil girth) and 67. One count per
+-- person, per kind, per hour. My own row is shared with the guild (message kind "B") and merged by taking the larger count.
+local BOARD_CATS = { "mega", "micro", "s67" }
+local function dongBoard()
+    if not ns.db then return {} end
+    ns.db.dongBoard = ns.db.dongBoard or {}
+    return ns.db.dongBoard
+end
+
+local function pruneBoard(b, keep)
+    local n = 0
+    for _ in pairs(b) do n = n + 1 end
+    while n > 300 do
+        local oldK, oldT
+        for k, e in pairs(b) do
+            if k ~= keep and (not oldT or (e.t or 0) < oldT) then oldK, oldT = k, e.t or 0 end
+        end
+        if not oldK then break end
+        b[oldK] = nil
+        n = n - 1
+    end
+end
+
+-- count one hit; false when this person already has that kind counted for this hour
+function M.NoteHit(name, cat, hour)
+    if not name or name == "" or not ns.db then return false end
+    local b = dongBoard()
+    local key = string.lower(name)
+    local e = b[key]
+    if not e then e = { name = name, mega = 0, micro = 0, s67 = 0 } b[key] = e end
+    local hk = "h_" .. cat
+    if (e[hk] or -1) >= hour then return false end
+    e[hk] = hour
+    e[cat] = (e[cat] or 0) + 1
+    e.t = nowTs()
+    pruneBoard(b, key)
+    return true
+end
+
+-- what a dong answer line says: name and which rare kinds it holds
+function M.ParseDongLine(text)
+    if type(text) ~= "string" or string.sub(text, 1, #DONG_TAG) ~= DONG_TAG then return nil end
+    local body = string.sub(text, #DONG_TAG + 1)
+    local seven = string.find(body, SIX_SEVEN_TAG, 1, true) ~= nil
+    body = string.gsub(body, "^[^!]-RARE SPAWN! ", "")
+    body = string.gsub(body, "^SIX SEVEN!!! ", "")
+    local verb, rest = string.match(body, "^(%a[%a%-]*) (.*)$")
+    if not verb then return nil end
+    local lv = string.lower(verb)
+    if lv ~= "measured" and lv ~= "inspected" and lv ~= "girth-checked" then return nil end
+    local name, tail = string.match(rest, "^(.-) by [^:]-: (.*)$")
+    if not name then name, tail = string.match(rest, "^([^:]-): (.*)$") end
+    if not name or name == "" or #name > 40 then return nil end
+    local res = { name = name, mega = false, micro = false, s67 = seven }
+    if not seven then
+        local lenNum, lenUnit = string.match(tail, "^([%d%.]+) ?(mm)")
+        if not lenNum then lenNum, lenUnit = string.match(tail, "^([%d%.]+) (inches)") end
+        if lenNum and lv ~= "girth-checked" then
+            if lenUnit == "mm" then res.micro = true
+            elseif (tonumber(lenNum) or 0) >= 13.5 then res.mega = true end
+        end
+        local gir = string.match(tail, "([%d%.]+) inches around")
+        if gir then
+            gir = tonumber(gir) or 0
+            if gir < 1.5 then res.micro = true elseif gir >= 8.5 then res.mega = true end
+        end
+    end
+    return res
+end
+
+local function isMe(name)
+    local low = string.lower(name or "")
+    local D = ns.Deaths
+    if D and D.MyName and string.lower(D.MyName()) == low then return true end
+    if ns.PlayerKey and string.lower(ns.PlayerKey()) == low then return true end
+    local full = GetUnitName and GetUnitName("player", false)
+    if full and (string.lower(full) == low or string.lower((string.match(full, "^[^-]+") or "")) == low) then return true end
+    return false
+end
+
+local lastBoardSend = 0
+function M.ShareBoardRow(name)
+    if not (IsInGuild and IsInGuild()) or not ns.SendPayload then return end
+    local e = dongBoard()[string.lower(name or "")]
+    if not e then return end
+    local locked = C_ChatInfo and C_ChatInfo.InChatMessagingLockdown and C_ChatInfo.InChatMessagingLockdown()
+    if locked then return end
+    pcall(ns.SendPayload, "B", string.format("%s;%d;%d;%d;%d;%d;%d", ns.Esc(e.name), e.mega or 0, e.micro or 0, e.s67 or 0,
+        e.h_mega or 0, e.h_micro or 0, e.h_s67 or 0), "GUILD")
+end
+
+function M.RecordDongLine(text)
+    local r = M.ParseDongLine(text)
+    if not r then return end
+    local hour = M.DongHour()
+    local hit
+    if r.mega and M.NoteHit(r.name, "mega", hour) then hit = true end
+    if r.micro and M.NoteHit(r.name, "micro", hour) then hit = true end
+    if r.s67 and M.NoteHit(r.name, "s67", hour) then hit = true end
+    if hit then
+        mlog("dong board: rare result for " .. r.name)
+        if isMe(r.name) then M.ShareBoardRow(r.name) end
+        if ns.RefreshMeme then ns.RefreshMeme() end
+    end
+end
+
+ns.OnPayload.B = function(sender, channel, payload)
+    if channel ~= "GUILD" or not ns.db then return end
+    local name, a, b2, c, ha, hb, hc = string.match(payload or "", "^([^;]*);(%d+);(%d+);(%d+);?(%d*);?(%d*);?(%d*)$")
+    if not name then return end
+    name = ns.Unesc(name)
+    if name == "" or #name > 40 or string.find(name, "[;~|]") then return end
+    local cm, ci, c7 = math.min(tonumber(a), 9999), math.min(tonumber(b2), 9999), math.min(tonumber(c), 9999)
+    if cm == 0 and ci == 0 and c7 == 0 then return end
+    local b = dongBoard()
+    local key = string.lower(name)
+    local e = b[key]
+    if not e then e = { name = name, mega = 0, micro = 0, s67 = 0 } b[key] = e end
+    e.mega, e.micro, e.s67 = math.max(e.mega or 0, cm), math.max(e.micro or 0, ci), math.max(e.s67 or 0, c7)
+    e.h_mega = math.max(e.h_mega or 0, tonumber(ha) or 0)
+    e.h_micro = math.max(e.h_micro or 0, tonumber(hb) or 0)
+    e.h_s67 = math.max(e.h_s67 or 0, tonumber(hc) or 0)
+    e.t = nowTs()
+    pruneBoard(b, key)
+    if ns.RefreshMeme then ns.RefreshMeme() end
+end
+
+function M.DongTop(n)
+    local list = {}
+    for k, e in pairs(dongBoard()) do
+        local tot = (e.mega or 0) + (e.micro or 0) + (e.s67 or 0)
+        if tot > 0 then list[#list + 1] = { key = k, name = e.name or k, mega = e.mega or 0, micro = e.micro or 0, s67 = e.s67 or 0, total = tot } end
+    end
+    table.sort(list, function(a, b) if a.total ~= b.total then return a.total > b.total end return a.name < b.name end)
+    local out = {}
+    for i = 1, math.min(n or 10, #list) do out[i] = list[i] end
+    return out
+end
+
+function M.DongReset() if ns.db then ns.db.dongBoard = {} end if ns.RefreshMeme then ns.RefreshMeme() end end
+
+-- after login: share my own row so guildmates who missed my hits catch up
+if C_Timer and C_Timer.After then
+    local sharedAtLogin
+    local lf = CreateFrame("Frame")
+    lf:SetScript("OnEvent", function()
+        if sharedAtLogin then return end
+        sharedAtLogin = true
+        C_Timer.After(14, function()
+            local D = ns.Deaths
+            local nm = D and D.MyName and D.MyName()
+            if nm and nm ~= "" then M.ShareBoardRow(nm) end
+        end)
+    end)
+    pcall(lf.RegisterEvent, lf, "PLAYER_ENTERING_WORLD")
 end

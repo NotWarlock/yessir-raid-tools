@@ -4,6 +4,10 @@ Newest first. Versions 0.5.7 and earlier were the first public builds.
 
 ## Unreleased
 
+Type `!virg` in guild chat and one addon posts the virgin list for the whole guild. After a post the whole guild waits 4 hours before it can be posted again (every addon shares the cooldown, so it cannot be spammed). It can be switched off on the Virgin tracker tab.
+
+New "Dong board" tab: a leaderboard of who has hit the rare dong results, with their counts of Mega Dong, Micro Dong and 67 Dong. It fills in as the guild's #dong answers appear in chat, and addons share their own counts with each other.
+
 New rare result (test it alone with `/yrt 67`): once in 500 sizings (per person, per hour) the dong meters read 67 inches long and 67 inches around, with a very important message about the six-seven meme. Everyone with the addon who sees that line in guild chat gets a 3 second popup of the meme clip with its sound in the middle of the screen. It can be switched off on the Dong meters tab ("Show the 67 clip when someone rolls a 67").
 
 Dong meters have a lot more comments now: five different lines for every size, from compliments to insults to plain descriptions. Your line stays the same all hour, and the very rare results are rarer than before.
