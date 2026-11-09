@@ -968,8 +968,9 @@ function M.RecordDongLine(text)
     local hour = M.DongHour()
     local hit
     local measured = false
-    if r.len and M.NoteMeasure(r.name, "len", r.len, hour) then measured = true end
-    if r.gir and M.NoteMeasure(r.name, "gir", r.gir, hour) then measured = true end
+    -- a 67 result is a joke, not a size: it stays out of the averages
+    if r.len and not r.s67 and M.NoteMeasure(r.name, "len", r.len, hour) then measured = true end
+    if r.gir and not r.s67 and M.NoteMeasure(r.name, "gir", r.gir, hour) then measured = true end
     if measured then
         if isMe(r.name) then M.ShareAvgRow(r.name, false) end
         if ns.RefreshMeme then ns.RefreshMeme() end
