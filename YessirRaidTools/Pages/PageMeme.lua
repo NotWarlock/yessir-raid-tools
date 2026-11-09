@@ -80,7 +80,7 @@ local function build(page)
     mp.out:SetJustifyV("TOP")
 
     -- ---------------------------------------------------------------- #dong
-    local gc = W.Card(mp.areas.dong.content, "Dong meters", CW, 118)
+    local gc = W.Card(mp.areas.dong.content, "Dong meters", CW, 160)
     gc:SetPoint("TOPLEFT", 0, 0)
     local gh = W.Text(gc, 10, C.dim)
     gh:SetPoint("TOPLEFT", 14, -32)
@@ -89,6 +89,9 @@ local function build(page)
     mp.dong = W.Toggle(gc, "Answer #dong, #longdong and #widewang in guild chat", "Off = your addon never answers them.", inner,
         function() return M.DongOn() end, function(v) if ns.db then ns.db.memeDong = v and true or false end end)
     mp.dong:SetPoint("TOPLEFT", 14, -72)
+    mp.flash67 = W.Toggle(gc, "Screen flash when someone rolls a 67", "Off = no full-screen picture. Everything else still works.", inner,
+        function() return M.FlashOn() end, function(v) if ns.db then ns.db.meme67 = v and true or false end end)
+    mp.flash67:SetPoint("TOPLEFT", 14, -114)
 
     -- ---------------------------------------------------------------- guild deaths
     local D = ns.Deaths
@@ -227,7 +230,7 @@ local function build(page)
     end)
     mp.reset:SetPoint("BOTTOMRIGHT", -14, 12)
     mp.areas.virgin:SetContentHeight(330 + 8)
-    mp.areas.dong:SetContentHeight(118 + 8)
+    mp.areas.dong:SetContentHeight(160 + 8)
     mp.areas.deaths:SetContentHeight(404 + 8)
     mp.areas.roasts:SetContentHeight(420 + 8)
     mp.areas.board:SetContentHeight(60 + ROWS * ROW_H + 50 + 8)
@@ -239,7 +242,7 @@ function ns.RefreshMeme()
     if not mp.rule then return end
     mp.tabs:Refresh()
     mp.rule:SetText(M.RuleText())
-    mp.dong:Refresh() mp.dd:Refresh() mp.self:Refresh()
+    mp.dong:Refresh() mp.flash67:Refresh() mp.dd:Refresh() mp.self:Refresh()
     mp.out:SetText(M.last and table.concat(M.last, "\n") or "")
     local D = ns.Deaths
     local cl = D.CustomList()

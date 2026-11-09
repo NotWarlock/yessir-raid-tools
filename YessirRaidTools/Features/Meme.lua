@@ -219,6 +219,29 @@ end
 -- addons ever answer in the same hour it is the same number.
 local DONG_TAG = "[YRT DONG] "
 function M.DongOn() return db().memeDong ~= false end
+function M.FlashOn() return db().meme67 ~= false end
+
+-- The 67 screen flash: the same trick as the John Cena level-up, with the 67 picture.
+local flash67
+function M.Flash67()
+    if not M.FlashOn() or not CreateFrame or not UIParent then return end
+    if not flash67 then
+        flash67 = CreateFrame("Frame", "YessirRaidTools67", UIParent)
+        flash67:SetFrameStrata("BACKGROUND")
+        flash67:SetAllPoints(UIParent)
+        local tex = flash67:CreateTexture(nil, "BACKGROUND")
+        tex:SetTexture("Interface\\AddOns\\" .. (addonName or "YessirRaidTools") .. "\\Media\\67.tga")
+        tex:SetAlpha(0.5)
+        tex:SetAllPoints(flash67)
+        flash67:Hide()
+    end
+    if UIFrameFlash then
+        UIFrameFlash(flash67, 0.4, 0.4, 4, false)
+    else
+        flash67:Show()
+        if C_Timer and C_Timer.After then C_Timer.After(4, function() flash67:Hide() end) end
+    end
+end
 
 local function hash32(str)
     local h = 5381
@@ -292,9 +315,17 @@ local function roles(pool, hour, lowTag, highTag)
     return low, high
 end
 
+-- 1 in 500 per person per hour: the 67 meme. 67 inches long, 67 inches around. Beats every other result.
+local SIX_SEVEN_ODDS = 0.002
+local SIX_SEVEN_TAG = "SIX SEVEN!!! "
+function M.IsSixSeven(name, hour)
+    return frac(string.lower(name or "") .. "@" .. tostring(hour or M.DongHour()) .. "#67") < SIX_SEVEN_ODDS
+end
+
 function M.DongSize(name, hour, pool)
     hour = hour or M.DongHour()
     local key = string.lower(name or "")
+    if M.IsSixSeven(name, hour) then return 67 end
     local low, high = roles(pool or M.DongPool(name), hour, "micro", "hog")
     local base = key .. "@" .. hour
     if key == low then return (0.1 + frac(base .. "#m") * 4.9) / 25.4 end   -- micro: 0.1 mm to 5 mm
@@ -316,6 +347,10 @@ local TIERS = {
 
 function M.DongLine(name, inspector)
     local inches = M.DongSize(name)
+    if inches == 67 then
+        local by = (inspector and inspector ~= "") and (" by " .. inspector) or ""
+        return string.format("%s%sInspected %s%s: 67 inches long. Six... seven... The guild is shouting it and nobody knows why. It is the meme, not a measurement.", DONG_TAG, SIX_SEVEN_TAG, name, by)
+    end
     local size = inches < 1 and string.format("%.1fmm", inches * 25.4) or string.format("%.1f inches", inches)
     local desc = TIERS[#TIERS][2]
     for _, t in ipairs(TIERS) do if inches < t[1] then desc = t[2] break end end
@@ -329,6 +364,7 @@ end
 function M.GirthSize(name, hour, pool)
     hour = hour or M.DongHour()
     local key = string.lower(name or "")
+    if M.IsSixSeven(name, hour) then return 67 end
     local low, high = roles(pool or M.DongPool(name), hour, "pencil", "can")
     local base = key .. "@" .. hour .. "#girth"
     if key == low then return 0.5 + frac(base .. "#m") * 1.0 end
@@ -349,6 +385,10 @@ local GIRTH_TIERS = {
 
 function M.GirthLine(name, inspector)
     local inches = M.GirthSize(name)
+    if inches == 67 then
+        local by = (inspector and inspector ~= "") and (" by " .. inspector) or ""
+        return string.format("%s%sGirth-checked %s%s: 67 inches around. Six... seven... Doctors are baffled. It is not a body part, it is a vibe.", DONG_TAG, SIX_SEVEN_TAG, name, by)
+    end
     local desc = GIRTH_TIERS[#GIRTH_TIERS][2]
     for _, t in ipairs(GIRTH_TIERS) do if inches < t[1] then desc = t[2] break end end
     local rare = (inches < 1.5 or inches >= 8.5) and RARE_TAG or ""
@@ -359,6 +399,10 @@ end
 -- #dong: both measurements in one message
 function M.BothLine(name, inspector)
     local len, gir = M.DongSize(name), M.GirthSize(name)
+    if len == 67 then
+        local by = (inspector and inspector ~= "") and (" by " .. inspector) or ""
+        return string.format("%s%sMeasured %s%s: 67 inches long and 67 inches around. 6-7! 6-7! The council has no explanation, only the meme.", DONG_TAG, SIX_SEVEN_TAG, name, by)
+    end
     local lenTxt = len < 1 and string.format("%.1fmm", len * 25.4) or string.format("%.1f inches", len)
     local lenDesc, girDesc = TIERS[#TIERS][2], GIRTH_TIERS[#GIRTH_TIERS][2]
     for _, t in ipairs(TIERS) do if len < t[1] then lenDesc = t[2] break end end
@@ -377,13 +421,16 @@ local KIND_BY_ID = {}
 for _, k in pairs(DONG_KINDS) do KIND_BY_ID[k.id] = k end
 
 local dongClaims, dongAnswered, dongAsked, lastDong = {}, {}, {}, 0
-local DONG_WINDOW, DONG_BACKUP = 2.0, 8
+local respondLater
+local DONG_WINDOW, DONG_BACKUP = 2.5, 8
 
 local function noteDong(key, rank, who)
     local c = dongClaims[key]
     local t = (GetTime and GetTime()) or 0
     if not c or t - c.t > 15 or rank < c.rank or (rank == c.rank and who < c.who) then
-        dongClaims[key] = { rank = rank, who = who, t = (c and t - c.t <= 15) and c.t or t }
+        dongClaims[key] = { rank = rank, who = who, t = (c and t - c.t <= 15) and c.t or t, n = ((c and t - c.t <= 15) and c.n or 0) + 1 }
+    elseif c then
+        c.n = (c.n or 1) + 1
     end
 end
 
@@ -405,6 +452,8 @@ function M.OnGuildChat(text, sender)
     local low = string.lower(text)
     -- somebody's addon answered: nobody else needs to
     if string.sub(text, 1, #DONG_TAG) == DONG_TAG then
+        if string.find(text, SIX_SEVEN_TAG, #DONG_TAG + 1, true) then M.Flash67() end
+        mlog("saw a #dong answer from " .. tostring(sender))
         for ak in pairs(dongAsked) do
             local id, name = string.match(ak, "^(%a+):(.*)$")
             local kind = id and KIND_BY_ID[id]
@@ -426,19 +475,36 @@ function M.OnGuildChat(text, sender)
     local rank = math.random(0, 999999)
     if locked then rank = rank + 5000000 end
     noteDong(key, rank, me)
+    mlog(string.format("#dong request (%s) from %s: my claim is %d", kind.id, base, rank))
     if not locked and ns.SendPayload then pcall(ns.SendPayload, "G", ns.Esc(key) .. ";" .. rank, "GUILD") end
     local function respond()
         local now = (GetTime and GetTime()) or 0
-        if dongAnswered[key] and now - dongAnswered[key] < 20 then return end
-        if now - lastDong < 3 then return end
+        if dongAnswered[key] and now - dongAnswered[key] < 20 then mlog("#dong: already answered, I stay quiet") return end
+        if now - lastDong < 3 then
+            -- one answer at a time: wait for the turn instead of dropping it
+            if C_Timer and C_Timer.After then C_Timer.After(3.2 - (now - lastDong), respondLater) end
+            return
+        end
         lastDong = now
         dongAnswered[key] = now
+        mlog("#dong: answering " .. base)
         local D = ns.Deaths
         sayGuild(kind.line(base, D and D.MyName and D.MyName() or nil))
     end
+    respondLater = respond
+    -- a tiny random delay before answering, then look again: if two addons both thought they had won, the second one
+    -- sees the first one's line in chat and stays quiet
+    local function respondJittered()
+        if C_Timer and C_Timer.After then C_Timer.After(math.random() * 1.2, respond) else respond() end
+    end
     local function decide()
         local c = dongClaims[key]
-        if not c or c.who == me then respond() return end
+        if not c or c.who == me then
+            mlog(string.format("#dong: I won the draw for %s (claims heard: %d)", base, c and c.n or 0))
+            respondJittered()
+            return
+        end
+        mlog(string.format("#dong: %s won the draw for %s; I answer only if they do not", c.who, base))
         if C_Timer and C_Timer.After then C_Timer.After(DONG_BACKUP, respond) end   -- only answers if the winner never did
     end
     if C_Timer and C_Timer.After then C_Timer.After(DONG_WINDOW, decide) else decide() end

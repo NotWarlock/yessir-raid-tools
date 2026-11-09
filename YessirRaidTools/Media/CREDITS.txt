@@ -3,3 +3,6 @@ Original addon "John Cena" by Mark, Geoff, and John Cena! (as written in its TOC
 CurseForge page: https://www.curseforge.com/wow/addons/john-cena-level (owner: Adethi), listed there under
 Creative Commons 4.0. It is sideloaded into Yessir Raid Tools unchanged in behaviour: on level up it plays the
 sound and pulses the image over the screen. Switch it on or off on the Addons page.
+
+67 screen flash (67.tga and Flash67 in Features/Meme.lua)
+Original artwork made for Yessir Raid Tools. The flash behaviour copies the John Cena level-up pulse.
