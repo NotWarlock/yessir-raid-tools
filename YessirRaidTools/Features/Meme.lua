@@ -626,8 +626,21 @@ function M.OnGuildChat(text, sender)
     local key = kind.id .. ":" .. string.lower(base)
     -- one measurement per person, per command, per hour: sizes only change on the hour, so asking again gets nothing new
     local hourNow = M.DongHour()
+    local mine = M.IsMe(base)
+    -- my own requests are remembered in saved data, so logging out and back in does not reset them
+    if mine and ns.db then
+        ns.db.dongMine = ns.db.dongMine or {}
+        if ns.db.dongMine[key] == hourNow then dongHour[key] = hourNow end
+        for k, h in pairs(ns.db.dongMine) do if h ~= hourNow then ns.db.dongMine[k] = nil end end
+        ns.db.dongMine[key] = hourNow
+        if dongHour[key] == hourNow and ns.SendPayload then
+            -- tell every other addon not to answer this repeat (some of them logged in after my first request)
+            local locked = C_ChatInfo and C_ChatInfo.InChatMessagingLockdown and C_ChatInfo.InChatMessagingLockdown()
+            if not locked then pcall(ns.SendPayload, "G", ns.Esc("blk:" .. hourNow .. ":" .. key) .. ";0", "GUILD") end
+        end
+    end
     if dongHour[key] == hourNow then
-        if M.IsMe(base) and not (dongTold[key] == hourNow and t - (dongToldAt[key] or -1e9) < 10) then
+        if mine and not (dongTold[key] == hourNow and t - (dongToldAt[key] or -1e9) < 10) then
             dongTold[key], dongToldAt[key] = hourNow, t
             local line = string.gsub(kind.line(base, nil), "^%[YRT DONG%] ", "")
             ns.Print(string.format("Your last %s this hour: %s  You can ask again in %s (when the hour changes).", trimmed, line, M.FmtDuration(M.UntilNextHour())))
@@ -644,8 +657,10 @@ function M.OnGuildChat(text, sender)
     noteDong(key, rank, me)
     mlog(string.format("#dong request (%s) from %s: my claim is %d", kind.id, base, rank))
     if not locked and ns.SendPayload then pcall(ns.SendPayload, "G", ns.Esc(key) .. ";" .. rank, "GUILD") end
+    local blockKey = "blk:" .. hourNow .. ":" .. key
     local function respond()
         local now = (GetTime and GetTime()) or 0
+        if dongClaims[blockKey] then dongHour[key] = hourNow mlog("#dong: " .. base .. " already asked this hour, I stay quiet") return end
         if dongAnswered[key] and now - dongAnswered[key] < 20 then mlog("#dong: already answered, I stay quiet") return end
         if now - lastDong < 3 then
             -- one answer at a time: wait for the turn instead of dropping it
@@ -666,6 +681,7 @@ function M.OnGuildChat(text, sender)
     end
     local function decide()
         local c = dongClaims[key]
+        if dongClaims[blockKey] then dongHour[key] = hourNow mlog("#dong: " .. base .. " already asked this hour (their addon says so)") return end
         if not c or c.who == me then
             mlog(string.format("#dong: I won the draw for %s (claims heard: %d)", base, c and c.n or 0))
             respondJittered()
