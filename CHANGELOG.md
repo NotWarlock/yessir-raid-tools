@@ -2,9 +2,9 @@
 
 Newest first. Versions 0.5.7 and earlier were the first public builds.
 
-## Unreleased
+## v1.4.5
 
-New "Dong averages" tab in the Meme page: every #dong, #longdong and #widewang result the guild has seen is averaged per person (average length, average girth and how many results), sorted by length or girth. Addons share their data with each other, and after you log in yours asks the guild for what you missed, so the board fills in on its own. There is also a "Sync with guild" button.
+New "Dong averages" tab in the Meme page: a leaderboard of everyone's average #dong, with their average length, average girth and how many results are behind it. You can sort it by length or girth. It builds up as the guild's #dong answers appear, addons share their data with each other, and after you log in yours asks the guild for what you missed, so it fills in by itself (there is also a "Sync with guild" button). The history is shared only between people on this version or above, so everyone needs to update to be included.
 
 ## v1.4.4
 
