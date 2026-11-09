@@ -503,6 +503,7 @@ local function maybePost(name, count)
     local key = string.lower(name)
     local me = ns.PlayerKey and ns.PlayerKey() or "me"
     pending[key] = true
+    local started = now()
     local locked = C_ChatInfo and C_ChatInfo.InChatMessagingLockdown and C_ChatInfo.InChatMessagingLockdown()
     -- people recently chosen go to the back of the line, and so does anyone who cannot send a claim right now
     local rank = math.random(0, 999999)
@@ -515,8 +516,8 @@ local function maybePost(name, count)
         tries = tries or 0
         pending[key] = nil
         local t = now()
-        if recentPost[key] and t - recentPost[key] < 10 then dlog("skip " .. name .. ": already posted") return end
-        local who = roastedRecently(name)
+        if recentPost[key] and (t - recentPost[key] < 10 or recentPost[key] >= started - 5) then dlog("skip " .. name .. ": already posted") return end
+        local who = roastedRecently(name, started)
         if who then dlog("skip " .. name .. ": " .. tostring(who) .. " already posted a line about them in guild chat") return end
         if t - postedAt < 6 then
             -- one shame post at a time, so wipes do not flood guild chat. Wait for our turn instead of dropping it:
@@ -554,7 +555,7 @@ local function maybePost(name, count)
         if wait ~= BACKUP_WAIT then dlog("I am backup number " .. pos .. ", so I wait " .. wait .. "s") end
         if C_Timer and C_Timer.After then
             C_Timer.After(wait, function()
-                if recentPost[key] and now() - recentPost[key] < 30 then pending[key] = nil dlog("winner posted " .. name .. "; I stay quiet") return end
+                if recentPost[key] and recentPost[key] >= started - 5 then pending[key] = nil dlog("winner posted " .. name .. "; I stay quiet") return end
                 dlog("winner never posted " .. name .. "; backing up")
                 post()
             end)
@@ -568,12 +569,15 @@ end
 -- Every roast line seen in guild chat in the last minute, so a late-hearing client (someone who was locked out of
 -- addon messages during a fight) can still see that the death was already roasted.
 roasts = {}
-roastedRecently = function(name)
-    local t, low = now(), string.lower(name)
+-- `since` is when this client heard about the death: any roast about the name from 45 seconds before that on covers it,
+-- however long ago it was by now (a backup that waited 40 seconds must still see the winner's line from 40 seconds ago).
+roastedRecently = function(name, since)
+    local low = string.lower(name)
     local first = string.match(low, "^(%S+)")
+    local from = (since or now()) - 45   -- includes a line posted up to 45s before this client even heard of the death
     for i = #roasts, 1, -1 do
         local r = roasts[i]
-        if t - r.t > 45 then break end
+        if r.t < from then break end
         if string.find(r.low, low, 1, true) or (first and #first >= 3 and first ~= low and string.find(r.low, first, 1, true)) then
             return r.who
         end
@@ -585,7 +589,7 @@ function D.OnGuildChat(text, sender)
     do
         local b = sender and (ns.BaseName and ns.BaseName(sender) or string.match(sender, "^[^-]+")) or "?"
         roasts[#roasts + 1] = { low = string.lower(text), t = now(), who = b }
-        while #roasts > 60 or (roasts[1] and now() - roasts[1].t > 90) do table.remove(roasts, 1) end
+        while #roasts > 80 or (roasts[1] and now() - roasts[1].t > 240) do table.remove(roasts, 1) end
         dlog("saw a roast from " .. b .. ": " .. string.sub(text, 1, 70))
     end
     local base = sender and (ns.BaseName and ns.BaseName(sender) or string.match(sender, "^[^-]+"))
