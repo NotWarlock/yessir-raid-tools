@@ -56,6 +56,13 @@ local function nowTs()
     if ok and type(st) == "number" and st > 0 then return st end
     return (time and time()) or 0
 end
+function M.FmtDuration(secs)
+    secs = math.max(0, math.floor(secs or 0))
+    local h, m, sec = math.floor(secs / 3600), math.floor(secs % 3600 / 60), secs % 60
+    if h > 0 then return string.format("%dh %dm", h, m) end
+    if m > 0 then return string.format("%dm %ds", m, sec) end
+    return string.format("%ds", sec)
+end
 local function played()
     if not ns.db then return {} end
     ns.db.played = ns.db.played or {}
@@ -558,6 +565,7 @@ local KIND_BY_ID = {}
 for _, k in pairs(DONG_KINDS) do KIND_BY_ID[k.id] = k end
 
 local dongClaims, dongAnswered, dongAsked, lastDong = {}, {}, {}, 0
+local dongHour, dongTold, dongToldAt = {}, {}, {}   -- per person and command: the hour they last asked, and when I last told them
 local respondLater
 local DONG_WINDOW, DONG_BACKUP = 2.5, 8
 
@@ -616,6 +624,17 @@ function M.OnGuildChat(text, sender)
     local base = sender and (ns.BaseName and ns.BaseName(sender) or string.match(sender, "^[^-]+"))
     if not base or base == "" then return end
     local key = kind.id .. ":" .. string.lower(base)
+    -- one measurement per person, per command, per hour: sizes only change on the hour, so asking again gets nothing new
+    local hourNow = M.DongHour()
+    if dongHour[key] == hourNow then
+        if M.IsMe(base) and not (dongTold[key] == hourNow and t - (dongToldAt[key] or -1e9) < 10) then
+            dongTold[key], dongToldAt[key] = hourNow, t
+            local line = string.gsub(kind.line(base, nil), "^%[YRT DONG%] ", "")
+            ns.Print(string.format("Your last %s this hour: %s  You can ask again in %s (when the hour changes).", trimmed, line, M.FmtDuration(M.UntilNextHour())))
+        end
+        return
+    end
+    dongHour[key] = hourNow
     if dongAsked[key] and t - dongAsked[key] < 30 then return end   -- the same person spamming it
     dongAsked[key] = t
     local me = ns.PlayerKey and ns.PlayerKey() or "me"
@@ -770,16 +789,21 @@ function M.VirgLeft()
     return math.max(0, VIRG_COOLDOWN - (nowTs() - M.VirgLast()))
 end
 
-local virgAsked, virgAnswered = -1e9, -1e9
+local virgAsked, virgAnswered, virgTold = -1e9, -1e9, -1e9
 function M.OnVirgRequest(sender)
     if not M.VirgOn() then return end
     local t = (GetTime and GetTime()) or 0
-    if t - virgAsked < 30 then return end                 -- one request in flight at a time
     local left = M.VirgLeft()
     if left > 0 then
         mlog(string.format("!virg from %s ignored: cooldown, %d min left", tostring(sender), math.ceil(left / 60)))
+        local base = sender and (ns.BaseName and ns.BaseName(sender) or string.match(sender, "^[^-]+"))
+        if base and M.IsMe(base) and t - virgTold > 10 then
+            virgTold = t
+            ns.Print("!virg is on cooldown for the whole guild. You can use it again in " .. M.FmtDuration(left) .. ".")
+        end
         return
     end
+    if t - virgAsked < 30 then return end                 -- one request in flight at a time
     virgAsked = t
     local key = "virg:all"
     local me = ns.PlayerKey and ns.PlayerKey() or "me"
@@ -905,7 +929,7 @@ local function isMe(name)
     return false
 end
 
-local lastBoardSend = 0
+M.IsMe = isMe
 function M.ShareBoardRow(name)
     if not (IsInGuild and IsInGuild()) or not ns.SendPayload then return end
     local e = dongBoard()[string.lower(name or "")]

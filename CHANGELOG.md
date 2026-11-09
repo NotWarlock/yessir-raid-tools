@@ -4,7 +4,9 @@ Newest first. Versions 0.5.7 and earlier were the first public builds.
 
 ## Unreleased
 
-Type `!virg` in guild chat and one addon posts the virgin list for the whole guild. After a post the whole guild waits 4 hours before it can be posted again (every addon shares the cooldown, so it cannot be spammed). It can be switched off on the Virgin tracker tab.
+Type `!virg` in guild chat and one addon posts the virgin list for the whole guild. After a post the whole guild waits 4 hours before it can be posted again (every addon shares the cooldown, so it cannot be spammed). It can be switched off on the Virgin tracker tab. If you type it during the cooldown you get a private message in your own chat with the time left.
+
+Asking for the same dong command twice in one hour no longer gets a second public answer (your size only changes on the hour). You get a private message with your result and how long until you can ask again.
 
 New "Dong board" tab: a leaderboard of who has hit the rare dong results, with their counts of Mega Dong, Micro Dong and 67 Dong. It fills in as the guild's #dong answers appear in chat, and addons share their own counts with each other.
 
