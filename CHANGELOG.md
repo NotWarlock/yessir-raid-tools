@@ -2,6 +2,10 @@
 
 Newest first. Versions 0.5.7 and earlier were the first public builds.
 
+## Unreleased
+
+The deaths leaderboard on the Meme page now lists every player who has died, not just the top ten (the page grows as the list does). Posting the board to guild chat still shows only the top five.
+
 ## v1.4.6
 
 The Versions page can now check the whole guild: press Check guild (or type `/yrt version guild`) and everyone online with this version or newer answers with their version. It tells you if you need to update yourself. When the check finishes, every player who answered with an older version gets a popup near the top of their screen telling them to update (a private addon message, nothing appears in chat, and nobody is told twice within 30 minutes). Guildmates on an older build cannot answer, so they show as "no reply" until they update.
