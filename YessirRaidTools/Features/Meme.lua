@@ -42,7 +42,10 @@ function M.IncludeSelf() return db().memeSelf ~= false end
 -- each group member against the whole guild. WoW Forever launched 4 Nov 2026 23:00 UTC.
 --   first month:   10 hours a day or more, on average, since launch = virgin
 --   after a month: the top 15% of /played time in the guild = virgin
-local function mlog(msg) if ns.Deaths and ns.Deaths.Log then ns.Deaths.Log(msg) end end
+local function mlog(msg)
+    local cat = (string.find(msg, "^/played") or string.find(msg, "^!virg") or string.find(msg, "[Vv]irgin")) and "virgin" or "dong"
+    if ns.LogTo then ns.LogTo(cat, msg) end
+end
 
 local LAUNCH = 1793833200
 local PHASE2_AFTER = 30 * 86400

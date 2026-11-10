@@ -4,6 +4,10 @@ Newest first. Versions 0.5.7 and earlier were the first public builds.
 
 ## Unreleased
 
+The debug logs are now separate, one per feature, so a problem in one place is not buried under another's lines: `/yrt logs` lists them (guild deaths, dong, virgin tracker, versions), `/yrt logs <name> [lines|clear]` shows or clears one. `/yrt deaths log` still works.
+
+The Versions page can now check the whole guild: press Check guild and everyone online with this version or newer answers with their version. It tells you if you need to update yourself, and a "Whisper outdated players" button sends a short whisper to the people who answered with an older version (never to people who did not answer, at most once per 24 hours each, and you confirm first).
+
 Fix for many addons answering the same #dong: when an addon hears no claim from anyone else even though several guildmates are online (for example while a fight is blocking addon messages), it now spreads its answer over a few seconds so the first answer in chat silences the rest. Claim messages also skip ahead of long transfers waiting in the send queue.
 
 ## v1.4.5

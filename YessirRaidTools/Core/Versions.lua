@@ -115,10 +115,14 @@ function V.Notice(theirs, who)
     ns.Print(string.format("Yessir Raid Tools %s is out of date (%s has %s). Get the latest version.", ns.version or "?", who or "someone", theirs))
 end
 
+local function vlog(msg) if ns.LogTo then ns.LogTo("versions", msg) end end
+V.Log = vlog
+
 ns.OnPayload.H = function(sender, channel, payload)
     if not V.NoticeOn() then return end
     local theirs = ns.Unesc(payload or "")
     local c = V.Compare(theirs, ns.version)
+    vlog(string.format("hello from %s (%s): they have %s, I have %s", tostring(sender), tostring(channel), theirs, tostring(ns.version)))
     if c > 0 then
         V.Notice(theirs, ns.BaseName and ns.BaseName(sender) or sender)
     elseif c < 0 and not told[sender] and not quiet() then
@@ -252,4 +256,165 @@ function V.Report()
         counts.ok, counts.old, counts.missing, tostring(newest or "?")))
     if #old > 0 then ns.Print("Older: " .. table.concat(old, ", ")) end
     if #missing > 0 then ns.Print("No reply: " .. table.concat(missing, ", ")) end
+end
+
+
+-- ------------------------------------------------------- guild-wide check
+-- Anyone in a guild can ask every online guildmate's addon for its version. The answers (message kind "J") come back
+-- spread over a few seconds. Guildmates on a build older than this feature cannot answer: they show as "no reply".
+-- Newer versions than mine are reported to me too, so the person running the check learns if THEY need to update.
+V.guild = { token = nil, results = {}, checking = false, startedAt = 0 }
+local GUILD_WAIT = 14
+local lastGuildAsk = -1e9
+local answeredToken = {}
+
+local function baseKey(name)
+    local b = ns.BaseName and ns.BaseName(name) or string.match(tostring(name), "^[^-]+") or tostring(name)
+    return string.lower(b)
+end
+
+function V.RequestGuild()
+    if not (IsInGuild and IsInGuild()) then ns.Print("You are not in a guild.") return false end
+    local t = now()
+    if t - lastGuildAsk < 30 then ns.Print("Please wait a little before checking the guild again.") return false end
+    if quiet() then ns.Print("Addon messages are locked right now (a fight is in progress). Try again afterwards.") return false end
+    lastGuildAsk = t
+    local g = V.guild
+    g.token = string.format("%06x", math.random(0, 0xFFFFFF))
+    g.results = {}
+    g.checking = true
+    local me = ns.PlayerKey and ns.PlayerKey()
+    if me then g.results[baseKey(me)] = { version = ns.version } end
+    answeredToken[g.token] = true
+    local sent = ns.SendPayload("I", g.token, "GUILD", nil, true)
+    if not sent then g.checking = false changed() return false end
+    vlog("asked the guild for versions (token " .. g.token .. ")")
+    local mine = g.token
+    local function done()
+        if g.token ~= mine then return end
+        g.checking = false
+        local _, counts, newest = V.GuildStatus()
+        vlog(string.format("guild check finished: %d up to date, %d older, %d no reply, newest %s", counts.ok or 0, counts.old or 0, counts.missing or 0, tostring(newest)))
+        if newest and V.Compare(ns.version, newest) < 0 then
+            ns.Print(string.format("|cffffd24dYou need to update Yessir Raid Tools:|r you have v%s, the guild has v%s.", tostring(ns.version), tostring(newest)))
+        end
+        changed()
+    end
+    if C_Timer and C_Timer.After then C_Timer.After(GUILD_WAIT, done) else done() end
+    changed()
+    return true
+end
+
+-- someone in the guild asks: answer once per request, after a random delay so the answers do not pile up
+ns.OnPayload.I = function(sender, channel, payload)
+    if channel ~= "GUILD" then return end
+    local token = string.match(payload or "", "^(%x+)")
+    if not token or answeredToken[token] then return end
+    answeredToken[token] = true
+    vlog("version request from " .. tostring(sender) .. ": I will answer")
+    local function reply()
+        if quiet() then vlog("could not answer the version request: addon messages locked") return end
+        ns.SendPayload("J", token .. "~" .. ns.Esc(ns.version or "?"), "GUILD")
+    end
+    local d = 0.5 + math.random() * 7
+    if C_Timer and C_Timer.After then C_Timer.After(d, reply) else reply() end
+end
+
+ns.OnPayload.J = function(sender, channel, payload)
+    local g = V.guild
+    local token, version = string.match(payload or "", "^(%x+)~(.*)$")
+    if not token or token ~= g.token then return end
+    g.results[baseKey(sender)] = { version = ns.Unesc(version) }
+    changed()
+end
+
+-- online guild members: { name, class }
+function V.OnlineGuild()
+    local out = {}
+    if GetNumGuildMembers and GetGuildRosterInfo then
+        for i = 1, (tonumber((GetNumGuildMembers())) or 0) do
+            local ok, name, _, _, _, _, _, _, _, online, _, class = pcall(GetGuildRosterInfo, i)
+            if ok and type(name) == "string" and online == true then
+                local b = ns.BaseName and ns.BaseName(name) or string.match(name, "^[^-]+") or name
+                out[#out + 1] = { name = b, class = class }
+            end
+        end
+    end
+    if V._guildRoster then out = V._guildRoster end      -- tests
+    return out
+end
+
+-- entries { name, class, state, version }, counts, newest version seen
+function V.GuildStatus()
+    local g = V.guild
+    local newest
+    for _, r in pairs(g.results) do
+        if not newest or V.Compare(r.version, newest) > 0 then newest = r.version end
+    end
+    local out, counts = {}, { ok = 0, old = 0, missing = 0, waiting = 0, unknown = 0 }
+    for _, m in ipairs(V.OnlineGuild()) do
+        local r = g.results[string.lower(m.name)]
+        local state, version
+        if r then
+            version = r.version
+            state = (newest and V.Compare(version, newest) < 0) and "old" or "ok"
+        elseif g.token and g.checking then state = "waiting"
+        elseif g.token then state = "missing"
+        else state = "unknown" end
+        counts[state] = (counts[state] or 0) + 1
+        out[#out + 1] = { name = m.name, class = m.class, state = state, version = version }
+    end
+    return out, counts, newest
+end
+
+function V.ReportGuild()
+    local g = V.guild
+    if not g.token then ns.Print("No guild check has been run. Use /yrt version guild.") return end
+    local list, counts, newest = V.GuildStatus()
+    local old, missing = {}, {}
+    for _, e in ipairs(list) do
+        if e.state == "old" then old[#old + 1] = e.name .. " (" .. tostring(e.version) .. ")"
+        elseif e.state == "missing" then missing[#missing + 1] = e.name end
+    end
+    ns.Print(string.format("Guild version check: %d up to date, %d older, %d with no reply (no addon or too old to answer). Newest seen: %s.",
+        counts.ok, counts.old, counts.missing, tostring(newest or "?")))
+    if #old > 0 then ns.Print("Older: " .. table.concat(old, ", ")) end
+    if #missing > 0 then ns.Print("No reply: " .. table.concat(missing, ", ")) end
+end
+
+-- Whisper the players who ANSWERED with an older version (never the "no reply" ones: they may have no addon at all).
+-- Nobody gets a second whisper within 24 hours, and at most 15 go out per press.
+local WHISPER_EVERY, WHISPER_MAX, WHISPER_PAUSE = 1.5, 15, 24 * 3600
+function V.WhisperTargets()
+    local list, _, newest = V.GuildStatus()
+    local told = ns.db and ns.db.versionWhispered or {}
+    local t = (time and time()) or 0
+    local out = {}
+    for _, e in ipairs(list) do
+        if e.state == "old" and not (told[string.lower(e.name)] and t - told[string.lower(e.name)] < WHISPER_PAUSE) then
+            out[#out + 1] = e
+        end
+    end
+    return out, newest
+end
+
+function V.WhisperOutdated()
+    local g = V.guild
+    if not g.token or g.checking then ns.Print("Run Check guild first and wait for it to finish.") return 0 end
+    local targets, newest = V.WhisperTargets()
+    if #targets == 0 then ns.Print("Nobody to whisper: everyone who answered is up to date, or was already told in the last 24 hours.") return 0 end
+    local send = (C_ChatInfo and C_ChatInfo.SendChatMessage) or SendChatMessage
+    if not send then ns.Print("This client has no chat API for addons.") return 0 end
+    if ns.db then ns.db.versionWhispered = ns.db.versionWhispered or {} end
+    local n = math.min(#targets, WHISPER_MAX)
+    for i = 1, n do
+        local e = targets[i]
+        local msg = string.format("[YRT] Your Yessir Raid Tools is v%s but the guild has v%s. Please update it (the newest zip is in the Discord), then type /reload.", tostring(e.version), tostring(newest))
+        local function go() pcall(send, msg, "WHISPER", nil, e.name) end
+        if ns.db then ns.db.versionWhispered[string.lower(e.name)] = (time and time()) or 0 end
+        if i == 1 or not (C_Timer and C_Timer.After) then go() else C_Timer.After((i - 1) * WHISPER_EVERY, go) end
+        vlog("whispered " .. e.name .. " (has " .. tostring(e.version) .. ", newest " .. tostring(newest) .. ")")
+    end
+    ns.Print(string.format("Whispered %d player%s who need to update%s.", n, n == 1 and "" or "s", #targets > n and (", " .. (#targets - n) .. " more next time") or ""))
+    return n
 end

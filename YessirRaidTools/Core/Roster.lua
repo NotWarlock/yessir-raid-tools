@@ -6,6 +6,56 @@ local addonName, ns = ...
 local PREFIX = "|cff12d6b0[YRT]|r "
 function ns.Print(msg) print(PREFIX .. tostring(msg)) end
 
+-- ---------------------------------------------------------------- separate debug logs
+-- One saved ring buffer per feature, so a problem in one place is not buried under the lines of another.
+-- /yrt logs lists them, /yrt logs <name> [lines|clear] shows or clears one. The death log keeps its old name too
+-- (/yrt deaths log). The last 300 lines of each are kept in the saved data.
+ns.LOGS = {
+    { key = "deaths",   label = "Guild deaths (claims, posts, totals)",            db = "deathLog" },
+    { key = "dong",     label = "Dong meters, dong board, averages, 67",           db = "logDong" },
+    { key = "virgin",   label = "Virgin tracker, !virg, /played sharing",          db = "logVirgin" },
+    { key = "versions", label = "Version checks and out-of-date notices",          db = "logVersions" },
+}
+local LOG_KEEP = 300
+local function logDef(key)
+    for _, l in ipairs(ns.LOGS) do if l.key == key then return l end end
+end
+
+function ns.LogTo(cat, msg)
+    local def = logDef(cat)
+    if not def or not ns.db then return end
+    local lg = ns.db[def.db]
+    if not lg then lg = {} ns.db[def.db] = lg end
+    local stamp = (date and time) and date("%H:%M:%S", time()) or "?"
+    local lock = (C_ChatInfo and C_ChatInfo.InChatMessagingLockdown and C_ChatInfo.InChatMessagingLockdown() == true) and " [LOCKED]" or ""
+    lg[#lg + 1] = stamp .. lock .. " " .. tostring(msg)
+    if #lg > LOG_KEEP then table.remove(lg, 1) end
+end
+
+function ns.ShowLogs(cat, arg)
+    cat = string.lower(cat or "")
+    if cat == "" then
+        ns.Print("Debug logs (use /yrt logs <name> [lines|clear]):")
+        for _, l in ipairs(ns.LOGS) do
+            local lg = ns.db and ns.db[l.db]
+            ns.Print(string.format("  |cffffd24d%s|r  %s  (%d lines)", l.key, l.label, lg and #lg or 0))
+        end
+        return
+    end
+    local def = logDef(cat)
+    if not def then ns.Print("No log called \"" .. cat .. "\". Use /yrt logs to see the list.") return end
+    local lg = ns.db and ns.db[def.db] or {}
+    if arg == "clear" then
+        if ns.db then ns.db[def.db] = {} end
+        ns.Print("Cleared the " .. def.key .. " log.")
+        return
+    end
+    local n = tonumber(arg) or 40
+    if #lg == 0 then ns.Print("The " .. def.key .. " log is empty.") return end
+    ns.Print(string.format("%s log (last %d of %d lines):", def.key, math.min(n, #lg), #lg))
+    for i = math.max(1, #lg - n + 1), #lg do ns.Print("|cff888888" .. lg[i] .. "|r") end
+end
+
 local function safe(v)
     if type(issecretvalue) == "function" and issecretvalue(v) then return nil end
     return v

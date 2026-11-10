@@ -279,6 +279,7 @@ SlashCmdList["YESSIRRAIDTOOLS"] = function(msg)
             ns.db.versionNotice = (ns.db.versionNotice == false)
             ns.Print("Out-of-date notices are " .. (ns.db.versionNotice and "on." or "off."))
         elseif arg == "check" then ns.ShowUI("versions") ns.Versions.Request()
+        elseif arg == "guild" then ns.ShowUI("versions") ns.Versions.RequestGuild()
         elseif arg == "report" then ns.Versions.Report()
         else ns.ShowUI("versions") end
     elseif cmd == "pull" then
@@ -293,6 +294,9 @@ SlashCmdList["YESSIRRAIDTOOLS"] = function(msg)
         if string.lower(rest) == "report" then ns.Encounters.Report() else ns.ShowUI("fights") end
     elseif cmd == "groups" then
         ns.ShowUI("groups")
+    elseif cmd == "logs" then
+        local a, b = string.match(rest, "^(%S*)%s*(.*)$")
+        ns.ShowLogs(a, string.lower(b or ""))
     elseif cmd == "67" then
         ns.Meme.Flash67(true)   -- test: plays the popup locally, nothing is sent to anyone
     elseif cmd == "virgin" or cmd == "meme" then
@@ -332,7 +336,7 @@ SlashCmdList["YESSIRRAIDTOOLS"] = function(msg)
         benchList()
     else
         ns.Print("Commands: /yrt (open window) | settings | import | export | log [on|off|status|debug] | raid <n> | apply | invite | moves | bench | groups")
-        ns.Print("Raid day: /pull [seconds|cancel] | /break [minutes|cancel] | brez | buffs [test|report] | gear [scan|report] | loot [post] | fights [report] | version [check|report]")
-        ns.Print("Other: notes | visual | whisper [on|off] | addons | profiles | virgin [roll|post|list] | deaths [list|post|test|debug|log|stat|name|remove]")
+        ns.Print("Raid day: /pull [seconds|cancel] | /break [minutes|cancel] | brez | buffs [test|report] | gear [scan|report] | loot [post] | fights [report] | version [check|guild|report]")
+        ns.Print("Other: notes | visual | whisper [on|off] | addons | profiles | virgin [roll|post|list] | deaths [list|post|test|debug|log|stat|name|remove] | logs [name]")
     end
 end
