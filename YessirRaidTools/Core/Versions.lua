@@ -298,6 +298,7 @@ function V.RequestGuild()
         if newest and V.Compare(ns.version, newest) < 0 then
             ns.Print(string.format("|cffffd24dYou need to update Yessir Raid Tools:|r you have v%s, the guild has v%s.", tostring(ns.version), tostring(newest)))
         end
+        if V.SendUpdateNotices then V.SendUpdateNotices(true) end
         changed()
     end
     if C_Timer and C_Timer.After then C_Timer.After(GUILD_WAIT, done) else done() end
@@ -336,7 +337,7 @@ function V.OnlineGuild()
             local ok, name, _, _, _, _, _, _, _, online, _, class = pcall(GetGuildRosterInfo, i)
             if ok and type(name) == "string" and online == true then
                 local b = ns.BaseName and ns.BaseName(name) or string.match(name, "^[^-]+") or name
-                out[#out + 1] = { name = b, class = class }
+                out[#out + 1] = { name = b, class = class, full = name }
             end
         end
     end
@@ -362,7 +363,7 @@ function V.GuildStatus()
         elseif g.token then state = "missing"
         else state = "unknown" end
         counts[state] = (counts[state] or 0) + 1
-        out[#out + 1] = { name = m.name, class = m.class, state = state, version = version }
+        out[#out + 1] = { name = m.name, class = m.class, full = m.full, state = state, version = version }
     end
     return out, counts, newest
 end
@@ -382,39 +383,85 @@ function V.ReportGuild()
     if #missing > 0 then ns.Print("No reply: " .. table.concat(missing, ", ")) end
 end
 
--- Whisper the players who ANSWERED with an older version (never the "no reply" ones: they may have no addon at all).
--- Nobody gets a second whisper within 24 hours, and at most 15 go out per press.
-local WHISPER_EVERY, WHISPER_MAX, WHISPER_PAUSE = 1.5, 15, 24 * 3600
-function V.WhisperTargets()
+-- ------------------------------------------------------- update popup
+-- When a guild check finishes, the addon of the person who ran it tells every player who ANSWERED with an older version
+-- (so they run this feature), by a private addon message (kind "K", no chat line). Their addon shows a popup near the top of
+-- their screen. Players who did not answer cannot be reached this way (they already get the old chat notice
+-- when a newer addon says hello). Nobody is told again within 30 minutes.
+local NOTICE_PAUSE, NOTICE_MAX = 30 * 60, 30
+local popup
+
+function V.ShowUpdatePopup(theirs, newest, who)
+    local W = ns.W
+    if not (W and CreateFrame and UIParent) then return end
+    if not popup then
+        local C = W.C
+        popup = W.Box(UIParent, C.card, C.border, "YessirRaidToolsUpdatePopup")
+        popup:SetSize(480, 92)
+        popup:SetPoint("TOP", UIParent, "TOP", 0, -110)
+        popup:SetFrameStrata("FULLSCREEN_DIALOG")
+        popup:EnableMouse(true)
+        popup.title = W.Text(popup, 14, C.text)
+        popup.title:SetPoint("TOPLEFT", 16, -12)
+        popup.title:SetText("Yessir Raid Tools update required")
+        popup.body = W.Text(popup, 12, C.text)
+        popup.body:SetPoint("TOPLEFT", 16, -36)
+        popup.body:SetWidth(448)
+        popup.hint = W.Text(popup, 10, C.dim)
+        popup.hint:SetPoint("BOTTOMLEFT", 16, 10)
+        popup.hint:SetText("Click anywhere on this box to close it.")
+        popup:SetScript("OnMouseDown", function(self) self:Hide() end)
+        popup:Hide()
+    end
+    popup.body:SetText(string.format("You have v%s but the newest is v%s%s. Download the latest zip from the Discord, replace the addon folder, then type /reload.",
+        tostring(theirs), tostring(newest), who and who ~= "" and (" (found by " .. who .. "'s version check)") or ""))
+    popup.shownAt = now()
+    popup:Show()
+    local mine = popup.shownAt
+    if C_Timer and C_Timer.After then C_Timer.After(25, function() if popup and popup.shownAt == mine then popup:Hide() end end) end
+end
+
+ns.OnPayload.K = function(sender, channel, payload)
+    if not V.NoticeOn() then return end
+    local newest, who = string.match(payload or "", "^([^~]*)~?(.*)$")
+    newest, who = ns.Unesc(newest or ""), ns.Unesc(who or "")
+    if newest == "" or #newest > 20 or not string.match(newest, "^%d+%.%d+") then return end
+    if V.Compare(newest, ns.version) <= 0 then vlog("update notice from " .. tostring(sender) .. " ignored: I already have " .. tostring(ns.version)) return end
+    vlog(string.format("update notice from %s: newest is %s, I have %s", tostring(sender), newest, tostring(ns.version)))
+    V.ShowUpdatePopup(ns.version, newest, who)
+end
+
+function V.NoticeTargets()
     local list, _, newest = V.GuildStatus()
-    local told = ns.db and ns.db.versionWhispered or {}
+    local seen = ns.db and ns.db.versionPopped or {}
     local t = (time and time()) or 0
     local out = {}
+    local me = ns.PlayerKey and baseKey(ns.PlayerKey())
     for _, e in ipairs(list) do
-        if e.state == "old" and not (told[string.lower(e.name)] and t - told[string.lower(e.name)] < WHISPER_PAUSE) then
-            out[#out + 1] = e
-        end
+        local k = string.lower(e.name)
+        if e.state == "old" and k ~= me and not (seen[k] and t - seen[k] < NOTICE_PAUSE) then out[#out + 1] = e end
     end
     return out, newest
 end
 
-function V.WhisperOutdated()
+function V.SendUpdateNotices(auto)
     local g = V.guild
     if not g.token or g.checking then ns.Print("Run Check guild first and wait for it to finish.") return 0 end
-    local targets, newest = V.WhisperTargets()
-    if #targets == 0 then ns.Print("Nobody to whisper: everyone who answered is up to date, or was already told in the last 24 hours.") return 0 end
-    local send = (C_ChatInfo and C_ChatInfo.SendChatMessage) or SendChatMessage
-    if not send then ns.Print("This client has no chat API for addons.") return 0 end
-    if ns.db then ns.db.versionWhispered = ns.db.versionWhispered or {} end
-    local n = math.min(#targets, WHISPER_MAX)
+    local targets, newest = V.NoticeTargets()
+    if #targets == 0 then
+        if not auto then ns.Print("Nobody to notify: everyone who answered is up to date, or was already told in the last 30 minutes.") end
+        return 0
+    end
+    if quiet() then ns.Print("Addon messages are locked right now; the update popups were not sent.") return 0 end
+    if ns.db then ns.db.versionPopped = ns.db.versionPopped or {} end
+    local me = ns.Deaths and ns.Deaths.MyName and ns.Deaths.MyName() or (ns.PlayerKey and ns.PlayerKey()) or ""
+    local n = math.min(#targets, NOTICE_MAX)
     for i = 1, n do
         local e = targets[i]
-        local msg = string.format("[YRT] Your Yessir Raid Tools is v%s but the guild has v%s. Please update it (the newest zip is in the Discord), then type /reload.", tostring(e.version), tostring(newest))
-        local function go() pcall(send, msg, "WHISPER", nil, e.name) end
-        if ns.db then ns.db.versionWhispered[string.lower(e.name)] = (time and time()) or 0 end
-        if i == 1 or not (C_Timer and C_Timer.After) then go() else C_Timer.After((i - 1) * WHISPER_EVERY, go) end
-        vlog("whispered " .. e.name .. " (has " .. tostring(e.version) .. ", newest " .. tostring(newest) .. ")")
+        if ns.db then ns.db.versionPopped[string.lower(e.name)] = (time and time()) or 0 end
+        ns.SendPayload("K", ns.Esc(newest) .. "~" .. ns.Esc(me), "WHISPER", e.full or e.name)
+        vlog("sent an update popup to " .. e.name .. " (has " .. tostring(e.version) .. ", newest " .. tostring(newest) .. ")")
     end
-    ns.Print(string.format("Whispered %d player%s who need to update%s.", n, n == 1 and "" or "s", #targets > n and (", " .. (#targets - n) .. " more next time") or ""))
+    ns.Print(string.format("Showed an update popup to %d player%s who need to update.", n, n == 1 and "" or "s"))
     return n
 end

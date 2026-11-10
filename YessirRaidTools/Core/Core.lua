@@ -279,6 +279,7 @@ SlashCmdList["YESSIRRAIDTOOLS"] = function(msg)
             ns.db.versionNotice = (ns.db.versionNotice == false)
             ns.Print("Out-of-date notices are " .. (ns.db.versionNotice and "on." or "off."))
         elseif arg == "check" then ns.ShowUI("versions") ns.Versions.Request()
+        elseif arg == "popup" then ns.Versions.ShowUpdatePopup(ns.version, "9.9.9", "a test")
         elseif arg == "guild" then ns.ShowUI("versions") ns.Versions.RequestGuild()
         elseif arg == "report" then ns.Versions.Report()
         else ns.ShowUI("versions") end
