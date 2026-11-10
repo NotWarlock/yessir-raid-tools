@@ -2,13 +2,15 @@
 
 Newest first. Versions 0.5.7 and earlier were the first public builds.
 
-## Unreleased
+## v1.4.6
 
-The private reminder when you repeat a dong command in the same hour now says how many minutes until you can use it again.
+The Versions page can now check the whole guild: press Check guild (or type `/yrt version guild`) and everyone online with this version or newer answers with their version. It tells you if you need to update yourself. When the check finishes, every player who answered with an older version gets a popup near the top of their screen telling them to update (a private addon message, nothing appears in chat, and nobody is told twice within 30 minutes). Guildmates on an older build cannot answer, so they show as "no reply" until they update.
 
 The debug logs are now separate, one per feature, so a problem in one place is not buried under another's lines: `/yrt logs` lists them (guild deaths, dong, virgin tracker, versions), `/yrt logs <name> [lines|clear]` shows or clears one. `/yrt deaths log` still works.
 
-The Versions page can now check the whole guild: press Check guild and everyone online with this version or newer answers with their version. It tells you if you need to update yourself. When the check finishes, every player who answered with an older version gets a popup near the top of their screen telling them to update (a private addon message, nothing appears in chat, and nobody is told twice within 30 minutes). Guildmates on an older build cannot answer, so they show as "no reply".
+Fix for many addons answering the same #dong or !virg: when an addon hears no claim from anyone else even though several guildmates are online (for example while a fight is blocking addon messages), it now spreads its answer over a few seconds so the first answer in chat silences the rest. Claim messages also skip ahead of long transfers waiting in the send queue. Players on older versions can still answer a repeat, so everyone needs to update.
+
+The private reminder when you repeat a dong command in the same hour now says how many minutes until you can use it again.
 
 ## v1.4.5
 
