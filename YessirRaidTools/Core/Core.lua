@@ -295,6 +295,16 @@ SlashCmdList["YESSIRRAIDTOOLS"] = function(msg)
         if string.lower(rest) == "report" then ns.Encounters.Report() else ns.ShowUI("fights") end
     elseif cmd == "groups" then
         ns.ShowUI("groups")
+    elseif cmd == "specs" then
+        local a = string.lower(string.match(rest, "^(%S*)") or "")
+        if a == "ask" then ns.Specs.AskGuild()
+        elseif a == "inspect" then ns.Specs.InspectGroup()
+        elseif a == "debug" then ns.Specs.Debug()
+        elseif a == "force" then
+            if ns.db then ns.db.specsForce = not ns.db.specsForce end
+            ns.Print("Guild specs page override: " .. ((ns.db and ns.db.specsForce) and "on (shown even without officer rights)" or "off"))
+        elseif a == "reset" then ns.Specs.Reset() ns.Print("Cleared the saved spec list.")
+        else ns.ShowUI("specs") end
     elseif cmd == "logs" then
         local a, b = string.match(rest, "^(%S*)%s*(.*)$")
         ns.ShowLogs(a, string.lower(b or ""))

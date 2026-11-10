@@ -2,6 +2,10 @@
 
 Newest first. Versions 0.5.7 and earlier were the first public builds.
 
+## Unreleased
+
+New Leadership page, "Guild specs" (`/yrt specs`), for officers and the guild master. It lists the guild roster with character name, level, rank, class, main spec and secondary spec, and has a Copy list button that gives tab-separated text you can paste into a spreadsheet. The main spec is the one whose best talent tree has the most points; the other talent set is the secondary. Specs come from your own character, from inspecting your group (Inspect my group), and from asking the guild (Ask guild for specs): guildmates running the addon answer privately to you, and they can switch sharing off on the page. Guildmates without the addon who are not in your group cannot be read, and show blank. `/yrt specs debug` prints what the game's talent API returns, and `/yrt logs specs` shows the activity.
+
 ## v1.4.6
 
 The Versions page can now check the whole guild: press Check guild (or type `/yrt version guild`) and everyone online with this version or newer answers with their version. It tells you if you need to update yourself. When the check finishes, every player who answered with an older version gets a popup near the top of their screen telling them to update (a private addon message, nothing appears in chat, and nobody is told twice within 30 minutes). Guildmates on an older build cannot answer, so they show as "no reply" until they update.

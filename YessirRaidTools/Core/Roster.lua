@@ -15,6 +15,7 @@ ns.LOGS = {
     { key = "dong",     label = "Dong meters, dong board, averages, 67",           db = "logDong" },
     { key = "virgin",   label = "Virgin tracker, !virg, /played sharing",          db = "logVirgin" },
     { key = "versions", label = "Version checks and out-of-date notices",          db = "logVersions" },
+    { key = "specs",    label = "Guild specs (asking, inspecting, results)",       db = "logSpecs" },
 }
 local LOG_KEEP = 300
 local function logDef(key)

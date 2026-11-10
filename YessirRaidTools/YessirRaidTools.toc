@@ -19,6 +19,7 @@ Core\Profiles.lua
 Features\Buffs.lua
 Features\Meme.lua
 Features\Deaths.lua
+Features\Specs.lua
 Features\Groups.lua
 Features\Encounters.lua
 Features\Loot.lua
@@ -40,6 +41,7 @@ Pages\PageVersions.lua
 Pages\PageProfiles.lua
 Pages\PageBuffs.lua
 Pages\PageMeme.lua
+Pages\PageSpecs.lua
 Pages\PageGroups.lua
 Pages\PageLoot.lua
 Pages\PageEncounters.lua

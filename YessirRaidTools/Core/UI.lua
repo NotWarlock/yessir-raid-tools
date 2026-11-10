@@ -648,6 +648,7 @@ local function createFrame()
         { "Notes",    { "notes", "visual" } },
         { "Raid day", { "timers", "brez", "buffs", "gear", "loot", "fights" } },
         { "Extras",   { "addons", "meme" } },
+        { "Leadership", { "specs" } },
         { "Additional", { "versions", "profiles", "settings" } },
     }
     local byKey, placed = {}, {}
@@ -683,7 +684,7 @@ local function createFrame()
 
     local ver = W.Text(f, 10, C.dim)
     ver:SetPoint("BOTTOMLEFT", 18, 34)
-    ver:SetText("v" .. tostring(ns.version or "1.4.6"))
+    ver:SetText("v" .. tostring(ns.version or "1.4.6") .. " test-specs-1")
     local cmds = W.Text(f, 10, C.dim)
     cmds:SetPoint("BOTTOMLEFT", 18, 18)
     cmds:SetText("/yrt   /yessir")

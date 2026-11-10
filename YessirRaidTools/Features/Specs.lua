@@ -1,0 +1,416 @@
+-- Specs.lua: the guild leadership roster. Lists the guild with level and rank and works out each member's MAIN and
+-- SECONDARY spec. The game only shows talents of your own character and of people you can inspect (your group), so a guild-wide
+-- list is built from three sources: your own talents, inspecting your group, and asking every guildmate's addon (they answer
+-- for themselves, privately, to the leader who asked). Results are saved, so the list grows over time and shows how old
+-- each entry is. The main spec is the one whose best talent tree has the most points.
+local addonName, ns = ...
+
+local S = {}
+ns.Specs = S
+
+local function safe(v)
+    if type(issecretvalue) == "function" and issecretvalue(v) then return nil end
+    return v
+end
+local function slog(msg) if ns.LogTo then ns.LogTo("specs", msg) end end
+S.Log = slog
+local function nowT() return (time and time()) or 0 end
+local function after(d, f) if C_Timer and C_Timer.After then C_Timer.After(d, f) else f() end end
+local function changed() if ns.RefreshSpecs then ns.RefreshSpecs() end end
+local function baseKey(name)
+    local b = ns.BaseName and ns.BaseName(name) or string.match(tostring(name), "^[^-]+") or tostring(name)
+    return string.lower(b), b
+end
+
+-- ------------------------------------------------------------------ who may use it
+function S.IsLeader()
+    if ns.db and ns.db.specsForce then return true end
+    if IsGuildLeader and IsGuildLeader() then return true end
+    if C_GuildInfo and C_GuildInfo.IsGuildOfficer and C_GuildInfo.IsGuildOfficer() then return true end
+    if CanGuildPromote and CanGuildPromote() then return true end
+    if CanGuildInvite and CanGuildInvite() then return true end
+    return false
+end
+
+function S.ShareOn() return not (ns.db and ns.db.specShare == false) end
+
+-- ------------------------------------------------------------------ reading talents
+-- GetTalentTabInfo returns (name, icon, points, ...) in older clients and (id, name, description, icon, points, ...) in newer ones.
+local function tabInfo(index, inspect, group)
+    if type(GetTalentTabInfo) ~= "function" then return nil end
+    local r = { GetTalentTabInfo(index, inspect, false, group) }
+    if r[1] == nil then return nil end
+    local name, pts
+    if type(r[1]) == "number" and type(r[2]) == "string" then name, pts = r[2], r[5] else name, pts = r[1], r[3] end
+    name = safe(name)
+    if type(name) ~= "string" then return nil end
+    return name, tonumber(safe(pts)) or 0
+end
+
+-- one talent group -> { tabs = { {name, pts}, ... }, spec = best tree name or nil, best = its points, text = "31/5/5" }
+local function readGroup(inspect, group)
+    local tabs = {}
+    local n = 0
+    if type(GetNumTalentTabs) == "function" then n = tonumber(safe(GetNumTalentTabs(inspect))) or 0 end
+    for i = 1, n do
+        local ok, name, pts = pcall(tabInfo, i, inspect, group)
+        if ok and name then tabs[#tabs + 1] = { name = name, pts = pts } end
+    end
+    if #tabs == 0 then return nil end
+    local best, bestPts, parts = nil, 0, {}
+    for _, t in ipairs(tabs) do
+        parts[#parts + 1] = tostring(t.pts)
+        if t.pts > bestPts then best, bestPts = t.name, t.pts end
+    end
+    return { tabs = tabs, spec = best, best = bestPts, text = table.concat(parts, "/") }
+end
+
+-- groups: list of group summaries; active: which one is on now. Own character first.
+local function groupCount(inspect)
+    local n
+    if type(GetNumTalentGroups) == "function" then n = tonumber(safe(GetNumTalentGroups(inspect))) end
+    if not n and type(GetNumSpecGroups) == "function" then n = tonumber(safe(GetNumSpecGroups(inspect))) end
+    return math.max(1, math.min(n or 1, 2))
+end
+
+function S.ReadOwn()
+    local groups, active = {}, 1
+    if type(GetActiveTalentGroup) == "function" then active = tonumber(safe(GetActiveTalentGroup())) or 1
+    elseif type(GetActiveSpecGroup) == "function" then active = tonumber(safe(GetActiveSpecGroup())) or 1 end
+    for g = 1, groupCount(false) do
+        local ok, grp = pcall(readGroup, false, g)
+        groups[g] = ok and grp or nil
+    end
+    -- modern fallback: a spec name without points
+    if not groups[1] and not groups[2] and type(GetSpecialization) == "function" and type(GetSpecializationInfo) == "function" then
+        local ok, idx = pcall(GetSpecialization)
+        if ok and idx then
+            local ok2, _, name = pcall(GetSpecializationInfo, idx)
+            if ok2 and safe(name) then groups[active] = { tabs = {}, spec = safe(name), best = 0, text = "" } end
+        end
+    end
+    return groups, active
+end
+
+function S.ReadInspected(unit)
+    local groups, active = {}, 1
+    if type(GetActiveTalentGroup) == "function" then active = tonumber(safe(GetActiveTalentGroup(true))) or 1 end
+    for g = 1, groupCount(true) do
+        local ok, grp = pcall(readGroup, true, g)
+        groups[g] = ok and grp or nil
+    end
+    if not groups[1] and not groups[2] and type(GetInspectSpecialization) == "function" and type(GetSpecializationInfoByID) == "function" then
+        local ok, id = pcall(GetInspectSpecialization, unit)
+        if ok and safe(id) and id ~= 0 then
+            local ok2, _, name = pcall(GetSpecializationInfoByID, id)
+            if ok2 and safe(name) then groups[1] = { tabs = {}, spec = safe(name), best = 0, text = "" } end
+        end
+    end
+    return groups, active
+end
+
+-- main = the group whose best tree has more points (a tie goes to the spec that is on now); secondary = the other
+function S.Summarize(groups, active)
+    local g1, g2 = groups[1], groups[2]
+    local function used(g) return g and g.spec and g.best > 0 end
+    local main, sec
+    if used(g1) and used(g2) then
+        if g1.best > g2.best then main, sec = g1, g2
+        elseif g2.best > g1.best then main, sec = g2, g1
+        elseif active == 2 then main, sec = g2, g1 else main, sec = g1, g2 end
+    elseif used(g1) or used(g2) then
+        main = used(g1) and g1 or g2
+    elseif g1 or g2 then
+        main = g1 or g2          -- only a spec name, no points
+        if g1 and g2 and g1.spec and g2.spec then
+            if active == 2 then main, sec = g2, g1 else main, sec = g1, g2 end
+        end
+    end
+    local function pack(g) if not g then return nil end return { spec = g.spec, text = g.text, pts = g.best } end
+    return pack(main), pack(sec)
+end
+
+-- ------------------------------------------------------------------ saved results
+local function store() if not ns.db then return {} end ns.db.specs = ns.db.specs or {} return ns.db.specs end
+
+function S.Save(name, groups, active, source)
+    local key, shown = baseKey(name)
+    local main, sec = S.Summarize(groups, active)
+    if not main then return false end
+    store()[key] = { name = shown, main = main, sec = sec, src = source, t = nowT() }
+    slog(string.format("%s: main %s (%s)%s [%s]", shown, tostring(main.spec), main.text, sec and (", secondary " .. tostring(sec.spec) .. " (" .. sec.text .. ")") or "", source))
+    return true
+end
+
+function S.ReadMine()
+    local nm = (ns.Deaths and ns.Deaths.MyName and ns.Deaths.MyName()) or (UnitName and UnitName("player"))
+    if not nm then return false end
+    local groups, active = S.ReadOwn()
+    return S.Save(nm, groups, active, "me")
+end
+
+-- ------------------------------------------------------------------ the guild roster
+S.roster = {}
+function S.RefreshRoster()
+    if not (IsInGuild and IsInGuild()) then S.roster = {} return 0 end
+    if C_GuildInfo and C_GuildInfo.GuildRoster then pcall(C_GuildInfo.GuildRoster)
+    elseif GuildRoster then pcall(GuildRoster) end
+    S.ReadRoster()
+    return #S.roster
+end
+
+function S.ReadRoster()
+    local out = {}
+    local n = (GetNumGuildMembers and tonumber((GetNumGuildMembers()))) or 0
+    for i = 1, n do
+        local ok, name, rankName, rankIndex, level, _, _, _, _, online, _, classFile = pcall(GetGuildRosterInfo, i)
+        if ok and type(safe(name)) == "string" then
+            local key, shown = baseKey(name)
+            out[#out + 1] = {
+                key = key, name = shown, rank = safe(rankName) or "?", rankIndex = tonumber(safe(rankIndex)) or 99,
+                level = tonumber(safe(level)) or 0, class = safe(classFile), online = safe(online) == true,
+            }
+        end
+    end
+    S.roster = out
+    return out
+end
+
+-- roster rows joined with what is known about their spec
+function S.Rows(minLevel, onlyOnline)
+    local rows = {}
+    local specs = store()
+    for _, m in ipairs(S.roster) do
+        if m.level >= (minLevel or 1) and (not onlyOnline or m.online) then
+            rows[#rows + 1] = { m = m, s = specs[m.key] }
+        end
+    end
+    table.sort(rows, function(a, b)
+        if a.m.rankIndex ~= b.m.rankIndex then return a.m.rankIndex < b.m.rankIndex end
+        return a.m.name < b.m.name
+    end)
+    return rows
+end
+
+local function specText(x, withPts)
+    if not x or not x.spec then return "" end
+    if withPts and x.text and x.text ~= "" then return x.spec .. " (" .. x.text .. ")" end
+    return x.spec
+end
+S.SpecText = specText
+
+function S.Counts(rows)
+    local known = 0
+    for _, r in ipairs(rows) do if r.s and r.s.main then known = known + 1 end end
+    return #rows, known
+end
+
+-- tab separated text for the sheet: Character, Level, Rank, Class, Main spec, Secondary spec
+function S.Export(minLevel, onlyOnline)
+    local rows = S.Rows(minLevel, onlyOnline)
+    local out = { "Character\tLevel\tRank\tClass\tMain spec\tSecondary spec" }
+    for _, r in ipairs(rows) do
+        local cls = r.m.class and (string.sub(r.m.class, 1, 1) .. string.lower(string.sub(r.m.class, 2))) or ""
+        out[#out + 1] = table.concat({ r.m.name, tostring(r.m.level), tostring(r.m.rank), cls,
+            specText(r.s and r.s.main, true), specText(r.s and r.s.sec, true) }, "\t")
+    end
+    return table.concat(out, "\n"), #rows
+end
+
+-- ------------------------------------------------------------------ asking the guild (addon messages)
+local lastAsk, askToken = -1e9, nil
+function S.AskGuild()
+    if not S.IsLeader() then ns.Print("The guild spec list is for guild leadership.") return false end
+    if not (IsInGuild and IsInGuild()) then ns.Print("You are not in a guild.") return false end
+    local t = (GetTime and GetTime()) or 0
+    if t - lastAsk < 60 then ns.Print("Please wait a minute between requests.") return false end
+    if C_ChatInfo and C_ChatInfo.InChatMessagingLockdown and C_ChatInfo.InChatMessagingLockdown() then
+        ns.Print("Addon messages are locked right now (a fight is in progress).") return false
+    end
+    lastAsk = t
+    askToken = string.format("%06x", math.random(0, 0xFFFFFF))
+    if not ns.SendPayload("X", askToken, "GUILD", nil, true) then return false end
+    slog("asked the guild for specs (token " .. askToken .. ")")
+    S.ReadMine()
+    return true
+end
+
+local function encodeGroups(groups)
+    local parts = {}
+    for g = 1, 2 do
+        local grp = groups[g]
+        if grp then
+            local items = {}
+            for _, t in ipairs(grp.tabs) do items[#items + 1] = ns.Esc(t.name) .. ":" .. tostring(t.pts) end
+            if #items == 0 and grp.spec then items[1] = ns.Esc(grp.spec) .. ":0" end
+            parts[g] = table.concat(items, ",")
+        else
+            parts[g] = ""
+        end
+    end
+    return parts[1], parts[2]
+end
+
+local function decodeGroup(str)
+    if not str or str == "" then return nil end
+    local tabs, best, bestPts, pieces = {}, nil, 0, {}
+    for item in string.gmatch(str, "[^,]+") do
+        local name, pts = string.match(item, "^(.-):(%d+)$")
+        if name then
+            pts = tonumber(pts) or 0
+            tabs[#tabs + 1] = { name = ns.Unesc(name), pts = pts }
+            pieces[#pieces + 1] = tostring(pts)
+            if pts > bestPts then best, bestPts = ns.Unesc(name), pts end
+        end
+    end
+    if #tabs == 0 then return nil end
+    if not best then best = tabs[1].name end
+    return { tabs = tabs, spec = best, best = bestPts, text = (bestPts == 0 and #tabs == 1) and "" or table.concat(pieces, "/") }
+end
+
+local answered = {}
+ns.OnPayload.X = function(sender, channel, payload)
+    if channel ~= "GUILD" then return end
+    local token = string.match(payload or "", "^(%x+)")
+    if not token or answered[token] or not S.ShareOn() then return end
+    answered[token] = true
+    slog("spec request from " .. tostring(sender) .. ": I will answer")
+    after(0.5 + math.random() * 7, function()
+        if C_ChatInfo and C_ChatInfo.InChatMessagingLockdown and C_ChatInfo.InChatMessagingLockdown() then slog("could not answer: addon messages locked") return end
+        local groups, active = S.ReadOwn()
+        if not groups[1] and not groups[2] then slog("could not answer: no talent data readable") return end
+        local a, b = encodeGroups(groups)
+        ns.SendPayload("Y", string.format("%s;%d;%s;%s", token, active, a, b), "WHISPER", sender)
+    end)
+end
+
+ns.OnPayload.Y = function(sender, channel, payload)
+    local token, active, a, b = string.match(payload or "", "^(%x+);(%d*);([^;]*);?([^;]*)$")
+    if not token or token ~= askToken then return end            -- only answers to MY request
+    local groups = { decodeGroup(a), decodeGroup(b) }
+    if S.Save(sender, groups, tonumber(active) or 1, "addon") then changed() end
+end
+
+-- ------------------------------------------------------------------ inspecting the group
+local queue, current, token = {}, nil, 0
+S.scanning = false
+local nextOne
+
+local function finish(ok, groups, active)
+    local c = current
+    current = nil
+    if c and ok then S.Save(c.entry.display, groups, active, "inspect") end
+    if c and not ok then slog("inspect of " .. tostring(c.entry.display) .. " gave nothing (" .. tostring(c.why or "no data") .. ")") end
+    changed()
+    nextOne()
+end
+
+nextOne = function()
+    if current then return end
+    local entry = table.remove(queue, 1)
+    if not entry then S.scanning = false changed() return end
+    local unit = entry.unit
+    if not unit or not (UnitExists and safe(UnitExists(unit))) then slog("skipped " .. tostring(entry.display) .. ": not available") return nextOne() end
+    if UnitIsUnit and UnitIsUnit(unit, "player") then S.ReadMine() return nextOne() end
+    if UnitIsConnected and safe(UnitIsConnected(unit)) == false then slog("skipped " .. tostring(entry.display) .. ": offline") return nextOne() end
+    if type(NotifyInspect) ~= "function" then slog("NotifyInspect is not available") S.scanning = false return end
+    token = token + 1
+    local mine = token
+    current = { entry = entry, unit = unit, guid = UnitGUID and safe(UnitGUID(unit)), token = mine }
+    NotifyInspect(unit)
+    after(4, function()
+        if current and current.token == mine then
+            if ClearInspectPlayer then ClearInspectPlayer() end
+            current.why = "timeout"
+            finish(false)
+        end
+    end)
+end
+
+function S.OnInspectReady(guid)
+    if not current then return end
+    guid = safe(guid)
+    if current.guid and guid and guid ~= current.guid then return end
+    local mine = current.token
+    local function read(retry)
+        if not current or current.token ~= mine then return end
+        local groups, active = S.ReadInspected(current.unit)
+        if groups[1] or groups[2] then
+            if ClearInspectPlayer then ClearInspectPlayer() end
+            finish(true, groups, active)
+        elseif retry then
+            after(1, function() read(false) end)
+        else
+            if ClearInspectPlayer then ClearInspectPlayer() end
+            current.why = "no talent data"
+            finish(false)
+        end
+    end
+    after(0.2, function() read(true) end)
+end
+
+function S.InspectGroup()
+    if not S.IsLeader() then ns.Print("The guild spec list is for guild leadership.") return 0 end
+    if ns.Gear and ns.Gear.scanning then ns.Print("The gear scan is running; wait for it to finish.") return 0 end
+    queue = {}
+    local n = 0
+    for _, c in ipairs(ns.ReadGroup()) do
+        queue[#queue + 1] = c
+        n = n + 1
+    end
+    if n == 0 then ns.Print("Nobody in your group to inspect.") return 0 end
+    S.scanning = true
+    slog("inspecting " .. n .. " group members")
+    changed()
+    nextOne()
+    return n
+end
+
+-- ------------------------------------------------------------------ diagnostics
+function S.Debug()
+    local function has(name) return type(_G[name]) == "function" and "yes" or "no" end
+    ns.Print("Spec API check:")
+    for _, f in ipairs({ "GetNumTalentTabs", "GetTalentTabInfo", "GetNumTalentGroups", "GetActiveTalentGroup", "GetNumSpecGroups",
+        "GetActiveSpecGroup", "GetSpecialization", "GetSpecializationInfo", "GetInspectSpecialization", "NotifyInspect" }) do
+        ns.Print(string.format("  %s: %s", f, has(f)))
+    end
+    if type(GetTalentTabInfo) == "function" then
+        local r = { pcall(GetTalentTabInfo, 1) }
+        local shown = {}
+        for i = 2, math.min(#r, 7) do shown[#shown + 1] = tostring(safe(r[i])) end
+        ns.Print("  GetTalentTabInfo(1) returns: " .. table.concat(shown, " | "))
+    end
+    local groups, active = S.ReadOwn()
+    ns.Print(string.format("  active talent group: %d", active))
+    for g = 1, 2 do
+        local grp = groups[g]
+        ns.Print(string.format("  group %d: %s", g, grp and (tostring(grp.spec) .. " " .. grp.text) or "nothing readable"))
+    end
+    local main, sec = S.Summarize(groups, active)
+    ns.Print("  main: " .. (main and (tostring(main.spec) .. " " .. tostring(main.text)) or "?") .. "   secondary: " .. (sec and (tostring(sec.spec) .. " " .. tostring(sec.text)) or "-"))
+    slog("debug run: main " .. tostring(main and main.spec) .. ", secondary " .. tostring(sec and sec.spec))
+end
+
+function S.Reset() if ns.db then ns.db.specs = {} end changed() end
+
+local ev = CreateFrame("Frame")
+pcall(ev.RegisterEvent, ev, "INSPECT_READY")
+pcall(ev.RegisterEvent, ev, "INSPECT_TALENT_READY")
+pcall(ev.RegisterEvent, ev, "GUILD_ROSTER_UPDATE")
+pcall(ev.RegisterEvent, ev, "PLAYER_ENTERING_WORLD")
+pcall(ev.RegisterEvent, ev, "ACTIVE_TALENT_GROUP_CHANGED")
+local rosterQueued = false
+ev:SetScript("OnEvent", function(_, event, a)
+    if event == "INSPECT_READY" or event == "INSPECT_TALENT_READY" then
+        S.OnInspectReady(a)
+    elseif event == "GUILD_ROSTER_UPDATE" then
+        if not rosterQueued then
+            rosterQueued = true
+            after(1, function() rosterQueued = false S.ReadRoster() changed() end)
+        end
+    elseif event == "PLAYER_ENTERING_WORLD" then
+        after(15, function() S.ReadMine() end)
+    elseif event == "ACTIVE_TALENT_GROUP_CHANGED" then
+        after(2, function() S.ReadMine() end)
+    end
+end)
