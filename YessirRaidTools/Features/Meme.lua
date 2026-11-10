@@ -59,6 +59,10 @@ local function nowTs()
     if ok and type(st) == "number" and st > 0 then return st end
     return (time and time()) or 0
 end
+function M.FmtMinutes(secs)
+    local m = math.max(1, math.ceil((secs or 0) / 60))
+    return m == 1 and "1 minute" or (m .. " minutes")
+end
 function M.FmtDuration(secs)
     secs = math.max(0, math.floor(secs or 0))
     local h, m, sec = math.floor(secs / 3600), math.floor(secs % 3600 / 60), secs % 60
@@ -659,7 +663,7 @@ function M.OnGuildChat(text, sender)
         if mine and not (dongTold[key] == hourNow and t - (dongToldAt[key] or -1e9) < 10) then
             dongTold[key], dongToldAt[key] = hourNow, t
             local line = string.gsub(kind.line(base, nil), "^%[YRT DONG%] ", "")
-            ns.Print(string.format("Your last %s this hour: %s  You can ask again in %s (when the hour changes).", trimmed, line, M.FmtDuration(M.UntilNextHour())))
+            ns.Print(string.format("You already used %s this hour, so nobody answered. Your result: %s  You can use it again in %s (when the hour changes).", trimmed, line, M.FmtMinutes(M.UntilNextHour())))
         end
         return
     end
