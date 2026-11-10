@@ -118,7 +118,7 @@ ns.PumpMessages = pump       -- one step of the send queue (the ticker calls thi
 
 -- Queue a payload for sending. choice: "GROUP", "GUILD" or "WHISPER" (with target).
 -- Returns true, messageCount or false.
-function ns.SendPayload(kind, payload, choice, target)
+function ns.SendPayload(kind, payload, choice, target, urgent)
     local channel, err = ns.ResolveChannel(choice)
     if not channel then ns.Print(err) return false end
     if channel == "WHISPER" and (not target or target == "") then
@@ -133,10 +133,12 @@ function ns.SendPayload(kind, payload, choice, target)
     if #parts > MAX_CHUNKS then ns.Print("That is too large to send.") return false end
     local id = newId()
     for i, part in ipairs(parts) do
-        queue[#queue + 1] = {
+        local entry = {
             text = string.format("%s~%s~%d~%d~%s", kind, id, i, #parts, part),
             channel = channel, target = target,
         }
+        -- urgent (small, time critical) messages jump ahead of long transfers waiting in the queue
+        if urgent then table.insert(queue, math.min(i, #queue + 1), entry) else queue[#queue + 1] = entry end
     end
     if not ticker and C_Timer and C_Timer.NewTicker then
         ticker = C_Timer.NewTicker(0.15, pump)

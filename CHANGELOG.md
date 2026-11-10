@@ -2,6 +2,10 @@
 
 Newest first. Versions 0.5.7 and earlier were the first public builds.
 
+## Unreleased
+
+Fix for many addons answering the same #dong: when an addon hears no claim from anyone else even though several guildmates are online (for example while a fight is blocking addon messages), it now spreads its answer over a few seconds so the first answer in chat silences the rest. Claim messages also skip ahead of long transfers waiting in the send queue.
+
 ## v1.4.5
 
 New "Dong averages" tab in the Meme page: a leaderboard of everyone's average #dong, with their average length, average girth and how many results are behind it. You can sort it by length or girth. It builds up as the guild's #dong answers appear, addons share their data with each other, and after you log in yours asks the guild for what you missed, so it fills in by itself (there is also a "Sync with guild" button). The history is shared only between people on this version or above, so everyone needs to update to be included.

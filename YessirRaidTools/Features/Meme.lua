@@ -565,6 +565,19 @@ local KIND_BY_ID = {}
 for _, k in pairs(DONG_KINDS) do KIND_BY_ID[k.id] = k end
 
 local dongClaims, dongAnswered, dongAsked, lastDong = {}, {}, {}, 0
+-- How long a winner waits before answering. Normally a fraction of a second. If I heard NO claim from anybody else
+-- although several guildmates are online, my addon messages are probably blocked (a fight in progress) or late, and
+-- so are everybody else's: then every addon thinks it won. Spread the answers over several seconds instead, so the
+-- first one posted can be seen in chat by the rest, who then stay quiet.
+local function onlineCount()
+    local n = 0
+    for _ in pairs(M.DongPool()) do n = n + 1 end
+    return n
+end
+local function answerDelay(heard)
+    if (heard or 0) <= 1 and onlineCount() >= 4 then return 2 + math.random() * 10, true end
+    return math.random() * 1.2, false
+end
 local dongHour, dongTold, dongToldAt = {}, {}, {}   -- per person and command: the hour they last asked, and when I last told them
 local respondLater
 local DONG_WINDOW, DONG_BACKUP = 2.5, 8
@@ -636,7 +649,7 @@ function M.OnGuildChat(text, sender)
         if dongHour[key] == hourNow and ns.SendPayload then
             -- tell every other addon not to answer this repeat (some of them logged in after my first request)
             local locked = C_ChatInfo and C_ChatInfo.InChatMessagingLockdown and C_ChatInfo.InChatMessagingLockdown()
-            if not locked then pcall(ns.SendPayload, "G", ns.Esc("blk:" .. hourNow .. ":" .. key) .. ";0", "GUILD") end
+            if not locked then pcall(ns.SendPayload, "G", ns.Esc("blk:" .. hourNow .. ":" .. key) .. ";0", "GUILD", nil, true) end
         end
     end
     if dongHour[key] == hourNow then
@@ -656,7 +669,7 @@ function M.OnGuildChat(text, sender)
     if locked then rank = rank + 5000000 end
     noteDong(key, rank, me)
     mlog(string.format("#dong request (%s) from %s: my claim is %d", kind.id, base, rank))
-    if not locked and ns.SendPayload then pcall(ns.SendPayload, "G", ns.Esc(key) .. ";" .. rank, "GUILD") end
+    if not locked and ns.SendPayload then pcall(ns.SendPayload, "G", ns.Esc(key) .. ";" .. rank, "GUILD", nil, true) end
     local blockKey = "blk:" .. hourNow .. ":" .. key
     local function respond()
         local now = (GetTime and GetTime()) or 0
@@ -676,15 +689,17 @@ function M.OnGuildChat(text, sender)
     respondLater = respond
     -- a tiny random delay before answering, then look again: if two addons both thought they had won, the second one
     -- sees the first one's line in chat and stays quiet
-    local function respondJittered()
-        if C_Timer and C_Timer.After then C_Timer.After(math.random() * 1.2, respond) else respond() end
+    local function respondJittered(heard)
+        local d, deaf = answerDelay(heard)
+        if deaf then mlog(string.format("#dong: heard no other claims, spreading my answer over %.1fs", d)) end
+        if C_Timer and C_Timer.After then C_Timer.After(d, respond) else respond() end
     end
     local function decide()
         local c = dongClaims[key]
         if dongClaims[blockKey] then dongHour[key] = hourNow mlog("#dong: " .. base .. " already asked this hour (their addon says so)") return end
         if not c or c.who == me then
             mlog(string.format("#dong: I won the draw for %s (claims heard: %d)", base, c and c.n or 0))
-            respondJittered()
+            respondJittered(c and c.n or 0)
             return
         end
         mlog(string.format("#dong: %s won the draw for %s; I answer only if they do not", c.who, base))
@@ -830,7 +845,7 @@ function M.OnVirgRequest(sender)
     noteDong(key, rank, me)
     mlog(string.format("!virg request from %s: my claim is %d", tostring(sender), rank))
     if not locked and ns.SendPayload then
-        pcall(ns.SendPayload, "G", ns.Esc(key) .. ";" .. rank .. ";" .. M.VirgLast(), "GUILD")
+        pcall(ns.SendPayload, "G", ns.Esc(key) .. ";" .. rank .. ";" .. M.VirgLast(), "GUILD", nil, true)
     end
     local function respond()
         local now = (GetTime and GetTime()) or 0
@@ -854,7 +869,9 @@ function M.OnVirgRequest(sender)
         if M.VirgLeft() > 0 then return end              -- somebody posted while the draw ran
         if not c or c.who == me then
             mlog(string.format("!virg: I won the draw (claims heard: %d)", c and c.n or 0))
-            if C_Timer and C_Timer.After then C_Timer.After(math.random() * 1.2, respond) else respond() end
+            local d, deaf = answerDelay(c and c.n or 0)
+            if deaf then mlog(string.format("!virg: heard no other claims, spreading my answer over %.1fs", d)) end
+            if C_Timer and C_Timer.After then C_Timer.After(d, respond) else respond() end
             return
         end
         mlog(string.format("!virg: %s won the draw; I answer only if they do not", c.who))
