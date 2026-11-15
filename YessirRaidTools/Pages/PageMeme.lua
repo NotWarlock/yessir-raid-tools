@@ -298,7 +298,8 @@ local function build(page)
         t:SetPoint("TOPLEFT", 14 + h[2], -32)
         t:SetText(h[1])
     end
-    for i = 1, ROWS do
+    mp.lb, mp.lbInner = lb, inner
+    mp.makeRow = function(i)
         local r = CreateFrame("Frame", nil, lb)
         r:SetSize(inner, ROW_H)
         r:SetPoint("TOPLEFT", 14, -48 - (i - 1) * ROW_H)
@@ -313,7 +314,9 @@ local function build(page)
         r.last:SetPoint("LEFT", 310, 0)
         r.last:SetWidth(inner - 316)
         mp.rows[i] = r
+        return r
     end
+    for i = 1, ROWS do mp.makeRow(i) end
     mp.empty = W.Text(lb, 11, C.dim)
     mp.empty:SetPoint("TOPLEFT", 14, -52)
     mp.empty:SetText("No deaths recorded yet. They show up here as guild members die.")
@@ -383,10 +386,16 @@ function ns.RefreshMeme()
         end
     end
     mp.dOn:Refresh() mp.dSound:Refresh() mp.dChat:Refresh() mp.dPost:Refresh() mp.dStyle:Refresh() mp.dFile:Refresh()
-    local top = D.Top(ROWS)
+    local top = D.Top()
     mp.empty:SetShown(#top == 0)
-    for i = 1, ROWS do
+    for i = #mp.rows + 1, #top do mp.makeRow(i) end
+    local shown = math.max(ROWS, #top)
+    local h = 60 + shown * ROW_H + 50
+    mp.lb:SetHeight(h)
+    mp.areas.board:SetContentHeight(h + 8)
+    for i = 1, math.max(ROWS, #mp.rows) do
         local r, e = mp.rows[i], top[i]
+        if not r then break end
         if e then
             r:Show()
             r.rank:SetText(tostring(i))
