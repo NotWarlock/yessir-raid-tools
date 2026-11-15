@@ -1198,3 +1198,192 @@ if C_Timer and C_Timer.After then
     end)
     pcall(af.RegisterEvent, af, "PLAYER_ENTERING_WORLD")
 end
+
+-- ------------------------------------------------------------------ officer bonuses
+-- An officer (or the guild master) can give a character a permanent percentage bonus to their LENGTH and/or GIRTH. Every
+-- addon applies it when it measures that character, so whoever answers #dong / #longdong / #widewang gives the same,
+-- boosted size. Nothing is said about it in chat. Bonuses are stored in the saved data, spread to the guild with addon
+-- messages (kind "C") and only accepted from guildmates whose guild rank is officer or higher.
+-- A normal roll never leaves its band because of a bonus (it stays under the MEGA / soda can line), so bonuses never
+-- create a rare result; micro, mega and 67 stay what the dice made them.
+local BONUS_MAX_RANK = 1      -- guild rank index 0 = guild master, 1 = the next rank down (officers)
+local BONUS_MAX_PCT = 100
+local LEN_BAND_TOP, GIR_BAND_TOP = 13.49, 8.49
+
+local function bstore()
+    if not ns.db then return {} end
+    ns.db.dongBonus = ns.db.dongBonus or {}
+    return ns.db.dongBonus
+end
+local function bkey(name)
+    local b = ns.BaseName and ns.BaseName(name) or string.match(tostring(name or ""), "^[^-]+") or ""
+    return string.lower(b), b
+end
+
+-- the guild rank index of a guildmate (nil when not found)
+local function rankOf(name)
+    local want = bkey(name)
+    if want == "" or not (GetNumGuildMembers and GetGuildRosterInfo) then return nil end
+    for i = 1, (tonumber((GetNumGuildMembers())) or 0) do
+        local ok, n, _, rankIndex = pcall(GetGuildRosterInfo, i)
+        if ok and type(n) == "string" and bkey(n) == want then return tonumber(rankIndex) end
+    end
+    return nil
+end
+function M.IsOfficer(name)
+    local r = rankOf(name)
+    return r ~= nil and r <= BONUS_MAX_RANK
+end
+function M.CanSetBonus()
+    if IsGuildLeader and IsGuildLeader() then return true end
+    local D = ns.Deaths
+    local me = (D and D.MyName and D.MyName()) or (UnitName and UnitName("player"))
+    return me ~= nil and M.IsOfficer(me)
+end
+
+function M.BonusFor(name)
+    local e = bstore()[(bkey(name))]
+    if not e then return 0, 0 end
+    return tonumber(e.len) or 0, tonumber(e.girth) or 0
+end
+
+local rawDongSize, rawGirthSize = M.DongSize, M.GirthSize
+local function boosted(raw, pct, top)
+    if raw == 67 or pct <= 0 then return raw end
+    local v = raw * (1 + pct / 100)
+    if raw < top then v = math.min(v, top) end     -- a normal roll stays normal; extremes keep their size plus the bonus
+    return v
+end
+function M.DongSize(name, hour, pool)
+    local raw = rawDongSize(name, hour, pool)
+    local len = M.BonusFor(name)
+    return boosted(raw, len, LEN_BAND_TOP)
+end
+function M.GirthSize(name, hour, pool)
+    local raw = rawGirthSize(name, hour, pool)
+    local _, g = M.BonusFor(name)
+    return boosted(raw, g, GIR_BAND_TOP)
+end
+
+local function applyItem(name, len, girth, ts)
+    local key, shown = bkey(name)
+    if key == "" then return false end
+    local st = bstore()
+    local old = st[key]
+    if old and (tonumber(old.t) or 0) >= ts then return false end
+    st[key] = { name = shown, len = len, girth = girth, t = ts }
+    return true
+end
+
+local function encodeItems(keys)
+    local st, parts = bstore(), {}
+    for _, k in ipairs(keys) do
+        local e = st[k]
+        if e then parts[#parts + 1] = string.format("%s:%d:%d:%d", ns.Esc(e.name or k), e.len or 0, e.girth or 0, e.t or 0) end
+    end
+    return table.concat(parts, ",")
+end
+
+local function sendBonus(keys)
+    if not (IsInGuild and IsInGuild()) or not ns.SendPayload then return end
+    local chunk = {}
+    local function flush()
+        if #chunk > 0 then pcall(ns.SendPayload, "C", "S;" .. encodeItems(chunk), "GUILD") chunk = {} end
+    end
+    for _, k in ipairs(keys) do
+        chunk[#chunk + 1] = k
+        if #chunk >= 5 then flush() end
+    end
+    flush()
+end
+
+-- officer: set a bonus. which = "length" | "girth" | "both"; pct 0 clears it
+function M.SetBonus(name, which, pct)
+    if not M.CanSetBonus() then ns.Print("Only an officer or the guild master can set a #dong bonus.") return false end
+    pct = tonumber(pct)
+    if not pct or pct < 0 or pct > BONUS_MAX_PCT then ns.Print("The bonus must be a percentage from 0 to " .. BONUS_MAX_PCT .. ".") return false end
+    pct = math.floor(pct + 0.5)
+    local key, shown = bkey(name)
+    if key == "" then ns.Print("Usage: /yrt dongbonus <name> length|girth|both <percent>") return false end
+    local len, gir = M.BonusFor(name)
+    if which == "length" or which == "both" then len = pct end
+    if which == "girth" or which == "both" then gir = pct end
+    local ts = nowTs()
+    local old = bstore()[key]
+    if old and (tonumber(old.t) or 0) >= ts then ts = (tonumber(old.t) or 0) + 1 end
+    bstore()[key] = { name = shown, len = len, girth = gir, t = ts }
+    mlog(string.format("bonus set for %s: length %d%%, girth %d%%", shown, len, gir))
+    sendBonus({ key })
+    ns.Print(string.format("%s now has a permanent bonus of +%d%% length and +%d%% girth.", shown, len, gir))
+    return true
+end
+
+function M.BonusList()
+    local keys = {}
+    for k, e in pairs(bstore()) do if (e.len or 0) > 0 or (e.girth or 0) > 0 then keys[#keys + 1] = k end end
+    table.sort(keys)
+    if #keys == 0 then ns.Print("No #dong bonuses set.") return end
+    ns.Print("#dong bonuses:")
+    for _, k in ipairs(keys) do
+        local e = bstore()[k]
+        ns.Print(string.format("  %s: +%d%% length, +%d%% girth", e.name or k, e.len or 0, e.girth or 0))
+    end
+end
+
+local lastBulk = -1e9
+ns.OnPayload.C = function(sender, channel, payload)
+    if channel ~= "GUILD" then return end
+    local op, rest = string.match(payload or "", "^(%a);?(.*)$")
+    if op == "S" then
+        if not M.IsOfficer(sender) then mlog("ignored a bonus list from " .. tostring(sender) .. ": not an officer") return end
+        lastBulk = (GetTime and GetTime()) or 0
+        local n = 0
+        for item in string.gmatch(rest or "", "[^,]+") do
+            local name, len, girth, ts = string.match(item, "^(.-):(%d+):(%d+):(%d+)$")
+            if name then
+                len, girth = math.min(tonumber(len), BONUS_MAX_PCT), math.min(tonumber(girth), BONUS_MAX_PCT)
+                if applyItem(ns.Unesc(name), len, girth, tonumber(ts)) then n = n + 1 end
+            end
+        end
+        if n > 0 then mlog(string.format("took %d bonus change(s) from %s", n, tostring(sender))) end
+    elseif op == "R" then
+        -- somebody wants the list: officers who hold it answer, after a random wait, unless another officer already did
+        if not M.CanSetBonus() then return end
+        local asked = (GetTime and GetTime()) or 0
+        local function answer()
+            if lastBulk >= asked then return end
+            local keys = {}
+            for k in pairs(bstore()) do keys[#keys + 1] = k end
+            table.sort(keys)
+            if #keys > 0 then mlog("sending the bonus list to the guild (" .. #keys .. ")") sendBonus(keys) end
+        end
+        if C_Timer and C_Timer.After then C_Timer.After(1 + math.random() * 6, answer) else answer() end
+    end
+end
+
+function M.AskBonuses()
+    if not (IsInGuild and IsInGuild()) or not ns.SendPayload then return end
+    pcall(ns.SendPayload, "C", "R", "GUILD")
+end
+
+if C_Timer and C_Timer.After then
+    local bf = CreateFrame("Frame")
+    local asked
+    bf:SetScript("OnEvent", function()
+        if asked then return end
+        asked = true
+        C_Timer.After(25, function()
+            M.AskBonuses()
+            -- an officer who logs in shares what they hold, so new bonuses reach people who were offline
+            if M.CanSetBonus() then
+                C_Timer.After(10, function()
+                    local keys = {}
+                    for k in pairs(bstore()) do keys[#keys + 1] = k end
+                    table.sort(keys)
+                    if #keys > 0 then sendBonus(keys) end
+                end)
+            end
+        end)
+    end)
+    pcall(bf.RegisterEvent, bf, "PLAYER_ENTERING_WORLD")
+end

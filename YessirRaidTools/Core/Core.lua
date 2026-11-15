@@ -305,6 +305,18 @@ SlashCmdList["YESSIRRAIDTOOLS"] = function(msg)
             ns.Print("Guild specs page override: " .. ((ns.db and ns.db.specsForce) and "on (shown even without officer rights)" or "off"))
         elseif a == "reset" then ns.Specs.Reset() ns.Print("Cleared the saved spec list.")
         else ns.ShowUI("specs") end
+    elseif cmd == "dongbonus" then
+        local M = ns.Meme
+        local a, b = string.match(rest, "^(%S*)%s*(.*)$")
+        a = string.lower(a or "")
+        if a == "" or a == "list" then M.BonusList()
+        elseif a == "sync" then M.AskBonuses() ns.Print("Asked the guild for the bonus list.")
+        else
+            local which, pct = string.match(string.lower(b or ""), "^(%a+)%s+(%d+%.?%d*)$")
+            if which == "remove" or (b or "") == "remove" then M.SetBonus(a, "both", 0)
+            elseif (which == "length" or which == "girth" or which == "both") and pct then M.SetBonus(a, which, pct)
+            else ns.Print("Usage: /yrt dongbonus <name> length|girth|both <percent>   (0 or 'remove' clears it)   |   /yrt dongbonus list") end
+        end
     elseif cmd == "logs" then
         local a, b = string.match(rest, "^(%S*)%s*(.*)$")
         ns.ShowLogs(a, string.lower(b or ""))
