@@ -2,6 +2,10 @@
 
 Newest first. Versions 0.5.7 and earlier were the first public builds.
 
+## Unreleased
+
+Officers and the guild master can give a character a permanent bonus to their #dong length and/or girth: `/yrt dongbonus <name> length|girth|both <percent>` (for example `/yrt dongbonus Bob both 5`), `/yrt dongbonus <name> remove`, and `/yrt dongbonus list`. Every addon applies the bonus when it measures that character, so whoever answers gets the same boosted size, and nothing about it appears in chat. The bonus is shared with the guild automatically, and is only accepted from officers.
+
 ## v1.4.6
 
 The Versions page can now check the whole guild: press Check guild (or type `/yrt version guild`) and everyone online with this version or newer answers with their version. It tells you if you need to update yourself. When the check finishes, every player who answered with an older version gets a popup near the top of their screen telling them to update (a private addon message, nothing appears in chat, and nobody is told twice within 30 minutes). Guildmates on an older build cannot answer, so they show as "no reply" until they update.
