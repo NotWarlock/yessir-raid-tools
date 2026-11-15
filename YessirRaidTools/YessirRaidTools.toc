@@ -42,6 +42,7 @@ Pages\PageProfiles.lua
 Pages\PageBuffs.lua
 Pages\PageMeme.lua
 Pages\PageSpecs.lua
+Pages\PageDongBonus.lua
 Pages\PageGroups.lua
 Pages\PageLoot.lua
 Pages\PageEncounters.lua

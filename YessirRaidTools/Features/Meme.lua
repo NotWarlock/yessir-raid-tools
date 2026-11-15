@@ -1306,6 +1306,8 @@ function M.SetBonus(name, which, pct)
     local key, shown = bkey(name)
     if key == "" then ns.Print("Usage: /yrt dongbonus <name> length|girth|both <percent>") return false end
     local len, gir = M.BonusFor(name)
+    local prev = bstore()[key]
+    if prev and prev.name and string.lower(prev.name) == key then shown = prev.name end
     if which == "length" or which == "both" then len = pct end
     if which == "girth" or which == "both" then gir = pct end
     local ts = nowTs()
@@ -1314,8 +1316,18 @@ function M.SetBonus(name, which, pct)
     bstore()[key] = { name = shown, len = len, girth = gir, t = ts }
     mlog(string.format("bonus set for %s: length %d%%, girth %d%%", shown, len, gir))
     sendBonus({ key })
+    if ns.RefreshDongBonus then ns.RefreshDongBonus() end
     ns.Print(string.format("%s now has a permanent bonus of +%d%% length and +%d%% girth.", shown, len, gir))
     return true
+end
+
+function M.BonusRows()
+    local rows = {}
+    for k, e in pairs(bstore()) do
+        if (e.len or 0) > 0 or (e.girth or 0) > 0 then rows[#rows + 1] = { key = k, name = e.name or k, len = e.len or 0, girth = e.girth or 0 } end
+    end
+    table.sort(rows, function(a, b) return a.name < b.name end)
+    return rows
 end
 
 function M.BonusList()
@@ -1345,7 +1357,7 @@ ns.OnPayload.C = function(sender, channel, payload)
                 if applyItem(ns.Unesc(name), len, girth, tonumber(ts)) then n = n + 1 end
             end
         end
-        if n > 0 then mlog(string.format("took %d bonus change(s) from %s", n, tostring(sender))) end
+        if n > 0 then mlog(string.format("took %d bonus change(s) from %s", n, tostring(sender))) if ns.RefreshDongBonus then ns.RefreshDongBonus() end end
     elseif op == "R" then
         -- somebody wants the list: officers who hold it answer, after a random wait, unless another officer already did
         if not M.CanSetBonus() then return end

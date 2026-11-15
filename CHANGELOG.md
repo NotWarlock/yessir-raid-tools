@@ -8,7 +8,7 @@ New Leadership page, "Guild specs" (`/yrt specs`), for officers and the guild ma
 
 The deaths leaderboard on the Meme page now lists every player who has died, not just the top ten (the page grows as the list does). Posting the board to guild chat still shows only the top five.
 
-Officers and the guild master can give a character a permanent bonus to their #dong length and/or girth: `/yrt dongbonus <name> length|girth|both <percent>` (for example `/yrt dongbonus Bob both 5`), `/yrt dongbonus <name> remove`, and `/yrt dongbonus list`. Every addon applies the bonus when it measures that character, so whoever answers gets the same boosted size, and nothing about it appears in chat. The bonus is shared with the guild automatically, and is only accepted from officers.
+Officers and the guild master can give a character a permanent bonus to their #dong length and/or girth. There is a new "Dong bonuses" page under Leadership (add, update and remove, plus a list of everyone with a bonus), and the same works by command: `/yrt dongbonus <name> length|girth|both <percent>` (for example `/yrt dongbonus Bob both 5`), `/yrt dongbonus <name> remove`, and `/yrt dongbonus list`. Every addon applies the bonus when it measures that character, so whoever answers gets the same boosted size, and nothing about it appears in chat. The bonus is shared with the guild automatically, and is only accepted from officers.
 
 ## v1.4.6
 

@@ -648,7 +648,7 @@ local function createFrame()
         { "Notes",    { "notes", "visual" } },
         { "Raid day", { "timers", "brez", "buffs", "gear", "loot", "fights" } },
         { "Extras",   { "addons", "meme" } },
-        { "Leadership", { "specs" } },
+        { "Leadership", { "specs", "dongbonus" } },
         { "Additional", { "versions", "profiles", "settings" } },
     }
     local byKey, placed = {}, {}
