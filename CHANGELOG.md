@@ -2,7 +2,7 @@
 
 Newest first. Versions 0.5.7 and earlier were the first public builds.
 
-## Unreleased
+## v1.5.0
 
 Battlegrounds no longer count as deaths. The death sound is silent while you are inside a battleground (the Test sound button still plays it). A death inside a battleground is not announced, not roasted and not counted, and the leaderboard total is now the Statistics page "Total deaths" minus the "Deaths in <battleground>" statistics (45 total with 7 in Warsong Gulch shows 38). `/yrt deaths stat` shows the breakdown. This also stops the pile of late roasts people got when they left a battleground and their addon had missed the first one during the loading screen.
 
