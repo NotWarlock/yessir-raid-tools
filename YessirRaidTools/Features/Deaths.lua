@@ -263,12 +263,86 @@ end
 
 -- Total deaths as the game's Statistics page counts them. Id 60 is "Total deaths" on Classic-style clients; change it
 -- with db.deathStatId if Forever uses another. Returns nil when the game gives no number.
-function D.ReadStat()
+function D.ReadStatRaw()
     if not GetStatistic then return nil end
     local ok, v = pcall(GetStatistic, (db().deathStatId or 60))
     if not ok or v == nil then return nil end
     local n = tonumber((string.gsub(tostring(v), "[,%s%.]", "")))
     return n
+end
+
+-- Deaths inside battlegrounds do not count. The Statistics page has Deaths > Battlegrounds ("Deaths in Warsong Gulch" and so
+-- on); those statistics are found by name once and added up. db.deathBgStatIds (a list of statistic ids) overrides the search.
+local bgCache, bgCacheAt
+local function findBgStats()
+    local list = {}
+    local custom = db().deathBgStatIds
+    if type(custom) == "table" and #custom > 0 then
+        for _, id in ipairs(custom) do list[#list + 1] = { id = id, name = "statistic " .. tostring(id) } end
+        return list
+    end
+    if not (GetStatisticsCategoryList and GetCategoryInfo and GetCategoryNumAchievements and GetAchievementInfo) then return list end
+    local ok, cats = pcall(GetStatisticsCategoryList)
+    if not ok or type(cats) ~= "table" then return list end
+    local info, deathsId = {}, nil
+    for _, id in ipairs(cats) do
+        local ok2, title, parent = pcall(GetCategoryInfo, id)
+        if ok2 and type(title) == "string" then
+            info[id] = { title = title, parent = tonumber(parent) or -1 }
+            if title == "Deaths" and info[id].parent <= 0 then deathsId = id end
+        end
+    end
+    if not deathsId then return list end
+    local function under(id)
+        for _ = 1, 6 do
+            local i = info[id]
+            if not i then return false end
+            if i.parent == deathsId then return true end
+            id = i.parent
+        end
+        return false
+    end
+    for id, i in pairs(info) do
+        if string.find(string.lower(i.title), "battleground", 1, true) and under(id) then
+            local okn, n = pcall(GetCategoryNumAchievements, id)
+            for idx = 1, (okn and tonumber(n)) or 0 do
+                local oka, sid, name = pcall(GetAchievementInfo, id, idx)
+                if oka and sid and type(name) == "string" and string.find(name, "^Deaths in ") then list[#list + 1] = { id = sid, name = name } end
+            end
+        end
+    end
+    table.sort(list, function(a, b) return a.name < b.name end)
+    return list
+end
+
+function D.ResetBgCache() bgCache, bgCacheAt = nil, nil end
+
+function D.BgStats()
+    local t = now()
+    if bgCache and (#bgCache > 0 or (bgCacheAt and t - bgCacheAt < 60)) then return bgCache end
+    bgCache, bgCacheAt = findBgStats(), t
+    return bgCache
+end
+
+-- deaths inside battlegrounds, from the Statistics page; also returns the per-battleground detail
+function D.ReadBgDeaths()
+    local total, detail = 0, {}
+    if not GetStatistic then return 0, detail end
+    for _, st in ipairs(D.BgStats()) do
+        local ok, v = pcall(GetStatistic, st.id)
+        local n = (ok and v ~= nil) and tonumber((string.gsub(tostring(v), "[,%s]", ""))) or 0
+        total = total + n
+        detail[#detail + 1] = { name = st.name, id = st.id, n = n }
+    end
+    return total, detail
+end
+
+-- the number the leaderboard uses: total deaths minus deaths inside battlegrounds
+function D.ReadStat()
+    local raw = D.ReadStatRaw()
+    if not raw then return nil end
+    local bg = D.ReadBgDeaths()
+    return math.max(0, raw - bg)
 end
 
 -- What the leaderboard shows: the stats-page total when we know it, else deaths seen by the addon.
@@ -435,8 +509,32 @@ function D.PlayFile(path)
     return ok and willPlay ~= false
 end
 
+local BG_ZONES = { "warsong gulch", "arathi basin", "alterac valley", "eye of the storm", "strand of the ancients", "isle of conquest",
+    "twin peaks", "the battle for gilneas", "battle for gilneas", "silvershard mines", "temple of kotmogu", "deepwind gorge",
+    "seething shore", "darkspear islands" }
+function D.IsBgZone(zone)
+    local z = string.lower(tostring(zone or ""))
+    if z == "" then return false end
+    for _, n in ipairs(BG_ZONES) do if z == n then return true end end
+    return false
+end
+
+-- am I inside a battleground right now?
+function D.InBattleground()
+    if C_PvP and C_PvP.IsBattleground then
+        local ok, r = pcall(C_PvP.IsBattleground)
+        if ok and r then return true end
+    end
+    if IsInInstance then
+        local ok, inInst, kind = pcall(IsInInstance)
+        if ok and kind == "pvp" then return true end
+    end
+    return D.IsBgZone(GetZoneText and GetZoneText() or "")
+end
+
 function D.PlaySound(force)
     if not ((D.SoundOn() or force) and PlaySoundFile) then dlog("sound skipped: sound is off") return end
+    if not force and D.InBattleground() then dlog("sound skipped: I am in a battleground") return end
     local t = now()
     if t - lastSound < 3 and not force then dlog("sound skipped: one played in the last 3 seconds") return end
     lastSound = t
@@ -611,6 +709,7 @@ end
 function D.Record(name, class, level, zone, isSelf, fake)
     dlog("recording death of " .. tostring(name) .. (isSelf and " (me)" or "") .. (fake and " (test)" or ""))
     if not name or name == "" then return end
+    if not fake and D.IsBgZone(zone) then dlog("ignored " .. name .. ": died in a battleground (" .. tostring(zone) .. "), battleground deaths do not count") return end
     local key = string.lower(name)
     local t = now()
     if not fake then
@@ -745,6 +844,7 @@ function D.OnOwnDeath()
     local class = select(2, UnitClass("player"))
     local level = (UnitLevel and UnitLevel("player")) or 0
     local zone = string.gsub((GetZoneText and GetZoneText()) or "", "[;~]", ",")
+    if D.InBattleground() or D.IsBgZone(zone) then dlog("I died in a battleground (" .. tostring(zone) .. "): not announced and not counted") return end
     D.Record(name, class, level, zone, true, false)
     -- keep my own last death in my saved data, so it can be shared again after a reload or when the board is rebuilt
     if ns.db then ns.db.lastDeath = { zone = zone, level = level, t = (time and time()) or 0 } end
@@ -790,8 +890,21 @@ ns.OnPayload.S = function(sender, channel, payload)
 end
 
 function D.PrintStat()
-    local v = D.ReadStat()
-    ns.Print(string.format("Total deaths from the Statistics page (id %d): %s", db().deathStatId or 60, v and tostring(v) or "not available. Tell me which statistic id Forever uses."))
+    D.ResetBgCache()
+    local raw = D.ReadStatRaw()
+    if not raw then
+        ns.Print(string.format("Total deaths from the Statistics page (id %d): not available. Tell me which statistic id Forever uses.", db().deathStatId or 60))
+        return
+    end
+    local bg, detail = D.ReadBgDeaths()
+    ns.Print(string.format("Total deaths on the Statistics page (id %d): %d", db().deathStatId or 60, raw))
+    if #detail == 0 then
+        ns.Print("  Battleground deaths: no battleground statistics found, so nothing is subtracted.")
+    else
+        for _, d in ipairs(detail) do ns.Print(string.format("  %s (id %s): %d", d.name, tostring(d.id), d.n)) end
+        ns.Print(string.format("  Battleground deaths: %d", bg))
+    end
+    ns.Print(string.format("Counted on the leaderboard: %d", math.max(0, raw - bg)))
 end
 
 ns.OnPayload.D = function(sender, channel, payload)

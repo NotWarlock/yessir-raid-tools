@@ -4,6 +4,8 @@ Newest first. Versions 0.5.7 and earlier were the first public builds.
 
 ## Unreleased
 
+Battlegrounds no longer count as deaths. The death sound is silent while you are inside a battleground (the Test sound button still plays it). A death inside a battleground is not announced, not roasted and not counted, and the leaderboard total is now the Statistics page "Total deaths" minus the "Deaths in <battleground>" statistics (45 total with 7 in Warsong Gulch shows 38). `/yrt deaths stat` shows the breakdown. This also stops the pile of late roasts people got when they left a battleground and their addon had missed the first one during the loading screen.
+
 New Leadership page, "Guild specs" (`/yrt specs`), for officers and the guild master. It lists the guild roster with character name, level, rank, class, main spec and secondary spec, and has a Copy list button that gives tab-separated text you can paste into a spreadsheet. The main spec is the one whose best talent tree has the most points; the other talent set is the secondary. Specs come from your own character, from inspecting your group (Inspect my group), and from asking the guild (Ask guild for specs): guildmates running the addon answer privately to you, and they can switch sharing off on the page. Guildmates without the addon who are not in your group cannot be read, and show blank. `/yrt specs debug` prints what the game's talent API returns, and `/yrt logs specs` shows the activity.
 
 The deaths leaderboard on the Meme page now lists every player who has died, not just the top ten (the page grows as the list does). Posting the board to guild chat still shows only the top five.
