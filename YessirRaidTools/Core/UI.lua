@@ -684,7 +684,7 @@ local function createFrame()
 
     local ver = W.Text(f, 10, C.dim)
     ver:SetPoint("BOTTOMLEFT", 18, 34)
-    ver:SetText("v" .. tostring(ns.version or "1.5.0") .. " test-brez-1")
+    ver:SetText("v" .. tostring(ns.version or "1.5.0") .. " test-combo-1")
     local cmds = W.Text(f, 10, C.dim)
     cmds:SetPoint("BOTTOMLEFT", 18, 18)
     cmds:SetText("/yrt   /yessir")

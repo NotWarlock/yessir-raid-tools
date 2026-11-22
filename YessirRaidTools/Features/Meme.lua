@@ -282,8 +282,13 @@ function M.Preload67()
     if C_Timer and C_Timer.After then C_Timer.After(1.5, function() if not flash67.playing then flash67:Hide() end end) end
 end
 
+local lastFlashAt = -1e9
 function M.Flash67(force)
     if (not force and not M.FlashOn()) or not CreateFrame or not UIParent then return end
+    local t = (GetTime and GetTime()) or 0
+    -- the same 67 can reach me three ways (the chat line, the hidden addon message, a /roll message): play it once
+    if not force and t - lastFlashAt < 6 then return end
+    lastFlashAt = t
     local base = build67()
     if flash67.shown and flash67.frames[flash67.shown] then flash67.frames[flash67.shown]:SetAlpha(0) end
     flash67.frames[1]:SetAlpha(1)
@@ -616,6 +621,7 @@ end
 
 function M.OnGuildChat(text, sender)
     if type(text) ~= "string" then return end
+    if type(issecretvalue) == "function" and issecretvalue(text) then return end   -- the game hides chat text during some fights
     local t = (GetTime and GetTime()) or 0
     local low = string.lower(text)
     -- somebody's addon posted the virgin list: the guild-wide cooldown starts now
@@ -691,7 +697,10 @@ function M.OnGuildChat(text, sender)
         dongAnswered[key] = now
         mlog("#dong: answering " .. base)
         local D = ns.Deaths
-        sayGuild(kind.line(base, D and D.MyName and D.MyName() or nil))
+        local line = kind.line(base, D and D.MyName and D.MyName() or nil)
+        -- a 67: also tell every addon directly, so the popup plays even for players whose game hides the chat text (in combat)
+        if string.find(line, SIX_SEVEN_TAG, 1, true) and ns.SendPayload then pcall(ns.SendPayload, "W", "67", "GUILD", nil, true) end
+        sayGuild(line)
     end
     respondLater = respond
     -- a tiny random delay before answering, then look again: if two addons both thought they had won, the second one
@@ -715,14 +724,41 @@ function M.OnGuildChat(text, sender)
     if C_Timer and C_Timer.After then C_Timer.After(DONG_WINDOW, decide) else decide() end
 end
 
+ns.OnPayload.W = function(sender, channel, payload)
+    if channel ~= "GUILD" or payload ~= "67" then return end
+    mlog("67 announced by " .. tostring(sender) .. " (addon message)")
+    M.Flash67()
+end
+
+-- Anyone who rolls exactly 67 on a plain /roll (1-100) sets the popup off for everybody who sees the roll message.
+local ROLL_PATTERN
+do
+    local rp = (type(RANDOM_ROLL_RESULT) == "string" and RANDOM_ROLL_RESULT) or "%s rolls %d (%d-%d)"
+    rp = string.gsub(rp, "[%(%)%.%+%-%*%?%[%]%^%$]", "%%%0")
+    rp = string.gsub(rp, "%%s", "(.+)")
+    rp = string.gsub(rp, "%%d", "(%%d+)")
+    ROLL_PATTERN = "^" .. rp .. "$"
+end
+function M.OnSystemMessage(text)
+    if type(text) ~= "string" then return end
+    if type(issecretvalue) == "function" and issecretvalue(text) then return end
+    local who, roll, lo, hi = string.match(text, ROLL_PATTERN)
+    if tonumber(roll) == 67 and tonumber(lo) == 1 and tonumber(hi) == 100 then
+        mlog("67 rolled by " .. tostring(who))
+        M.Flash67()
+    end
+end
+
 local gf = CreateFrame("Frame")
 gf:SetScript("OnEvent", function(_, event, ...)
     if event == "CHAT_MSG_GUILD" then M.OnGuildChat(...)
+    elseif event == "CHAT_MSG_SYSTEM" then M.OnSystemMessage(...)
     elseif event == "PLAYER_ENTERING_WORLD" then
         if C_Timer and C_Timer.After and not M._pre then M._pre = true C_Timer.After(8, M.Preload67) end
     elseif event == "TIME_PLAYED_MSG" then M.OnTimePlayed(...) end
 end)
 pcall(gf.RegisterEvent, gf, "CHAT_MSG_GUILD")
+pcall(gf.RegisterEvent, gf, "CHAT_MSG_SYSTEM")
 pcall(gf.RegisterEvent, gf, "PLAYER_ENTERING_WORLD")
 pcall(gf.RegisterEvent, gf, "TIME_PLAYED_MSG")
 function M.RefreshRoster()
