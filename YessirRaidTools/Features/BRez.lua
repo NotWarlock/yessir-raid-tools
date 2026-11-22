@@ -19,6 +19,13 @@ local function db() return ns.db or {} end
 function B.ShowOn() return db().brezShow ~= false end
 function B.Locked() return db().brezLock == true end
 function B.RaidOnly() return db().brezRaidOnly == true end
+-- where the druid names go: "hidden", "bottom" (under the icon, the default), "right", "left" or "top"
+local NAME_MODES = { hidden = true, bottom = true, right = true, left = true, top = true }
+function B.NamesMode()
+    local m = db().brezNames
+    return NAME_MODES[m] and m or "bottom"
+end
+function B.CallOn() return db().brezCall ~= false end
 
 local function secret(v) return issecretvalue and issecretvalue(v) end
 
@@ -84,9 +91,9 @@ function B.Rows()
                 if l then left = l end
             end
             if c.online == false then
-                out[#out + 1] = { name = c.display, class = c.class, spell = s.name, state = "offline", left = 0 }
+                out[#out + 1] = { name = c.display, key = c.name, unit = c.unit, class = c.class, spell = s.name, state = "offline", left = 0 }
             else
-                out[#out + 1] = { name = c.display, class = c.class, spell = s.name, state = left > 0 and "cd" or "ready", left = left }
+                out[#out + 1] = { name = c.display, key = c.name, unit = c.unit, class = c.class, spell = s.name, state = left > 0 and "cd" or "ready", left = left }
             end
         end
     end
@@ -116,6 +123,27 @@ local function spellIcon()
     return tex
 end
 
+-- puts the names where the setting says (and hides them when it says hidden)
+local function applyNames(f)
+    local mode = B.NamesMode()
+    if f.namesMode == mode then return end
+    f.namesMode = mode
+    local n = f.names
+    n:ClearAllPoints()
+    if mode == "hidden" then n:Hide() return end
+    n:Show()
+    if mode == "right" then
+        n:SetPoint("LEFT", f, "RIGHT", 5, 0) n:SetJustifyH("LEFT") n:SetJustifyV("MIDDLE")
+    elseif mode == "left" then
+        n:SetPoint("RIGHT", f, "LEFT", -5, 0) n:SetJustifyH("RIGHT") n:SetJustifyV("MIDDLE")
+    elseif mode == "top" then
+        n:SetPoint("BOTTOM", f, "TOP", 0, 3) n:SetJustifyH("CENTER") n:SetJustifyV("BOTTOM")
+    else
+        n:SetPoint("TOP", f, "BOTTOM", 0, -3) n:SetJustifyH("CENTER") n:SetJustifyV("TOP")
+    end
+end
+B.ApplyNames = function() if frame then applyNames(frame) end end
+
 local function applySize(f, size)
     f:SetSize(size, size)
     f.names:SetFont(ns.W.FONT, math.max(9, math.min(18, math.floor(size * 0.26 + 0.5))), "OUTLINE")
@@ -131,7 +159,11 @@ local function build()
     f:EnableMouse(true)
     f:SetClampedToScreen(true)
     f:RegisterForDrag("LeftButton")
-    f:SetScript("OnDragStart", function() if not B.Locked() then f:StartMoving() end end)
+    f:SetScript("OnMouseDown", function() f.dragged = false end)
+    f:SetScript("OnMouseUp", function(_, button)
+        if button == "LeftButton" and not f.dragged then B.CallNext() end
+    end)
+    f:SetScript("OnDragStart", function() if not B.Locked() then f.dragged = true f:StartMoving() end end)
     f:SetScript("OnDragStop", function()
         f:StopMovingOrSizing()
         local point, _, relPoint, x, y = f:GetPoint()
@@ -146,9 +178,7 @@ local function build()
     f.count:SetPoint("BOTTOMRIGHT", -3, 3)
     f.count:SetJustifyH("RIGHT")
     f.names = W.Text(f, 11, C.text, "OUTLINE")
-    f.names:SetPoint("TOP", f, "BOTTOM", 0, -3)
-    f.names:SetJustifyH("CENTER")
-    f.names:SetJustifyV("TOP")
+    applyNames(f)
     -- resize grip (bottom right of the icon, only while unlocked)
     local grip = CreateFrame("Button", nil, f)
     grip:SetSize(14, 14)
@@ -194,6 +224,7 @@ local function build()
                 GameTooltip:AddDoubleLine(r.name, st, 1, 1, 1, r.state == "ready" and 0.25 or 1, r.state == "ready" and 0.85 or 0.4, r.state == "ready" and 0.45 or 0.35)
             end
         end
+        GameTooltip:AddLine("Click: call the next druid for the battle res.", 0.5, 0.8, 1)
         if not B.Locked() then GameTooltip:AddLine("Drag to move. Drag the corner to resize.", 0.5, 0.5, 0.5) end
         GameTooltip:Show()
     end)
@@ -218,6 +249,138 @@ function B.ResetPosition()
     B.Repaint()
 end
 
+-- ------------------------------------------------------------------ calling the next druid
+-- Order: Restoration, Balance (moonkin), a caster-form druid whose spec is unknown, Feral in cat form, Feral in bear form.
+local KIND_RANK = { resto = 1, moonkin = 2, caster = 3, cat = 4, bear = 5, other = 6 }
+local KIND_LABEL = { resto = "Restoration", moonkin = "Balance", caster = "caster form", cat = "Feral (cat)", bear = "Feral (bear)", other = "druid" }
+
+function B.KindOf(row)
+    local unit = row.unit
+    local ptype
+    if unit and UnitPowerType then
+        local ok, p = pcall(UnitPowerType, unit)
+        if ok and not secret(p) and type(p) == "number" then ptype = p end
+    end
+    local spec
+    local e = ns.db and ns.db.specs and row.key and ns.db.specs[row.key]
+    if e and e.main and type(e.main.spec) == "string" then spec = string.lower(e.main.spec) end
+    if spec then
+        if string.find(spec, "restoration", 1, true) then return "resto" end
+        if string.find(spec, "balance", 1, true) then return "moonkin" end
+        if string.find(spec, "guardian", 1, true) then return "bear" end
+        if string.find(spec, "feral", 1, true) then return ptype == 1 and "bear" or "cat" end
+    end
+    local role
+    if unit and UnitGroupRolesAssigned then
+        local ok, r = pcall(UnitGroupRolesAssigned, unit)
+        if ok and not secret(r) then role = r end
+    end
+    if role == "HEALER" then return "resto" end
+    if role == "TANK" then return "bear" end
+    if ptype == 8 then return "moonkin" end
+    if ptype == 3 then return "cat" end
+    if ptype == 1 then return "bear" end
+    if ptype == 0 then return "caster" end
+    return "other"
+end
+
+-- the druid who should battle res next, or nil
+function B.NextDruid()
+    local best, bestRank
+    for _, r in ipairs(B.Rows()) do
+        local dead = false
+        if r.unit and UnitIsDeadOrGhost then
+            local ok, d = pcall(UnitIsDeadOrGhost, r.unit)
+            dead = ok and not secret(d) and d == true
+        end
+        if r.state == "ready" and not dead then
+            local kind = B.KindOf(r)
+            local rank = KIND_RANK[kind] or 6
+            if not best or rank < bestRank or (rank == bestRank and r.name < best.name) then best, bestRank = r, rank end
+            r.kind = kind
+        end
+    end
+    if best then best.kind = B.KindOf(best) end
+    return best
+end
+
+-- big text in the middle of the screen
+local callFrame
+function B.Flash(title, sub, seconds)
+    if not CreateFrame or not UIParent then return end
+    if not callFrame then
+        local cf = CreateFrame("Frame", "YessirRaidToolsBRezCall", UIParent)
+        cf:SetFrameStrata("FULLSCREEN_DIALOG")
+        cf:SetSize(900, 110)
+        cf:SetPoint("CENTER", UIParent, "CENTER", 0, 170)
+        cf.title = cf:CreateFontString(nil, "OVERLAY")
+        cf.title:SetFont(ns.W.FONT, 38, "OUTLINE")
+        cf.title:SetPoint("TOP", 0, 0)
+        cf.sub = cf:CreateFontString(nil, "OVERLAY")
+        cf.sub:SetFont(ns.W.FONT, 20, "OUTLINE")
+        cf.sub:SetPoint("TOP", cf.title, "BOTTOM", 0, -6)
+        cf:Hide()
+        cf:SetScript("OnUpdate", function(self, elapsed)
+            self.t = (self.t or 0) + (elapsed or 0)
+            if self.t >= self.dur then self:Hide() return end
+            local a = 0.6 + 0.4 * math.abs(math.sin(self.t * 6))
+            local left = self.dur - self.t
+            if left < 0.7 then a = a * (left / 0.7) end
+            self:SetAlpha(a)
+        end)
+        callFrame = cf
+    end
+    callFrame.title:SetText(title or "")
+    callFrame.sub:SetText(sub or "")
+    callFrame.t, callFrame.dur = 0, seconds or 4
+    callFrame:SetAlpha(1)
+    callFrame:Show()
+end
+
+local lastCall = -1e9
+function B.CallNext()
+    local t = now()
+    if t - lastCall < 3 then return end
+    lastCall = t
+    local d = B.NextDruid()
+    if not d then
+        if ns.Print then ns.Print("No druid has Rebirth ready right now.") end
+        B.Flash("|cffff6060No battle res available|r", "", 2.5)
+        return
+    end
+    local hex = (ns.ClassHex and ns.ClassHex(d.class)) or "ff7d0a"
+    local me = (ns.Deaths and ns.Deaths.MyName and ns.Deaths.MyName()) or (UnitName and UnitName("player")) or "?"
+    local mine = d.unit == "player" or (d.unit and UnitIsUnit and UnitIsUnit(d.unit, "player"))
+    if mine then
+        B.Flash("|cff40ff70YOU ARE NEXT FOR BATTLE REZ!|r", "Rebirth is ready", 4)
+        return
+    end
+    B.Flash("Battle res: |cff" .. hex .. d.name .. "|r", "calling them now (" .. (KIND_LABEL[d.kind] or "druid") .. ")", 3)
+    local target = (GetUnitName and d.unit and GetUnitName(d.unit, true)) or d.name
+    if ns.SendPayload then
+        local ok = ns.SendPayload("R", "1;" .. ns.Esc(me), "WHISPER", target, true)
+        if ok == false and ns.Print then ns.Print("Could not reach " .. d.name .. " right now.") end
+    end
+end
+
+-- Somebody in my group clicked the tracker and I am the next druid.
+local lastShown = -1e9
+ns.OnPayload.R = function(sender, channel, payload)
+    if channel ~= "WHISPER" or not B.CallOn() then return end
+    local who = string.match(payload or "", "^1;(.*)$")
+    if not who then return end
+    local key = string.lower(ns.BaseName and ns.BaseName(sender) or sender)
+    local inGroup = false
+    for _, c in ipairs(ns.ReadGroup()) do if c.name == key then inGroup = true break end end
+    if not inGroup then return end
+    local t = now()
+    if t - lastShown < 5 then return end
+    lastShown = t
+    who = ns.Unesc(who)
+    if #who > 40 then who = string.sub(who, 1, 40) end
+    B.Flash("|cff40ff70YOU ARE NEXT FOR BATTLE REZ!|r", "called by " .. who, 4)
+end
+
 local ticker, startTicker, stopTicker
 function B.Repaint()
     if not ns.W then return end
@@ -240,7 +403,8 @@ function B.Repaint()
     local canCast = #ready > 0 or (pool and pool.cur > 0)
     frame.icon:SetDesaturated(not canCast)               -- grey when no druid can res right now (or no druids at all)
     frame.icon:SetVertexColor(canCast and 1 or 0.7, canCast and 1 or 0.7, canCast and 1 or 0.7)
-    frame.names:SetText(table.concat(ready, "\n"))
+    applyNames(frame)
+    frame.names:SetText(B.NamesMode() == "hidden" and "" or table.concat(ready, "\n"))
     local ct = ""
     if pool then ct = pool.cur .. "/" .. pool.max
     elseif #ready > 1 then ct = tostring(#ready)
