@@ -12,7 +12,12 @@ local function safe(v)
     if type(issecretvalue) == "function" and issecretvalue(v) then return nil end
     return v
 end
-local function slog(msg) if ns.LogTo then ns.LogTo("specs", msg) end end
+local function slog(msg)
+    if not ns.LogTo then return end
+    msg = tostring(msg)
+    while #msg > 230 do ns.LogTo("specs", string.sub(msg, 1, 230)) msg = "  ..." .. string.sub(msg, 231) end
+    ns.LogTo("specs", msg)
+end
 S.Log = slog
 local function nowT() return (time and time()) or 0 end
 local function after(d, f) if C_Timer and C_Timer.After then C_Timer.After(d, f) else f() end end
@@ -47,6 +52,31 @@ local function isClassName(name)
 end
 S.IsClassName = isClassName
 
+-- try a global function, then the same name inside C_SpecializationInfo
+local function fnNamed(name)
+    if type(_G[name]) == "function" then return _G[name] end
+    local c = _G.C_SpecializationInfo
+    if type(c) == "table" and type(c[name]) == "function" then return c[name] end
+    return nil
+end
+
+-- spec name for a specialization id (the first text answer that is not a class name)
+local function specNameFor(id)
+    for _, fname in ipairs({ "GetSpecializationNameForSpecID", "GetSpecializationInfoByID" }) do
+        local f = fnNamed(fname)
+        if f then
+            local r = { pcall(f, id) }
+            if r[1] then
+                for i = 2, math.min(#r, 4) do
+                    local v = safe(r[i])
+                    if type(v) == "string" and v ~= "" and not isClassName(v) then return v end
+                end
+            end
+        end
+    end
+    return nil
+end
+
 -- Everything the talent calls return, as text, for the log (so a build can be fixed from what this client really answers).
 local function rawDump(inspect, unit)
     local out = {}
@@ -75,6 +105,23 @@ local function rawDump(inspect, unit)
         add("GetSpecialization=" .. tostring(ok and safe(idx) or "error"))
         if ok and safe(idx) and type(GetSpecializationInfo) == "function" then
             add(" GetSpecializationInfo: " .. (select(2, pcall(function() return vals(GetSpecializationInfo(idx)) end)) or "error"))
+        end
+    end
+    for _, tname in ipairs({ "C_SpecializationInfo", "C_ClassTalents", "C_Traits" }) do
+        local t = _G[tname]
+        if type(t) == "table" then
+            local names = {}
+            for k, v in pairs(t) do if type(v) == "function" then names[#names + 1] = tostring(k) end end
+            table.sort(names)
+            add(tname .. ": " .. table.concat(names, ","))
+        else add(tname .. ": missing") end
+    end
+    if inspect and unit then
+        local gi = fnNamed("GetInspectSpecialization")
+        if gi then
+            local ok, id = pcall(gi, unit)
+            add("inspect spec id via " .. (type(_G.GetInspectSpecialization) == "function" and "global" or "C_SpecializationInfo") .. "=" .. tostring(ok and safe(id) or "error"))
+            if ok and safe(id) then add("name for that id: " .. tostring(specNameFor(id))) end
         end
     end
     return table.concat(out, " ; ")
@@ -128,11 +175,21 @@ function S.ReadOwn()
         groups[g] = ok and grp or nil
     end
     -- modern fallback: a spec name without points
-    if not groups[1] and not groups[2] and type(GetSpecialization) == "function" and type(GetSpecializationInfo) == "function" then
-        local ok, idx = pcall(GetSpecialization)
-        if ok and idx then
-            local ok2, _, name = pcall(GetSpecializationInfo, idx)
-            if ok2 and safe(name) and not isClassName(safe(name)) then groups[active] = { tabs = {}, spec = safe(name), best = 0, text = "" } end
+    if not groups[1] and not groups[2] then
+        local gs, gi = fnNamed("GetSpecialization"), fnNamed("GetSpecializationInfo")
+        if gs and gi then
+            local ok, idx = pcall(gs)
+            if ok and safe(idx) then
+                local r = { pcall(gi, idx) }
+                local name
+                if r[1] then
+                    for i = 2, math.min(#r, 4) do
+                        local v = safe(r[i])
+                        if type(v) == "string" and v ~= "" and not isClassName(v) then name = v break end
+                    end
+                end
+                if name then groups[active] = { tabs = {}, spec = name, best = 0, text = "" } end
+            end
         end
     end
     return groups, active
@@ -145,11 +202,14 @@ function S.ReadInspected(unit)
         local ok, grp = pcall(readGroup, true, g)
         groups[g] = ok and grp or nil
     end
-    if not groups[1] and not groups[2] and type(GetInspectSpecialization) == "function" and type(GetSpecializationInfoByID) == "function" then
-        local ok, id = pcall(GetInspectSpecialization, unit)
-        if ok and safe(id) and id ~= 0 then
-            local ok2, _, name = pcall(GetSpecializationInfoByID, id)
-            if ok2 and safe(name) and not isClassName(safe(name)) then groups[1] = { tabs = {}, spec = safe(name), best = 0, text = "" } end
+    if not groups[1] and not groups[2] then
+        local gi = fnNamed("GetInspectSpecialization")
+        if gi then
+            local ok, id = pcall(gi, unit)
+            if ok and safe(id) and id ~= 0 then
+                local name = specNameFor(id)
+                if name then groups[1] = { tabs = {}, spec = name, best = 0, text = "" } end
+            end
         end
     end
     return groups, active
@@ -366,7 +426,9 @@ local nextOne
 local function finish(ok, groups, active)
     local c = current
     current = nil
-    if c and ok then S.Save(c.entry.display, groups, active, "inspect") end
+    if c and ok then
+        if S.Save(c.entry.display, groups, active, "inspect") then S.scanOk = (S.scanOk or 0) + 1 end
+    end
     if c and not ok then slog("inspect of " .. tostring(c.entry.display) .. " gave nothing (" .. tostring(c.why or "no data") .. ")") end
     changed()
     nextOne()
@@ -375,7 +437,14 @@ end
 nextOne = function()
     if current then return end
     local entry = table.remove(queue, 1)
-    if not entry then S.scanning = false changed() return end
+    if not entry then
+        S.scanning = false
+        slog(string.format("scan finished: %d of %d readable", S.scanOk or 0, S.scanTotal or 0))
+        if (S.scanOk or 0) == 0 then ns.Print("Inspect my group: the game gave no usable spec data. Run /yrt logs specs and send it to the addon author.")
+        else ns.Print(string.format("Inspect my group: %d of %d specs read.", S.scanOk, S.scanTotal or 0)) end
+        changed()
+        return
+    end
     local unit = entry.unit
     if not unit or not (UnitExists and safe(UnitExists(unit))) then slog("skipped " .. tostring(entry.display) .. ": not available") return nextOne() end
     if UnitIsUnit and UnitIsUnit(unit, "player") then S.ReadMine() return nextOne() end
@@ -431,6 +500,19 @@ function S.InspectGroup()
     end
     if n == 0 then ns.Print("Nobody in your group to inspect.") return 0 end
     S.scanning = true
+    S.scanOk, S.scanTotal = 0, n
+    S.scanId = (S.scanId or 0) + 1
+    local myScan = S.scanId
+    -- never hang: whatever happens, the scan is over after a fixed time
+    after(n * 7 + 6, function()
+        if S.scanning and S.scanId == myScan then
+            slog("scan stopped: it took too long")
+            queue, current = {}, nil
+            if ClearInspectPlayer then pcall(ClearInspectPlayer) end
+            S.scanning = false
+            changed()
+        end
+    end)
     slog("inspecting " .. n .. " group members")
     changed()
     nextOne()
