@@ -60,21 +60,56 @@ local function fnNamed(name)
     return nil
 end
 
--- spec name for a specialization id (the first text answer that is not a class name)
+-- the first value in an answer that looks like a spec name (short text, not a class name); answers can also be tables
+local function pickName(r, from)
+    for i = from or 1, math.min(#r, 6) do
+        local v = safe(r[i])
+        if type(v) == "table" then v = safe(v.name) or safe(v.specName) end
+        if type(v) == "string" and v ~= "" and #v <= 32 and not isClassName(v) then return v end
+    end
+    return nil
+end
+
+-- spec name for a specialization id
 local function specNameFor(id)
-    for _, fname in ipairs({ "GetSpecializationNameForSpecID", "GetSpecializationInfoByID" }) do
+    for _, fname in ipairs({ "GetSpecializationNameForSpecID", "GetSpecializationInfoByID", "GetSpecializationInfoForSpecID" }) do
         local f = fnNamed(fname)
         if f then
             local r = { pcall(f, id) }
             if r[1] then
-                for i = 2, math.min(#r, 4) do
-                    local v = safe(r[i])
-                    if type(v) == "string" and v ~= "" and not isClassName(v) then return v end
+                local n = pickName(r, 2)
+                if n then return n end
+            end
+        end
+    end
+    -- walk the class's specializations and match the id
+    local classOf, count, byClass = fnNamed("GetClassIDFromSpecID"), fnNamed("GetNumSpecializationsForClassID"), fnNamed("GetSpecializationInfoForClassID")
+    if classOf and count and byClass then
+        local ok, cid = pcall(classOf, id)
+        local ok2, n = pcall(count, cid)
+        if ok and ok2 and safe(cid) and tonumber(safe(n)) then
+            for i = 1, tonumber(safe(n)) do
+                local r = { pcall(byClass, cid, i) }
+                if r[1] and safe(r[2]) == id then
+                    local nm = pickName(r, 3)
+                    if nm then return nm end
                 end
             end
         end
     end
     return nil
+end
+
+-- the spec of my own character (current spec), by name
+local function ownSpecName()
+    local gs, gi = fnNamed("GetSpecialization"), fnNamed("GetSpecializationInfo")
+    if not (gs and gi) then return nil end
+    local ok, idx = pcall(gs)
+    idx = ok and safe(idx) or nil
+    if type(idx) ~= "number" or idx < 1 then return nil end
+    local r = { pcall(gi, idx) }
+    if not r[1] then return nil end
+    return pickName(r, 2)
 end
 
 -- Everything the talent calls return, as text, for the log (so a build can be fixed from what this client really answers).
@@ -100,12 +135,26 @@ local function rawDump(inspect, unit)
             add(" GetSpecializationInfoByID: " .. (select(2, pcall(function() return vals(GetSpecializationInfoByID(id)) end)) or "error"))
         end
     end
-    if not inspect and type(GetSpecialization) == "function" then
-        local ok, idx = pcall(GetSpecialization)
-        add("GetSpecialization=" .. tostring(ok and safe(idx) or "error"))
-        if ok and safe(idx) and type(GetSpecializationInfo) == "function" then
-            add(" GetSpecializationInfo: " .. (select(2, pcall(function() return vals(GetSpecializationInfo(idx)) end)) or "error"))
+    if not inspect then
+        local gs, gi = fnNamed("GetSpecialization"), fnNamed("GetSpecializationInfo")
+        if gs then
+            local ok, idx = pcall(gs)
+            add("GetSpecialization=" .. tostring(ok and safe(idx) or "error"))
+            if ok and safe(idx) and gi then
+                add(" GetSpecializationInfo: " .. (select(2, pcall(function() return vals(gi(idx)) end)) or "error"))
+            end
+        else add("GetSpecialization: missing") end
+        add("own spec name: " .. tostring(ownSpecName()))
+    else
+        local gs, gi = fnNamed("GetSpecialization"), fnNamed("GetSpecializationInfo")
+        if gs and gi then
+            local ok, idx = pcall(gs, true)
+            add("GetSpecialization(true)=" .. tostring(ok and safe(idx) or "error"))
+            if ok and safe(idx) then add(" GetSpecializationInfo(idx,true): " .. (select(2, pcall(function() return vals(gi(idx, true)) end)) or "error")) end
         end
+    end
+    for _, n in ipairs({ "GetSpecializationInfoByID", "GetSpecializationInfoForSpecID", "GetSpecializationNameForSpecID", "GetSpecializationInfoForClassID", "GetClassIDFromSpecID", "GetNumSpecializationsForClassID" }) do
+        add(n .. "=" .. (fnNamed(n) and "yes" or "no"))
     end
     for _, tname in ipairs({ "C_SpecializationInfo", "C_ClassTalents", "C_Traits" }) do
         local t = _G[tname]
@@ -174,23 +223,10 @@ function S.ReadOwn()
         local ok, grp = pcall(readGroup, false, g)
         groups[g] = ok and grp or nil
     end
-    -- modern fallback: a spec name without points
+    -- modern clients have one active specialization and no talent trees to count: just its name
     if not groups[1] and not groups[2] then
-        local gs, gi = fnNamed("GetSpecialization"), fnNamed("GetSpecializationInfo")
-        if gs and gi then
-            local ok, idx = pcall(gs)
-            if ok and safe(idx) then
-                local r = { pcall(gi, idx) }
-                local name
-                if r[1] then
-                    for i = 2, math.min(#r, 4) do
-                        local v = safe(r[i])
-                        if type(v) == "string" and v ~= "" and not isClassName(v) then name = v break end
-                    end
-                end
-                if name then groups[active] = { tabs = {}, spec = name, best = 0, text = "" } end
-            end
-        end
+        local name = ownSpecName()
+        if name then groups[active] = { tabs = {}, spec = name, best = 0, text = "" } end
     end
     return groups, active
 end
@@ -208,6 +244,19 @@ function S.ReadInspected(unit)
             local ok, id = pcall(gi, unit)
             if ok and safe(id) and id ~= 0 then
                 local name = specNameFor(id)
+                if name then groups[1] = { tabs = {}, spec = name, best = 0, text = "" } end
+            end
+        end
+    end
+    if not groups[1] and not groups[2] then
+        -- the inspect form of the "my spec" calls
+        local gs, gi2 = fnNamed("GetSpecialization"), fnNamed("GetSpecializationInfo")
+        if gs and gi2 then
+            local ok, idx = pcall(gs, true)
+            idx = ok and safe(idx) or nil
+            if type(idx) == "number" and idx >= 1 then
+                local r = { pcall(gi2, idx, true) }
+                local name = r[1] and pickName(r, 2)
                 if name then groups[1] = { tabs = {}, spec = name, best = 0, text = "" } end
             end
         end
