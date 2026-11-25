@@ -502,7 +502,7 @@ local function buildSettings(page)
     local strataLbl = W.Text(pin, 12, C.text)
     strataLbl:SetPoint("TOPLEFT", 14, -522)
     strataLbl:SetText("Frame strata")
-    set.strata = W.Dropdown(pin, 240, function() return ns.db and ns.db.noteStrata or "MEDIUM" end, function()
+    set.strata = W.Dropdown(pin, 240, function() return ns.db and ns.db.noteStrata or "BACKGROUND" end, function()
         local items = {}
         for _, k in ipairs(ns.NOTE_STRATA or { "MEDIUM" }) do items[#items + 1] = { key = k, label = k } end
         return { items = items, onPick = function(it)
@@ -684,7 +684,7 @@ local function createFrame()
 
     local ver = W.Text(f, 10, C.dim)
     ver:SetPoint("BOTTOMLEFT", 18, 34)
-    ver:SetText("v" .. tostring(ns.version or "1.5.0") .. " test-combo-1")
+    ver:SetText("v" .. tostring(ns.version or "1.5.0") .. " test-combo-2")
     local cmds = W.Text(f, 10, C.dim)
     cmds:SetPoint("BOTTOMLEFT", 18, 18)
     cmds:SetText("/yrt   /yessir")

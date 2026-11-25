@@ -315,17 +315,25 @@ ns.OnPayload.I = function(sender, channel, payload)
     vlog("version request from " .. tostring(sender) .. ": I will answer")
     local function reply()
         if quiet() then vlog("could not answer the version request: addon messages locked") return end
-        ns.SendPayload("J", token .. "~" .. ns.Esc(ns.version or "?"), "GUILD")
+        local me = (ns.Deaths and ns.Deaths.MyName and ns.Deaths.MyName()) or (UnitName and UnitName("player")) or ""
+        -- my own name goes in the answer, so the asker does not depend on how the game spells my name on the message
+        ns.SendPayload("J", token .. "~" .. ns.Esc(ns.version or "?") .. "~" .. ns.Esc(me), "GUILD")
     end
     local d = 0.5 + math.random() * 7
-    if C_Timer and C_Timer.After then C_Timer.After(d, reply) else reply() end
+    if C_Timer and C_Timer.After then
+        C_Timer.After(d, reply)
+        C_Timer.After(d + 5, reply)        -- once more, in case the first was lost; the asker keeps one answer per player
+    else reply() end
 end
 
 ns.OnPayload.J = function(sender, channel, payload)
     local g = V.guild
-    local token, version = string.match(payload or "", "^(%x+)~(.*)$")
+    local token, version, who = string.match(payload or "", "^(%x+)~([^~]*)~?(.*)$")
     if not token or token ~= g.token then return end
-    g.results[baseKey(sender)] = { version = ns.Unesc(version) }
+    local entry = { version = ns.Unesc(version) }
+    g.results[baseKey(sender)] = entry
+    if who and who ~= "" then g.results[baseKey(ns.Unesc(who))] = entry end
+    vlog("answer from " .. tostring(sender) .. (who and who ~= "" and (" (says it is " .. ns.Unesc(who) .. ")") or "") .. ": v" .. tostring(entry.version))
     changed()
 end
 
@@ -353,8 +361,20 @@ function V.GuildStatus()
         if not newest or V.Compare(r.version, newest) > 0 then newest = r.version end
     end
     local out, counts = {}, { ok = 0, old = 0, missing = 0, waiting = 0, unknown = 0 }
+    local roster = V.OnlineGuild()
+    -- an answer that arrived under a short name ("first") still counts for "first last" when only one guildmate has that first name
+    local firstCount = {}
     for _, m in ipairs(V.OnlineGuild()) do
-        local r = g.results[string.lower(m.name)]
+        local f = string.match(string.lower(m.name), "^(%S+)")
+        if f then firstCount[f] = (firstCount[f] or 0) + 1 end
+    end
+    for _, m in ipairs(roster) do
+        local key = string.lower(m.name)
+        local r = g.results[key]
+        if not r then
+            local f = string.match(key, "^(%S+)")
+            if f and f ~= key and firstCount[f] == 1 then r = g.results[f] end
+        end
         local state, version
         if r then
             version = r.version

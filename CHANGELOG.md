@@ -4,6 +4,10 @@ Newest first. Versions 0.5.7 and earlier were the first public builds.
 
 ## Unreleased
 
+Pinned notes (text and visual) now sit behind the rest of the interface by default instead of over some frames and under others (the old default is switched once; you can still pick any layer under Frame strata).
+
+Guild specs and the guild version check should now reach guildmates who are not in your group. Spec answers go on the guild channel as hidden addon traffic instead of a whisper, and answers carry the player's own name, so they are matched to the right roster row however the game spells the name. Version answers are sent twice in case one is lost. A talent answer that is just a class name (for example "Shaman") is no longer shown as a spec. `/yrt specs debug` and `/yrt logs specs` now record the raw talent answers from the game. Players need this build to answer in the new way.
+
 Battle res tracker: the druid names can now be hidden entirely, or placed below, right, left or above the icon (Battle res page, "Names and call-out"). Clicking the icon now calls the next druid for the battle res: a big flashing "YOU ARE NEXT FOR BATTLE REZ!" appears on that druid's screen (turn it off on the same page). The pick is Restoration first, then Balance, then Feral in cat form, then Feral in bear form, and only druids who are alive and have Rebirth ready.
 
 The 67 popup now also plays when anybody rolls exactly 67 on a plain /roll (1-100) and you see the roll message. It also plays during combat: whoever answers a 67 now sends a hidden addon message to the guild as well, so players whose game hides chat text in combat still get it. The same 67 reaching you several ways only plays once. Where the game blocks addons from reading chat and addon messages completely (some boss fights and battlegrounds), it still cannot play.

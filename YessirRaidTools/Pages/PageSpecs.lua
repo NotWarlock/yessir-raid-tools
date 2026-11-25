@@ -94,7 +94,7 @@ local function build(page)
     sp.status = W.Text(page, 11, C.dim)
     sp.status:SetPoint("LEFT", sp.online, "RIGHT", 14, 0)
 
-    sp.share = W.Toggle(page, "Share my spec when guild leaders ask", "Only the leader who asked receives it, as a private addon message.", 420,
+    sp.share = W.Toggle(page, "Share my spec when guild leaders ask", "Sent as hidden addon traffic; only the addon of the leader who asked uses it.", 420,
         function() return S.ShareOn() end, function(v) if ns.db then ns.db.specShare = v and true or false end end)
     sp.share:SetPoint("TOPLEFT", 0, -78)
 

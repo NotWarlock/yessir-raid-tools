@@ -1,7 +1,7 @@
 -- Specs.lua: the guild leadership roster. Lists the guild with level and rank and works out each member's MAIN and
 -- SECONDARY spec. The game only shows talents of your own character and of people you can inspect (your group), so a guild-wide
 -- list is built from three sources: your own talents, inspecting your group, and asking every guildmate's addon (they answer
--- for themselves, privately, to the leader who asked). Results are saved, so the list grows over time and shows how old
+-- for themselves with hidden addon traffic that only the leader's addon uses). Results are saved, so the list grows over time and shows how old
 -- each entry is. The main spec is the one whose best talent tree has the most points.
 local addonName, ns = ...
 
@@ -35,6 +35,52 @@ end
 function S.ShareOn() return not (ns.db and ns.db.specShare == false) end
 
 -- ------------------------------------------------------------------ reading talents
+-- Some clients answer with the CLASS name where a spec name should be; that is not a spec, so it is treated as unreadable.
+local CLASS_NAMES = { warrior = true, paladin = true, hunter = true, rogue = true, priest = true, shaman = true, mage = true, warlock = true,
+    druid = true, ["death knight"] = true, monk = true, ["demon hunter"] = true, evoker = true }
+local function isClassName(name)
+    if type(name) ~= "string" then return false end
+    local l = string.lower(name)
+    if CLASS_NAMES[l] then return true end
+    if LOCALIZED_CLASS_NAMES_MALE then for _, v in pairs(LOCALIZED_CLASS_NAMES_MALE) do if string.lower(v) == l then return true end end end
+    return false
+end
+S.IsClassName = isClassName
+
+-- Everything the talent calls return, as text, for the log (so a build can be fixed from what this client really answers).
+local function rawDump(inspect, unit)
+    local out = {}
+    local function add(s2) out[#out + 1] = s2 end
+    local function vals(...)
+        local t = {}
+        for i = 1, select("#", ...) do t[#t + 1] = tostring(safe((select(i, ...)))) end
+        return table.concat(t, " | ")
+    end
+    if type(GetNumTalentTabs) == "function" then
+        local ok, n = pcall(GetNumTalentTabs, inspect)
+        add("GetNumTalentTabs(" .. tostring(inspect) .. ")=" .. tostring(ok and safe(n) or "error"))
+        for i = 1, math.min(tonumber(ok and safe(n)) or 0, 4) do
+            add(" tab" .. i .. ": " .. (select(2, pcall(function() return vals(GetTalentTabInfo(i, inspect)) end)) or "error"))
+        end
+    else add("GetNumTalentTabs: missing") end
+    if inspect and unit and type(GetInspectSpecialization) == "function" then
+        local ok, id = pcall(GetInspectSpecialization, unit)
+        add("GetInspectSpecialization=" .. tostring(ok and safe(id) or "error"))
+        if ok and safe(id) and type(GetSpecializationInfoByID) == "function" then
+            add(" GetSpecializationInfoByID: " .. (select(2, pcall(function() return vals(GetSpecializationInfoByID(id)) end)) or "error"))
+        end
+    end
+    if not inspect and type(GetSpecialization) == "function" then
+        local ok, idx = pcall(GetSpecialization)
+        add("GetSpecialization=" .. tostring(ok and safe(idx) or "error"))
+        if ok and safe(idx) and type(GetSpecializationInfo) == "function" then
+            add(" GetSpecializationInfo: " .. (select(2, pcall(function() return vals(GetSpecializationInfo(idx)) end)) or "error"))
+        end
+    end
+    return table.concat(out, " ; ")
+end
+S.RawDump = rawDump
+
 -- GetTalentTabInfo returns (name, icon, points, ...) in older clients and (id, name, description, icon, points, ...) in newer ones.
 local function tabInfo(index, inspect, group)
     if type(GetTalentTabInfo) ~= "function" then return nil end
@@ -43,7 +89,7 @@ local function tabInfo(index, inspect, group)
     local name, pts
     if type(r[1]) == "number" and type(r[2]) == "string" then name, pts = r[2], r[5] else name, pts = r[1], r[3] end
     name = safe(name)
-    if type(name) ~= "string" then return nil end
+    if type(name) ~= "string" or isClassName(name) then return nil end
     return name, tonumber(safe(pts)) or 0
 end
 
@@ -86,7 +132,7 @@ function S.ReadOwn()
         local ok, idx = pcall(GetSpecialization)
         if ok and idx then
             local ok2, _, name = pcall(GetSpecializationInfo, idx)
-            if ok2 and safe(name) then groups[active] = { tabs = {}, spec = safe(name), best = 0, text = "" } end
+            if ok2 and safe(name) and not isClassName(safe(name)) then groups[active] = { tabs = {}, spec = safe(name), best = 0, text = "" } end
         end
     end
     return groups, active
@@ -103,7 +149,7 @@ function S.ReadInspected(unit)
         local ok, id = pcall(GetInspectSpecialization, unit)
         if ok and safe(id) and id ~= 0 then
             local ok2, _, name = pcall(GetSpecializationInfoByID, id)
-            if ok2 and safe(name) then groups[1] = { tabs = {}, spec = safe(name), best = 0, text = "" } end
+            if ok2 and safe(name) and not isClassName(safe(name)) then groups[1] = { tabs = {}, spec = safe(name), best = 0, text = "" } end
         end
     end
     return groups, active
@@ -177,12 +223,26 @@ function S.ReadRoster()
 end
 
 -- roster rows joined with what is known about their spec
+-- A spec saved under a short name ("first") still matches the roster's "first last" when only one roster member has that first name.
+local function findSpec(specs, m, firstCount)
+    local e = specs[m.key]
+    if e then return e end
+    local first = string.match(m.key, "^(%S+)")
+    if first and first ~= m.key and firstCount[first] == 1 then return specs[first] end
+    return nil
+end
+
 function S.Rows(minLevel, onlyOnline)
     local rows = {}
     local specs = store()
+    local firstCount = {}
+    for _, m in ipairs(S.roster) do
+        local f = string.match(m.key, "^(%S+)")
+        if f then firstCount[f] = (firstCount[f] or 0) + 1 end
+    end
     for _, m in ipairs(S.roster) do
         if m.level >= (minLevel or 1) and (not onlyOnline or m.online) then
-            rows[#rows + 1] = { m = m, s = specs[m.key] }
+            rows[#rows + 1] = { m = m, s = findSpec(specs, m, firstCount) }
         end
     end
     table.sort(rows, function(a, b)
@@ -230,6 +290,7 @@ function S.AskGuild()
     lastAsk = t
     askToken = string.format("%06x", math.random(0, 0xFFFFFF))
     if not ns.SendPayload("X", askToken, "GUILD", nil, true) then return false end
+    S.gotAnswers = 0
     slog("asked the guild for specs (token " .. askToken .. ")")
     S.ReadMine()
     return true
@@ -280,15 +341,21 @@ ns.OnPayload.X = function(sender, channel, payload)
         local groups, active = S.ReadOwn()
         if not groups[1] and not groups[2] then slog("could not answer: no talent data readable") return end
         local a, b = encodeGroups(groups)
-        ns.SendPayload("Y", string.format("%s;%d;%s;%s", token, active, a, b), "WHISPER", sender)
+        local me = (ns.Deaths and ns.Deaths.MyName and ns.Deaths.MyName()) or (UnitName and UnitName("player")) or ""
+        -- the answer goes on the guild channel as hidden addon traffic (a whisper to a first + last name can be lost);
+        -- only the addon of whoever asked (it knows the token) uses it, every other addon ignores it
+        ns.SendPayload("Y", string.format("%s;%d;%s;%s;%s", token, active, a, b, ns.Esc(me)), "GUILD")
+        S.answeredAt = (GetTime and GetTime()) or 0
     end)
 end
 
 ns.OnPayload.Y = function(sender, channel, payload)
-    local token, active, a, b = string.match(payload or "", "^(%x+);(%d*);([^;]*);?([^;]*)$")
+    local token, active, a, b, who = string.match(payload or "", "^(%x+);(%d*);([^;]*);([^;]*);?([^;]*)$")
     if not token or token ~= askToken then return end            -- only answers to MY request
     local groups = { decodeGroup(a), decodeGroup(b) }
-    if S.Save(sender, groups, tonumber(active) or 1, "addon") then changed() end
+    local name = (who and who ~= "") and ns.Unesc(who) or sender
+    S.gotAnswers = (S.gotAnswers or 0) + 1
+    if S.Save(name, groups, tonumber(active) or 1, "addon") then changed() else slog("answer from " .. tostring(name) .. " had no readable spec") end
 end
 
 -- ------------------------------------------------------------------ inspecting the group
@@ -335,6 +402,10 @@ function S.OnInspectReady(guid)
     local function read(retry)
         if not current or current.token ~= mine then return end
         local groups, active = S.ReadInspected(current.unit)
+        if not S.rawLogged then
+            S.rawLogged = true
+            slog("raw talent answer for " .. tostring(current.entry.display) .. ": " .. rawDump(true, current.unit))
+        end
         if groups[1] or groups[2] then
             if ClearInspectPlayer then ClearInspectPlayer() end
             finish(true, groups, active)
@@ -380,6 +451,8 @@ function S.Debug()
         for i = 2, math.min(#r, 7) do shown[#shown + 1] = tostring(safe(r[i])) end
         ns.Print("  GetTalentTabInfo(1) returns: " .. table.concat(shown, " | "))
     end
+    ns.Print("  raw: " .. rawDump(false))
+    slog("debug raw: " .. rawDump(false))
     local groups, active = S.ReadOwn()
     ns.Print(string.format("  active talent group: %d", active))
     for g = 1, 2 do

@@ -38,7 +38,7 @@ function ns.ApplyOverlayLook(f)
     local bg = (d.noteBgAlpha or 92) / 100
     f:SetAlpha((d.noteAlpha or 100) / 100)
     f:SetScale((d.noteScale or 100) / 100)
-    f:SetFrameStrata(d.noteStrata or "MEDIUM")
+    f:SetFrameStrata(d.noteStrata or "BACKGROUND")
     f.bgTex:SetColorTexture(0.076, 0.057, 0.046, bg)
     if f.SetBackdropBorderColor then f:SetBackdropBorderColor(C.border[1], C.border[2], C.border[3], bg) end
     if f.bar then f.bar:SetAlpha(bg) end
@@ -84,7 +84,7 @@ local function buildOverlay()
     f.bgTex:SetPoint("TOPLEFT", 1, -1)
     f.bgTex:SetPoint("BOTTOMRIGHT", -1, 1)
     f:SetSize(db().noteW or DEF_W, db().noteH or DEF_H)
-    f:SetFrameStrata("MEDIUM")
+    f:SetFrameStrata("BACKGROUND")
     f:SetMovable(true)
     f:SetResizable(true)
     if f.SetResizeBounds then f:SetResizeBounds(160, 70, 1000, 900)

@@ -8,7 +8,7 @@ local DEFAULTS = {
     sendChannel = "GROUP", sendTarget = "",
     inviteOn = false, inviteWords = "inv, invite", inviteMode = "exact", inviteWho = "guild",
     noteLocked = false, noteAlign = "LEFT", noteOutline = false, noteAlpha = 100, noteBgAlpha = 92, noteScale = 100,
-    noteStrata = "MEDIUM", noteHideSolo = false, noteRaidOnly = false, noteHideCombat = false,
+    noteStrata = "BACKGROUND", noteHideSolo = false, noteRaidOnly = false, noteHideCombat = false,
     inviteMax = 40, inviteReply = true, inviteNotify = true,
 }
 
@@ -52,6 +52,12 @@ function ns.EnsureNoteRules()
 end
 
 function ns.NoteRule(tier)
+    -- one-time: pinned notes used to default to MEDIUM, which is shared with raid frames and bars, so they sat over some and
+    -- under others; the new default keeps them behind the rest of the interface (changeable under Frame strata)
+    if db.noteStrataV ~= 2 then
+        if db.noteStrata == "MEDIUM" then db.noteStrata = "BACKGROUND" end
+        db.noteStrataV = 2
+    end
     ns.EnsureNoteRules()
     return (ns.db and ns.db.noteRules and ns.db.noteRules[tier]) or { accept = false, open = false, pin = false }
 end
