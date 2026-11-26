@@ -2,21 +2,17 @@
 
 Newest first. Versions 0.5.7 and earlier were the first public builds.
 
-## Unreleased
-- #dong, #longdong and #widewang: fourteen new lines for every size tier, length and girth (sizes unchanged).
-- Meme: new Deaths/hr tab ranks everyone by deaths per hour of /played time (statistics page deaths, battlegrounds not counted). Players with under an hour played are not ranked.
-- Guild specs: your own spec is now detected automatically from the signature talent you have learned (a pick on the page or `/yrt specs mine` overrides it) and shared with the guild in the background. Players can also pick their own main and secondary spec (Guild specs page or `/yrt specs mine <main> / <secondary>`). The addon shares it with the guild in the background, out of combat only, and guild leaders see it on the roster. Leaders can also click a roster row to set a spec directly (left click: main, right click: secondary); the player's own report replaces it. Druids can choose Feral (cat) or Feral (bear), which the battle rez call-out uses.
-- Guild specs: the Inspect my group button is removed (the game gives no spec data when inspecting).
-- Guild specs: role words (Damager/Healer/Tank) are no longer shown as a spec; the spec is read from the talent loadout data.
-- Guild specs: on clients with one specialization and talent trees per spec, the spec is now read from the talent tree with the most points spent (own character and inspected players).
+## v1.5.5
 
-Pinned notes (text and visual) now sit behind the rest of the interface by default instead of over some frames and under others (the old default is switched once; you can still pick any layer under Frame strata).
+New Deaths/hr report on the Meme page (Deaths/hr tab): everyone with a death total and /played time is ranked by deaths per hour, and the whole list is shown, not just a top ten. Players under 1 hour played are left out.
 
-Guild specs and the guild version check should now reach guildmates who are not in your group. Spec answers go on the guild channel as hidden addon traffic instead of a whisper, and answers carry the player's own name, so they are matched to the right roster row however the game spells the name. Version answers are sent twice in case one is lost. A talent answer that is just a class name (for example "Shaman") is no longer shown as a spec. `/yrt specs debug` and `/yrt logs specs` now record the raw talent answers from the game, and Inspect my group can no longer hang (it always ends and says how many specs it read). On clients that have one active specialization instead of talent trees (like this one), the spec is read from the specialization calls and shown as the main spec, with no secondary. Players need this build to answer in the new way.
+Guild specs: your own spec is now detected automatically and shared with the guild in the background (out of combat only). You can pick it yourself, and guild leaders can click a roster row to set someone's spec.
 
-Battle res tracker: the druid names can now be hidden entirely, or placed below, right, left or above the icon (Battle res page, "Names and call-out"). Clicking the icon now calls the next druid for the battle res: a big flashing "YOU ARE NEXT FOR BATTLE REZ!" appears on that druid's screen (turn it off on the same page). The pick is Restoration first, then Balance, then Feral in cat form, then Feral in bear form, and only druids who are alive and have Rebirth ready.
+Battle res tracker: druid names can be hidden or moved, and clicking the icon calls the next druid.
 
-The 67 popup now also plays when anybody rolls exactly 67 on a plain /roll (1-100) and you see the roll message. It also plays during combat: whoever answers a 67 now sends a hidden addon message to the guild as well, so players whose game hides chat text in combat still get it. The same 67 reaching you several ways only plays once. Where the game blocks addons from reading chat and addon messages completely (some boss fights and battlegrounds), it still cannot play.
+New lines for #dong, #longdong and #widewang.
+
+Pinned notes now sit behind other frames by default. The guild version check and spec answers now reach guildmates outside your group.
 
 ## v1.5.0
 
