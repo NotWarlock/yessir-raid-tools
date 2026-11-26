@@ -357,7 +357,7 @@ local function build(page)
     mp.rEmpty = W.Text(rc, 11, C.dim)
     mp.rEmpty:SetPoint("TOPLEFT", 14, -52)
     mp.rEmpty:SetWidth(inner)
-    mp.rEmpty:SetText("Nothing yet. This needs a player's death total and their /played time, both shared by the addon. Players under 1 hour played are skipped.")
+    mp.rEmpty:SetText("Nothing yet. This needs a player's death total and their /played time, both shared by the addon. Players under level 50 or under 1 hour played are skipped.")
     mp.rNote = W.Text(rc, 10, C.dim)
     mp.rNote:SetPoint("BOTTOMLEFT", 14, 12)
     mp.rNote:SetWidth(inner)
@@ -431,7 +431,7 @@ function ns.RefreshMeme()
     local rh = 60 + rshown * ROW_H + 70
     mp.rc:SetHeight(rh)
     mp.areas.rate:SetContentHeight(rh + 8)
-    mp.rNote:SetText(noTime > 0 and (noTime .. " players have deaths but no /played time (or under 1 hour) yet, so they are not ranked.") or "Deaths on the statistics page (battlegrounds not counted) divided by /played hours.")
+    mp.rNote:SetText(noTime > 0 and (noTime .. " players have deaths but no /played time (or under 1 hour) yet, so they are not ranked.") or "Deaths on the statistics page (battlegrounds not counted) divided by /played hours. Under level 50 is ignored.")
     for i = 1, math.max(ROWS, #mp.rRows) do
         local r, e = mp.rRows[i], rtop[i]
         if not r then break end

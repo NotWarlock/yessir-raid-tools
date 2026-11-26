@@ -102,11 +102,33 @@ end
 -- ------------------------------------------------------------------ deaths per hour
 -- Everyone's death total (statistics page, battlegrounds not counted) divided by their /played time, both shared by the addon.
 -- Players with less than an hour played are left out (one early death would top the list).
+local RATE_MIN_LEVEL = 50
+
+-- current level of every guild member, by lowercase name (the roster is the up to date source)
+local function rosterLevels()
+    local t = {}
+    if GetNumGuildMembers and GetGuildRosterInfo then
+        for i = 1, (tonumber((GetNumGuildMembers())) or 0) do
+            local ok, name, _, _, level = pcall(GetGuildRosterInfo, i)
+            if ok and type(name) == "string" and tonumber(level) then
+                local base = ns.BaseName and ns.BaseName(name) or string.match(name, "^[^-]+")
+                if base then t[string.lower(base)] = tonumber(level) end
+            end
+        end
+    end
+    return t
+end
+
 function M.DeathRateTop(n)
     local D = ns.Deaths
     local out, noTime = {}, 0
     local pl = played()
+    local levels = rosterLevels()
     for _, e in ipairs(D.Top()) do
+      local lkey = string.lower(tostring(e.name or ""))
+      -- current roster level, else the level at their last death; anyone known to be under 50 is ignored
+      local lvl = levels[lkey] or levels[string.match(lkey, "^(%S+)") or ""] or tonumber(e.level)
+      if not (lvl and lvl > 0 and lvl < RATE_MIN_LEVEL) then
         local total = D.Total(e)
         local key = string.lower(tostring(e.name or ""))
         local p = pl[key] or (e.key and pl[e.key])
@@ -120,6 +142,7 @@ function M.DeathRateTop(n)
         else
             noTime = noTime + 1
         end
+      end
     end
     table.sort(out, function(a, b)
         if a.rate ~= b.rate then return a.rate > b.rate end
