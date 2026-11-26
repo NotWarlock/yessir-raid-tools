@@ -52,6 +52,9 @@ local function isClassName(name)
 end
 S.IsClassName = isClassName
 
+-- role words are not spec names (some clients answer with the class default role)
+local ROLE_WORDS = { DAMAGER = true, HEALER = true, TANK = true, NONE = true, DPS = true }
+
 -- try a global function, then the same name inside C_SpecializationInfo
 local function fnNamed(name)
     if type(_G[name]) == "function" then return _G[name] end
@@ -65,7 +68,7 @@ local function pickName(r, from)
     for i = from or 1, math.min(#r, 6) do
         local v = safe(r[i])
         if type(v) == "table" then v = safe(v.name) or safe(v.specName) end
-        if type(v) == "string" and v ~= "" and #v <= 32 and not isClassName(v) then return v end
+        if type(v) == "string" and v ~= "" and #v <= 32 and not isClassName(v) and not ROLE_WORDS[string.upper(v)] then return v end
     end
     return nil
 end
@@ -135,6 +138,42 @@ local function specListFor(classID)
     return out
 end
 
+
+-- A talent loadout export string starts with: 8 bits version, 16 bits specialization id (base64, low bits first).
+local B64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+local function specIdFromString(str)
+    if type(str) ~= "string" or #str < 4 then return nil end
+    local bits, n = 0, 0
+    local mult = 1
+    for i = 1, 4 do
+        local idx = string.find(B64, string.sub(str, i, i), 1, true)
+        if not idx then return nil end
+        bits = bits + (idx - 1) * mult
+        mult = mult * 64
+    end
+    -- 24 bits read: version = low 8, spec = next 16
+    local spec = math.floor(bits / 256) % 65536
+    return spec
+end
+S.SpecIdFromString = specIdFromString
+
+local function importSpecId(inspect, unit, why)
+    local C, CT = _G.C_Traits, _G.C_ClassTalents
+    if type(C) ~= "table" then return nil end
+    local str
+    if inspect then
+        if type(C.HasValidInspectData) == "function" then local ok, v = pcall(C.HasValidInspectData); why[#why + 1] = "validInspect=" .. tostring(ok and safe(v)) end
+        if type(C.GenerateInspectImportString) == "function" then local ok, v = pcall(C.GenerateInspectImportString, unit); str = ok and safe(v) or nil end
+    elseif type(C.GenerateImportString) == "function" and type(CT) == "table" and CT.GetActiveConfigID then
+        local ok, cfg = pcall(CT.GetActiveConfigID)
+        if ok and safe(cfg) then local ok2, v = pcall(C.GenerateImportString, cfg); str = ok2 and safe(v) or nil end
+    end
+    why[#why + 1] = "importString=" .. (type(str) == "string" and (#str .. " chars") or tostring(str))
+    local id = specIdFromString(str)
+    why[#why + 1] = "importSpecId=" .. tostring(id)
+    return id
+end
+
 local function treePoints(cfg, treeID)
     local C = _G.C_Traits
     local ok, nodes = pcall(C.GetTreeNodes, treeID)
@@ -156,7 +195,24 @@ local function traitSpec(inspect, unit, why)
         local ok, c = pcall(CT.GetActiveConfigID); cfg = ok and safe(c) or nil
     end
     why[#why + 1] = "config=" .. tostring(cfg)
+    local sid = importSpecId(inspect, unit, why)
+    if sid then
+        local nm = specNameFor(sid)
+        why[#why + 1] = "name for import id " .. tostring(sid) .. "=" .. tostring(nm)
+        if nm then return nm, 0 end
+    end
     if not cfg then return nil end
+    do
+        local ok, info = pcall(C.GetConfigInfo, cfg)
+        if ok and type(info) == "table" and type(info.treeIDs) == "table" then
+            local t = {}
+            for _, tid in ipairs(info.treeIDs) do
+                local ti = select(2, pcall(C.GetTreeInfo, cfg, tid))
+                t[#t + 1] = tostring(tid) .. ":" .. tostring(treePoints(cfg, tid)) .. ":" .. tostring(type(ti) == "table" and (safe(ti.name) or safe(ti.description)) or nil)
+            end
+            why[#why + 1] = "trees=" .. table.concat(t, ",")
+        end
+    end
     local classID
     local ok, _, _, c3 = pcall(UnitClass, inspect and unit or "player")
     classID = ok and safe(c3) or nil
