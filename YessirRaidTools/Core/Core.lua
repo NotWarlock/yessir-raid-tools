@@ -310,6 +310,27 @@ SlashCmdList["YESSIRRAIDTOOLS"] = function(msg)
             if ns.db then ns.db.specsForce = not ns.db.specsForce end
             ns.Print("Guild specs page override: " .. ((ns.db and ns.db.specsForce) and "on (shown even without officer rights)" or "off"))
         elseif a == "reset" then ns.Specs.Reset() ns.Print("Cleared the saved spec list.")
+        elseif a == "mine" or a == "my" then
+            local arg = string.match(rest, "^%S*%s*(.*)$") or ""
+            if string.lower(arg) == "clear" then ns.Specs.SetMine(nil, nil) ns.Print("Your spec was cleared.")
+            elseif arg == "" then
+                local m, sc = ns.Specs.GetMine()
+                ns.Print("Your spec: " .. (m and (m .. (sc and (" / " .. sc) or "")) or "not set") .. ".  Set it with: /yrt specs mine <main> [/ <secondary>]  (or on the Guild specs page)")
+            else
+                local m, sc = string.match(arg, "^(.-)%s*/%s*(.-)$")
+                if not m then m = arg end
+                local list = ns.Specs.SpecChoices(ns.Specs.MyClass())
+                local function match(x)
+                    if not x or x == "" then return nil end
+                    for _, n in ipairs(list) do if string.lower(n) == string.lower(x) then return n end end
+                    for _, n in ipairs(list) do if string.find(string.lower(n), string.lower(x), 1, true) then return n end end
+                    return nil
+                end
+                local mm, ss = match(m), match(sc)
+                if not mm then ns.Print("Unknown spec. Your class offers: " .. table.concat(list, ", ")) else
+                    ns.Specs.SetMine(mm, ss) ns.Print("Your spec: " .. mm .. (ss and (" / " .. ss) or "") .. ". It is shared with your guild out of combat.")
+                end
+            end
         else ns.ShowUI("specs") end
     elseif cmd == "dongbonus" then
         local M = ns.Meme

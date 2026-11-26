@@ -48,6 +48,25 @@ local function makeRow(i)
     r.sec:SetWidth(154)
     r.src = W.Text(r, 10, C.dim)
     r.src:SetPoint("LEFT", COLS.src, 0)
+    -- leaders: left click sets the main spec, right click the secondary spec
+    r:EnableMouse(true)
+    r:SetScript("OnMouseUp", function(self, btn)
+        local e = self.entry
+        if not e or not S.IsLeader() then return end
+        local items = { { key = "", label = "(clear)" } }
+        for _, n in ipairs(S.SpecChoices(e.m.class)) do items[#items + 1] = { key = n, label = n } end
+        local second = (btn == "RightButton")
+        W.OpenPicker(self.name, { items = items, onPick = function(it)
+            local cur = e.s
+            if second then
+                S.SetFor(e.m.name, cur and cur.main and cur.main.spec or nil, it.key ~= "" and it.key or nil)
+                if not (cur and cur.main) then ns.Print("Set the main spec first (left click).") end
+            else
+                S.SetFor(e.m.name, it.key ~= "" and it.key or nil, cur and cur.sec and cur.sec.spec or nil)
+            end
+            ns.RefreshSpecs()
+        end })
+    end)
     return r
 end
 
@@ -60,11 +79,6 @@ local function build(page)
     sp.refresh:SetPoint("TOPLEFT", 0, 0)
     sp.ask = W.Button(page, "Ask guild for specs", 150, function() if S.AskGuild() then sp.status:SetText("Asked the guild. Answers arrive over the next few seconds.") end end)
     sp.ask:SetPoint("LEFT", sp.refresh, "RIGHT", 8, 0)
-    sp.inspect = W.Button(page, "Inspect my group", 140, function()
-        local n = S.InspectGroup()
-        if n > 0 then sp.status:SetText("Inspecting " .. n .. " group members...") end
-    end)
-    sp.inspect:SetPoint("LEFT", sp.ask, "RIGHT", 8, 0)
     sp.copy = W.Button(page, "Copy list", 100, function()
         local text, n = S.Export(minLevel(), sp.onlineOnly)
         sp.box.edit:SetText(text)
@@ -75,7 +89,7 @@ local function build(page)
         sp.box.edit:HighlightText()
         sp.status:SetText(n .. " characters. Press Ctrl+C to copy, then paste into the sheet.")
     end)
-    sp.copy:SetPoint("LEFT", sp.inspect, "RIGHT", 8, 0)
+    sp.copy:SetPoint("LEFT", sp.ask, "RIGHT", 8, 0)
 
     local lbl = W.Text(page, 12, C.text)
     lbl:SetPoint("TOPLEFT", 0, -44)
@@ -94,24 +108,47 @@ local function build(page)
     sp.status = W.Text(page, 11, C.dim)
     sp.status:SetPoint("LEFT", sp.online, "RIGHT", 14, 0)
 
-    sp.share = W.Toggle(page, "Share my spec when guild leaders ask", "Sent as hidden addon traffic; only the addon of the leader who asked uses it.", 420,
+    sp.share = W.Toggle(page, "Share my spec with the guild", "Your spec is sent as hidden addon traffic to the guild, out of combat only.", 420,
         function() return S.ShareOn() end, function(v) if ns.db then ns.db.specShare = v and true or false end end)
     sp.share:SetPoint("TOPLEFT", 0, -78)
+
+    -- my own spec (the game gives no way to read it, so each player says what they play)
+    local ml = W.Text(page, 12, C.text)
+    ml:SetPoint("TOPLEFT", 0, -112)
+    ml:SetText("My spec")
+    local function choices(withNone, setter)
+        local items = {}
+        if withNone then items[#items + 1] = { key = "", label = "(none)" } end
+        for _, n in ipairs(S.SpecChoices(S.MyClass())) do items[#items + 1] = { key = n, label = n } end
+        return { items = items, onPick = setter }
+    end
+    sp.myMain = W.Dropdown(page, 170, function() local m = S.GetMine() return m or "Main: not set" end, function()
+        return choices(false, function(it) local _, sc = S.GetMine() S.SetMine(it.key, sc) ns.RefreshSpecs() end)
+    end)
+    sp.myMain:SetPoint("LEFT", ml, "RIGHT", 12, 0)
+    sp.mySec = W.Dropdown(page, 170, function() local _, sc = S.GetMine() return sc or "Secondary: none" end, function()
+        return choices(true, function(it) local m = S.GetMine() if m then S.SetMine(m, it.key ~= "" and it.key or nil) end ns.RefreshSpecs() end)
+    end)
+    sp.mySec:SetPoint("LEFT", sp.myMain, "RIGHT", 8, 0)
+    sp.myNote = W.Text(page, 10, C.dim)
+    sp.myNote:SetPoint("LEFT", sp.mySec, "RIGHT", 12, 0)
+    sp.myNote:SetWidth(PAGE_W - 400)
+    sp.myNote:SetText("Shared with the guild in the background, out of combat only.")
 
     for key, x in pairs(COLS) do
         local labels = { name = "CHARACTER", level = "LEVEL", rank = "RANK", main = "MAIN SPEC", sec = "SECONDARY SPEC", src = "SOURCE" }
         local h = W.Text(page, 10, C.dim)
-        h:SetPoint("TOPLEFT", x + 4, -122)
+        h:SetPoint("TOPLEFT", x + 4, -146)
         h:SetText(labels[key])
     end
-    sp.list = W.ScrollArea(page, PAGE_W, BODY_H - 144)
-    sp.list:SetPoint("TOPLEFT", 0, -138)
+    sp.list = W.ScrollArea(page, PAGE_W, BODY_H - 168)
+    sp.list:SetPoint("TOPLEFT", 0, -162)
     sp.empty = W.Text(page, 12, C.dim)
-    sp.empty:SetPoint("TOPLEFT", 4, -150)
+    sp.empty:SetPoint("TOPLEFT", 4, -174)
     sp.empty:SetWidth(PAGE_W - 20)
 
-    sp.box = W.ScrollEdit(page, PAGE_W, BODY_H - 144)
-    sp.box:SetPoint("TOPLEFT", 0, -138)
+    sp.box = W.ScrollEdit(page, PAGE_W, BODY_H - 168)
+    sp.box:SetPoint("TOPLEFT", 0, -162)
     sp.box:Hide()
     sp.back = W.Button(page, "Back to list", 110, function()
         sp.box:Hide() sp.back:Hide() sp.list:Show() ns.RefreshSpecs()
@@ -123,6 +160,7 @@ end
 function ns.RefreshSpecs()
     if not sp.refresh then return end
     sp.share:Refresh()
+    sp.myMain:Refresh() sp.mySec:Refresh()
     if #S.roster == 0 then S.ReadRoster() end
     local leader = S.IsLeader()
     local rows = leader and S.Rows(minLevel(), sp.onlineOnly) or {}
@@ -131,6 +169,7 @@ function ns.RefreshSpecs()
         local r = sp.rows[i]
         if not r then r = makeRow(i) sp.rows[i] = r end
         local e = rows[i]
+        r.entry = e
         r:Show()
         r.name:SetText(classHex(e.m.class) .. e.m.name .. "|r" .. (e.m.online and "" or " |cff8c919c(off)|r"))
         r.level:SetText(tostring(e.m.level))
@@ -157,5 +196,5 @@ function ns.RefreshSpecs()
     end
 end
 
-ns.RegisterPage({ key = "specs", label = "Guild specs", title = "Guild specs", sub = "Guild roster with level, rank, main and secondary spec. Leadership only.", order = 85,
+ns.RegisterPage({ key = "specs", label = "Guild specs", title = "Guild specs", sub = "Guild roster with level, rank, main and secondary spec. Pick your own spec; leaders click a row (left: main, right: secondary) to set one.", order = 85,
     build = build, refresh = function() ns.RefreshSpecs() end })

@@ -268,6 +268,8 @@ function B.KindOf(row)
         if string.find(spec, "restoration", 1, true) then return "resto" end
         if string.find(spec, "balance", 1, true) then return "moonkin" end
         if string.find(spec, "guardian", 1, true) then return "bear" end
+        if string.find(spec, "(bear)", 1, true) then return "bear" end
+        if string.find(spec, "(cat)", 1, true) then return "cat" end
         if string.find(spec, "feral", 1, true) then return ptype == 1 and "bear" or "cat" end
     end
     local role

@@ -3,6 +3,8 @@
 Newest first. Versions 0.5.7 and earlier were the first public builds.
 
 ## Unreleased
+- Guild specs: this game has no specializations an addon can read, so each player now picks their own main and secondary spec (Guild specs page or `/yrt specs mine <main> / <secondary>`). The addon shares it with the guild in the background, out of combat only, and guild leaders see it on the roster. Leaders can also click a roster row to set a spec directly (left click: main, right click: secondary); the player's own report replaces it. Druids can choose Feral (cat) or Feral (bear), which the battle rez call-out uses.
+- Guild specs: the Inspect my group button is removed (the game gives no spec data when inspecting).
 - Guild specs: role words (Damager/Healer/Tank) are no longer shown as a spec; the spec is read from the talent loadout data.
 - Guild specs: on clients with one specialization and talent trees per spec, the spec is now read from the talent tree with the most points spent (own character and inspected players).
 

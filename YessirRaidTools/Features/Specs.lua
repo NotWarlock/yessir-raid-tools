@@ -390,6 +390,13 @@ local function groupCount(inspect)
 end
 
 function S.ReadOwn()
+    -- the spec the player chose in the addon wins; main = group 1, secondary = group 2
+    local m, sc = S.GetMine()
+    if m then
+        local g = { { tabs = {}, spec = m, best = 0, text = "" } }
+        if sc then g[2] = { tabs = {}, spec = sc, best = 0, text = "" } end
+        return g, 1
+    end
     local groups, active = {}, 1
     if type(GetActiveTalentGroup) == "function" then active = tonumber(safe(GetActiveTalentGroup())) or 1
     elseif type(GetActiveSpecGroup) == "function" then active = tonumber(safe(GetActiveSpecGroup())) or 1 end
@@ -397,12 +404,9 @@ function S.ReadOwn()
         local ok, grp = pcall(readGroup, false, g)
         groups[g] = ok and grp or nil
     end
-    -- modern clients have one active specialization and no talent trees to count: just its name
     if not groups[1] and not groups[2] then
         local name = ownSpecName()
-        local pts = 0
-        if not name then local why = {}; name, pts = traitSpec(false, nil, why); slog("own trait read: " .. table.concat(why, " ; ")) end
-        if name then groups[active] = { tabs = {}, spec = name, best = pts or 0, text = "" } end
+        if name then groups[active] = { tabs = {}, spec = name, best = 0, text = "" } end
     end
     return groups, active
 end
@@ -465,6 +469,78 @@ function S.Summarize(groups, active)
     end
     local function pack(g) if not g then return nil end return { spec = g.spec, text = g.text, pts = g.best } end
     return pack(main), pack(sec)
+end
+
+-- ------------------------------------------------------------------ my own spec (chosen by the player)
+-- This client has no specializations to read (each class has one talent tree), so every player says which spec they play and the addon
+-- shares it with the guild in the background. Leaders can also set a spec for someone else.
+S.CLASS_SPECS = {
+    WARRIOR = { "Arms", "Fury", "Protection" }, PALADIN = { "Holy", "Protection", "Retribution" },
+    HUNTER = { "Beast Mastery", "Marksmanship", "Survival" }, ROGUE = { "Assassination", "Combat", "Subtlety" },
+    PRIEST = { "Discipline", "Holy", "Shadow" }, SHAMAN = { "Elemental", "Enhancement", "Restoration" },
+    MAGE = { "Arcane", "Fire", "Frost" }, WARLOCK = { "Affliction", "Demonology", "Destruction" },
+    DRUID = { "Balance", "Feral (cat)", "Feral (bear)", "Restoration" },
+    DEATHKNIGHT = { "Blood", "Frost", "Unholy" }, MONK = { "Brewmaster", "Mistweaver", "Windwalker" },
+    DEMONHUNTER = { "Havoc", "Vengeance" }, EVOKER = { "Devastation", "Preservation", "Augmentation" },
+}
+
+function S.MyClass()
+    if not UnitClass then return nil end
+    local ok, _, file = pcall(UnitClass, "player")
+    return ok and safe(file) or nil
+end
+
+function S.SpecChoices(classFile)
+    return S.CLASS_SPECS[classFile or ""] or {}
+end
+
+local function cleanSpec(v)
+    if type(v) ~= "string" then return nil end
+    v = string.gsub(v, "[%c|;~]", "")
+    v = string.gsub(v, "^%s+", "")
+    v = string.gsub(v, "%s+$", "")
+    if v == "" then return nil end
+    return string.sub(v, 1, 24)
+end
+
+function S.GetMine()
+    local m = ns.db and ns.db.mySpec
+    if type(m) ~= "table" then return nil, nil end
+    return cleanSpec(m.main), cleanSpec(m.sec)
+end
+
+local lastBroadcast, pendingBroadcast = -1e9, false
+local function inCombat()
+    if InCombatLockdown and InCombatLockdown() then return true end
+    if UnitAffectingCombat and UnitAffectingCombat("player") then return true end
+    return false
+end
+
+-- tell the guild my spec, in the background and only out of combat
+function S.Broadcast(force)
+    local main, sec = S.GetMine()
+    if not main or not S.ShareOn() then return false end
+    if not (IsInGuild and IsInGuild()) then return false end
+    if inCombat() or (C_ChatInfo and C_ChatInfo.InChatMessagingLockdown and C_ChatInfo.InChatMessagingLockdown()) then
+        pendingBroadcast = true
+        return false
+    end
+    local t = (GetTime and GetTime()) or 0
+    if not force and t - lastBroadcast < 120 then return false end
+    lastBroadcast, pendingBroadcast = t, false
+    local me = (ns.Deaths and ns.Deaths.MyName and ns.Deaths.MyName()) or (UnitName and UnitName("player")) or ""
+    local ok = ns.SendPayload("M", string.format("%s;%s;%s", ns.Esc(me), ns.Esc(main), ns.Esc(sec or "")), "GUILD")
+    slog("broadcast my spec: " .. main .. (sec and (" / " .. sec) or "") .. (ok and "" or " (not sent)"))
+    return ok
+end
+
+function S.SetMine(main, sec)
+    main, sec = cleanSpec(main), cleanSpec(sec)
+    if not ns.db then return end
+    ns.db.mySpec = main and { main = main, sec = sec } or nil
+    S.ReadMine()
+    if main then S.Broadcast(true) end
+    changed()
 end
 
 -- ------------------------------------------------------------------ saved results
@@ -649,6 +725,36 @@ ns.OnPayload.Y = function(sender, channel, payload)
     if S.Save(name, groups, tonumber(active) or 1, "addon") then changed() else slog("answer from " .. tostring(name) .. " had no readable spec") end
 end
 
+-- background spec announcements: every guildmate's addon says what its own player plays
+ns.OnPayload.M = function(sender, channel, payload)
+    if channel ~= "GUILD" then return end
+    local who, main, sec = string.match(payload or "", "^([^;]*);([^;]*);?([^;]*)$")
+    if not who then return end
+    who, main, sec = ns.Unesc(who), cleanSpec(ns.Unesc(main)), cleanSpec(ns.Unesc(sec or ""))
+    if who == "" then who = sender end
+    if not main or not who then return end
+    local key, shown = baseKey(who)
+    local cur = store()[key]
+    store()[key] = { name = shown, main = { spec = main, text = "" }, sec = sec and { spec = sec, text = "" } or nil, src = "addon", t = nowT() }
+    if not cur or not cur.main or cur.main.spec ~= main then slog("spec announcement from " .. shown .. ": " .. main .. (sec and (" / " .. sec) or "")) end
+    changed()
+end
+
+-- a leader sets someone's spec directly (kept until that player's own addon reports, which then wins)
+function S.SetFor(name, main, sec)
+    if not S.IsLeader() then ns.Print("Only guild leadership can set someone's spec.") return false end
+    local key, shown = baseKey(name)
+    main, sec = cleanSpec(main), cleanSpec(sec)
+    if not main and not sec then store()[key] = nil changed() return true end
+    local cur = store()[key]
+    local keepMain = (not main and cur and cur.main) or (main and { spec = main, text = "" }) or nil
+    local keepSec = (sec and { spec = sec, text = "" }) or (main and nil) or (cur and cur.sec) or nil
+    store()[key] = { name = shown, main = keepMain, sec = keepSec, src = "leader", t = nowT() }
+    slog("leader set " .. shown .. ": " .. tostring(keepMain and keepMain.spec) .. " / " .. tostring(keepSec and keepSec.spec))
+    changed()
+    return true
+end
+
 -- ------------------------------------------------------------------ inspecting the group
 local queue, current, token = {}, nil, 0
 S.scanning = false
@@ -785,6 +891,7 @@ pcall(ev.RegisterEvent, ev, "INSPECT_TALENT_READY")
 pcall(ev.RegisterEvent, ev, "GUILD_ROSTER_UPDATE")
 pcall(ev.RegisterEvent, ev, "PLAYER_ENTERING_WORLD")
 pcall(ev.RegisterEvent, ev, "ACTIVE_TALENT_GROUP_CHANGED")
+pcall(ev.RegisterEvent, ev, "PLAYER_REGEN_ENABLED")
 local rosterQueued = false
 ev:SetScript("OnEvent", function(_, event, a)
     if event == "INSPECT_READY" or event == "INSPECT_TALENT_READY" then
@@ -795,7 +902,14 @@ ev:SetScript("OnEvent", function(_, event, a)
             after(1, function() rosterQueued = false S.ReadRoster() changed() end)
         end
     elseif event == "PLAYER_ENTERING_WORLD" then
-        after(15, function() S.ReadMine() end)
+        after(20, function() S.ReadMine() S.Broadcast(true) end)
+        if not S.ticker then
+            S.ticker = true
+            local function tick() S.Broadcast(true) after(1800, tick) end
+            after(1800, tick)
+        end
+    elseif event == "PLAYER_REGEN_ENABLED" then
+        if pendingBroadcast then after(5, function() S.Broadcast(true) end) end
     elseif event == "ACTIVE_TALENT_GROUP_CHANGED" then
         after(2, function() S.ReadMine() end)
     end
