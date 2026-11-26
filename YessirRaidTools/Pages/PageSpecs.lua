@@ -8,7 +8,7 @@ local S = ns.Specs
 local sp = { rows = {} }
 ns.ui.specs = sp
 local ROW_H = 24
-local COLS = { name = 0, level = 190, rank = 232, main = 352, sec = 532, src = 690 }
+local COLS = { name = 0, level = 190, rank = 232, main = 340, sec = 498, src = 650 }
 
 local function classHex(class)
     local cc = class and RAID_CLASS_COLORS and RAID_CLASS_COLORS[class]
@@ -39,13 +39,13 @@ local function makeRow(i)
     r.level:SetPoint("LEFT", COLS.level, 0)
     r.rank = W.Text(r, 11, C.text)
     r.rank:SetPoint("LEFT", COLS.rank, 0)
-    r.rank:SetWidth(112)
+    r.rank:SetWidth(100)
     r.main = W.Text(r, 11, C.text)
     r.main:SetPoint("LEFT", COLS.main, 0)
-    r.main:SetWidth(176)
+    r.main:SetWidth(150)
     r.sec = W.Text(r, 11, C.text)
     r.sec:SetPoint("LEFT", COLS.sec, 0)
-    r.sec:SetWidth(154)
+    r.sec:SetWidth(144)
     r.src = W.Text(r, 10, C.dim)
     r.src:SetPoint("LEFT", COLS.src, 0)
     -- leaders: left click sets the main spec, right click the secondary spec
@@ -108,13 +108,13 @@ local function build(page)
     sp.status = W.Text(page, 11, C.dim)
     sp.status:SetPoint("LEFT", sp.online, "RIGHT", 14, 0)
 
-    sp.share = W.Toggle(page, "Share my spec with the guild", "Your spec is sent as hidden addon traffic to the guild, out of combat only.", 420,
+    sp.share = W.Toggle(page, "Share my spec with the guild", "Sent to the guild as hidden addon traffic, out of combat only.", 560,
         function() return S.ShareOn() end, function(v) if ns.db then ns.db.specShare = v and true or false end end)
     sp.share:SetPoint("TOPLEFT", 0, -78)
 
     -- my own spec (the game gives no way to read it, so each player says what they play)
     local ml = W.Text(page, 12, C.text)
-    ml:SetPoint("TOPLEFT", 0, -112)
+    ml:SetPoint("TOPLEFT", 0, -126)
     ml:SetText("My spec")
     local function choices(withNone, setter, noneLabel)
         local items = {}
@@ -132,23 +132,23 @@ local function build(page)
     sp.mySec:SetPoint("LEFT", sp.myMain, "RIGHT", 8, 0)
     sp.myNote = W.Text(page, 10, C.dim)
     sp.myNote:SetPoint("LEFT", sp.mySec, "RIGHT", 12, 0)
-    sp.myNote:SetWidth(PAGE_W - 400)
-    sp.myNote:SetText("Detected automatically; pick one to override. Shared with the guild out of combat only.")
+    sp.myNote:SetWidth(PAGE_W - 440)
+    sp.myNote:SetText("Detected automatically; pick to override.")
 
     for key, x in pairs(COLS) do
         local labels = { name = "CHARACTER", level = "LEVEL", rank = "RANK", main = "MAIN SPEC", sec = "SECONDARY SPEC", src = "SOURCE" }
         local h = W.Text(page, 10, C.dim)
-        h:SetPoint("TOPLEFT", x + 4, -146)
+        h:SetPoint("TOPLEFT", x + 4, -164)
         h:SetText(labels[key])
     end
-    sp.list = W.ScrollArea(page, PAGE_W, BODY_H - 168)
-    sp.list:SetPoint("TOPLEFT", 0, -162)
+    sp.list = W.ScrollArea(page, PAGE_W, BODY_H - 186)
+    sp.list:SetPoint("TOPLEFT", 0, -180)
     sp.empty = W.Text(page, 12, C.dim)
-    sp.empty:SetPoint("TOPLEFT", 4, -174)
+    sp.empty:SetPoint("TOPLEFT", 4, -192)
     sp.empty:SetWidth(PAGE_W - 20)
 
-    sp.box = W.ScrollEdit(page, PAGE_W, BODY_H - 168)
-    sp.box:SetPoint("TOPLEFT", 0, -162)
+    sp.box = W.ScrollEdit(page, PAGE_W, BODY_H - 186)
+    sp.box:SetPoint("TOPLEFT", 0, -180)
     sp.box:Hide()
     sp.back = W.Button(page, "Back to list", 110, function()
         sp.box:Hide() sp.back:Hide() sp.list:Show() ns.RefreshSpecs()
