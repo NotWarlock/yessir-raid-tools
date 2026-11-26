@@ -3,6 +3,7 @@
 Newest first. Versions 0.5.7 and earlier were the first public builds.
 
 ## Unreleased
+- Guild specs: on clients with one specialization and talent trees per spec, the spec is now read from the talent tree with the most points spent (own character and inspected players).
 
 Pinned notes (text and visual) now sit behind the rest of the interface by default instead of over some frames and under others (the old default is switched once; you can still pick any layer under Frame strata).
 

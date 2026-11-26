@@ -112,6 +112,70 @@ local function ownSpecName()
     return pickName(r, 2)
 end
 
+-- ------------------------------------------------------------------ talent-tree reading (modern clients)
+-- Each specialization has its own talent tree; the tree holding the most purchased points is the spec in use.
+local function specListFor(classID)
+    local out = {}
+    local byClass, count = fnNamed("GetSpecializationInfoForClassID"), fnNamed("GetNumSpecializationsForClassID")
+    if byClass and count then
+        local ok, n = pcall(count, classID)
+        n = ok and tonumber(safe(n)) or 0
+        for i = 1, n do
+            local r = { pcall(byClass, classID, i) }
+            if r[1] and type(safe(r[2])) == "number" then out[#out + 1] = { id = safe(r[2]), name = pickName(r, 3) } end
+        end
+    end
+    if #out == 0 then
+        local gs = fnNamed("GetSpecIDs")
+        if gs then
+            local ok, t = pcall(gs, classID)
+            if ok and type(t) == "table" then for _, id in ipairs(t) do out[#out + 1] = { id = id, name = specNameFor(id) } end end
+        end
+    end
+    return out
+end
+
+local function treePoints(cfg, treeID)
+    local C = _G.C_Traits
+    local ok, nodes = pcall(C.GetTreeNodes, treeID)
+    if not ok or type(nodes) ~= "table" then return nil end
+    local pts = 0
+    for _, nid in ipairs(nodes) do
+        local ok2, info = pcall(C.GetNodeInfo, cfg, nid)
+        if ok2 and type(info) == "table" then pts = pts + (tonumber(safe(info.activeRank)) or tonumber(safe(info.currentRank)) or 0) end
+    end
+    return pts
+end
+
+-- returns spec name, points (or nil); `why` collects what was tried for the log
+local function traitSpec(inspect, unit, why)
+    local C, CT = _G.C_Traits, _G.C_ClassTalents
+    if type(C) ~= "table" or type(CT) ~= "table" or type(CT.GetTraitTreeForSpec) ~= "function" then why[#why + 1] = "no trait api"; return nil end
+    local cfg
+    if inspect then cfg = -1 else
+        local ok, c = pcall(CT.GetActiveConfigID); cfg = ok and safe(c) or nil
+    end
+    why[#why + 1] = "config=" .. tostring(cfg)
+    if not cfg then return nil end
+    local classID
+    local ok, _, _, c3 = pcall(UnitClass, inspect and unit or "player")
+    classID = ok and safe(c3) or nil
+    why[#why + 1] = "class=" .. tostring(classID)
+    if not classID then return nil end
+    local specs = specListFor(classID)
+    why[#why + 1] = "specs=" .. #specs
+    local best, bestPts, parts = nil, 0, {}
+    for _, sp in ipairs(specs) do
+        local ok2, tree = pcall(CT.GetTraitTreeForSpec, sp.id)
+        tree = ok2 and safe(tree) or nil
+        local pts = tree and treePoints(cfg, tree) or nil
+        parts[#parts + 1] = tostring(sp.id) .. ":" .. tostring(sp.name) .. ":tree" .. tostring(tree) .. ":" .. tostring(pts)
+        if pts and pts > bestPts and sp.name then best, bestPts = sp.name, pts end
+    end
+    why[#why + 1] = table.concat(parts, ",")
+    return best, bestPts
+end
+
 -- Everything the talent calls return, as text, for the log (so a build can be fixed from what this client really answers).
 local function rawDump(inspect, unit)
     local out = {}
@@ -226,7 +290,9 @@ function S.ReadOwn()
     -- modern clients have one active specialization and no talent trees to count: just its name
     if not groups[1] and not groups[2] then
         local name = ownSpecName()
-        if name then groups[active] = { tabs = {}, spec = name, best = 0, text = "" } end
+        local pts = 0
+        if not name then local why = {}; name, pts = traitSpec(false, nil, why); slog("own trait read: " .. table.concat(why, " ; ")) end
+        if name then groups[active] = { tabs = {}, spec = name, best = pts or 0, text = "" } end
     end
     return groups, active
 end
@@ -260,6 +326,12 @@ function S.ReadInspected(unit)
                 if name then groups[1] = { tabs = {}, spec = name, best = 0, text = "" } end
             end
         end
+    end
+    if not groups[1] and not groups[2] then
+        local why = {}
+        local name, pts = traitSpec(true, unit, why)
+        slog("inspect trait read for " .. tostring(unit) .. ": " .. table.concat(why, " ; "))
+        if name then groups[1] = { tabs = {}, spec = name, best = pts or 0, text = "" } end
     end
     return groups, active
 end
