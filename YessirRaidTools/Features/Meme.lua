@@ -479,6 +479,96 @@ local TIERS = {
     } },
 }
 
+
+-- more wording, same tiers (the size never changes, only what is said about it)
+local function addLines(tiers, extra)
+    for i, list in ipairs(extra) do for _, line in ipairs(list) do table.insert(tiers[i][2], line) end end
+end
+
+addLines(TIERS, {
+    { -- micro
+        "Micro. Ants are filing a noise complaint on its behalf.",
+        "Micro. We sent a search party. We are still searching.",
+        "Micro. It is on the guild bank list as a 'trace amount'.",
+        "Micro. The inspector used a microscope and still asked for a second opinion.",
+        "Micro. It is basically a rumour with a pulse.",
+        "Micro. A tragedy in one act. The act is very short.",
+        "Micro. Even the loading screen was longer.",
+    },
+    { -- tiny
+        "Tiny. Fun size. Emphasis on the fun, de-emphasis on the size.",
+        "Tiny. A chess pawn would feel tall next to it.",
+        "Tiny. It fits in a thimble and still has room for a snack.",
+        "Tiny. Respectfully, the tape measure had to squint.",
+        "Tiny. A very brave little guy.",
+        "Tiny. The kind of thing you find in a couch cushion.",
+        "Tiny. Vienna sausage energy.",
+    },
+    { -- below average
+        "Below average. It is not the size, it is the... no, it is a little the size.",
+        "Below average. The tape measure said 'oh' and then went quiet.",
+        "Below average. Aim high, because it will not.",
+        "Below average. A solid effort on a bad day.",
+        "Below average. Packs light, which is what airlines love.",
+        "Below average. Short stack, big heart, great fishing stories.",
+        "Below average. The council has concerns, but they are being polite.",
+    },
+    { -- average
+        "Average. The vanilla ice cream of dongs. Nobody is mad.",
+        "Average. Perfectly balanced, as all things should be, and nothing more.",
+        "Average. Sits at the table, does not start arguments.",
+        "Average. A reliable pickup truck. Gets the job done, wins no awards.",
+        "Average. Right down the middle, like a diplomat.",
+        "Average. Zero drama. Zero legends. Zero lawsuits.",
+        "Average. It is fine. It is totally fine. Enjoy the fine.",
+    },
+    { -- above average
+        "Above average. Quietly confident, loudly fitted.",
+        "Above average. The inspector said 'oh, nice' and meant it.",
+        "Above average. A good firm handshake of a dong.",
+        "Above average. You will not be asked to leave, but you will be remembered.",
+        "Above average. Slightly impressive. Very slightly. Take the win.",
+        "Above average. Respectable enough to mention at brunch.",
+        "Above average. Rolling above the curve and rolling with it.",
+    },
+    { -- big
+        "Big. The tape measure got a workout and wants a day off.",
+        "Big. Sit down carefully. Both of you.",
+        "Big. Local hero status, pending paperwork.",
+        "Big. Handle with confidence, store with care.",
+        "Big. The inspector asked if there was a second tape measure.",
+        "Big. Plans for the evening have changed.",
+        "Big. Please step back from the edge of the stage.",
+    },
+    { -- huge
+        "Huge. The other dongs have called a meeting.",
+        "Huge. Tailors are calling it 'a project'.",
+        "Huge. Free parking for it, in three spots.",
+        "Huge. Needs a permit, a witness and a snack.",
+        "Huge. It has its own zip code.",
+        "Huge. Birds are rerouting around it.",
+        "Huge. Not a flex. A forecast.",
+    },
+    { -- enormous
+        "Enormous. It did not enter a room, the room made space for it.",
+        "Enormous. Archaeologists will find this one in a thousand years.",
+        "Enormous. The raid leader wants it on the tank list.",
+        "Enormous. A new unit of measurement has been proposed in your honour.",
+        "Enormous. Scientists have asked politely to stop measuring.",
+        "Enormous. Ships changed course. Rivers were rerouted.",
+        "Enormous. The tape measure is in therapy.",
+    },
+    { -- massive
+        "MASSIVE HOG DONG. Mount Rushmore wants to know who sculpted it.",
+        "MASSIVE HOG DONG. The guild discord has been put on slow mode.",
+        "MASSIVE HOG DONG. Dragons have stopped by to look and left in shame.",
+        "MASSIVE HOG DONG. Throw a parade. Close the roads. Call your mother.",
+        "MASSIVE HOG DONG. The server is lagging out of pure respect.",
+        "MASSIVE HOG DONG. This is not a measurement, it is a natural disaster.",
+        "MASSIVE HOG DONG. Bards have started writing the fourth verse.",
+    },
+})
+
 -- the description for a size: the tier is fixed by the number, the exact wording is a stable pick per person per hour
 local function tierText(tiers, value, key, hour, tag)
     local list = tiers[#tiers][2]
@@ -570,6 +660,81 @@ local GIRTH_TIERS = {
         "SODA CAN. A tall, cold, undeniably wide one.",
     } },
 }
+
+addLines(GIRTH_TIERS, {
+    { -- pencil
+        "Pencil. A strand of spaghetti called, it wants its dignity back.",
+        "Pencil. Dental floss with ambition.",
+        "Pencil. Fits through the eye of a needle and has room for a friend.",
+        "Pencil. Sharpened and ready for its closeup.",
+        "Pencil. A strong stare would snap it. Do not stare.",
+        "Pencil. Would lose an argument with a wet noodle.",
+        "Pencil. Wind advisories were issued for this one.",
+    },
+    { -- slim
+        "Slim. Sleek like a baguette. Equally likely to be toasted.",
+        "Slim. A fashionable sliver of a thing.",
+        "Slim. Slides under doors and into trouble.",
+        "Slim. Zero drag, maximum zoom.",
+        "Slim. Mind the gap. The gap is its.",
+        "Slim. Lean, mean, medium-ish.",
+        "Slim. The cut of a good suit, the weight of a bad one.",
+    },
+    { -- average
+        "Average girth. A very fair, very normal circle.",
+        "Average girth. Like a coffee mug: functional, familiar, boring.",
+        "Average girth. A middle seat of a girth.",
+        "Average girth. Not a record, not a worry.",
+        "Average girth. Safe, sensible, and beige.",
+        "Average girth. A shrug in the shape of a measurement.",
+        "Average girth. Goes well with everything and stands out in nothing.",
+    },
+    { -- thick
+        "Thick. Gets a nod from the carpenters' union.",
+        "Thick. Has the confidence of a fresh baked loaf.",
+        "Thick. A handful, and then some.",
+        "Thick. It has weight. It has opinions. It has a good chair.",
+        "Thick. The ruler had to take a breath.",
+        "Thick. Strong center of gravity, stronger sense of self.",
+        "Thick. Pleasantly sturdy, like a good rolling pin.",
+    },
+    { -- chunky
+        "Chunky. Rolls in like a bowling ball with a plan.",
+        "Chunky. Doorways whisper 'please be gentle'.",
+        "Chunky. Comfort food in measurement form.",
+        "Chunky. A hefty piece, built for the long haul.",
+        "Chunky. It has a lot going on and all of it is round.",
+        "Chunky. The inspector's tape asked for a lunch break.",
+        "Chunky. Thick enough to stir the cauldron.",
+    },
+    { -- very thick
+        "Very thick. Local carpenters use it as a reference.",
+        "Very thick. Moves like a barrel through a narrow hall.",
+        "Very thick. You do not hold it, it holds you.",
+        "Very thick. Fire hydrants have taken notice.",
+        "Very thick. A log with a good agent.",
+        "Very thick. One hand would be insulting. Two is still an effort.",
+        "Very thick. Surprisingly good at filling a room.",
+    },
+    { -- absolutely wide
+        "Absolutely wide. A throw pillow has been offered an apology.",
+        "Absolutely wide. The tape is no longer tape, it is a lasso.",
+        "Absolutely wide. It does not turn corners, corners turn for it.",
+        "Absolutely wide. Entire seating charts were redrawn.",
+        "Absolutely wide. You need a permit for that radius.",
+        "Absolutely wide. The inspector paused to compose a poem.",
+        "Absolutely wide. Beach balls whisper about it behind its back.",
+    },
+    { -- soda can
+        "SODA CAN. Fizzy, wide and probably shaken up.",
+        "SODA CAN. Pop the top and run.",
+        "SODA CAN. The cola company has asked for a licensing meeting.",
+        "SODA CAN. Fills a cup holder, a hand and a legend.",
+        "SODA CAN. 12 ounces of respect. Possibly 16.",
+        "SODA CAN. Thirsty people nearby have gathered.",
+        "SODA CAN. The vending machine has jammed, out of fear.",
+    },
+})
 
 function M.GirthLine(name, inspector)
     local inches = M.GirthSize(name)

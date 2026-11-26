@@ -3,6 +3,7 @@
 Newest first. Versions 0.5.7 and earlier were the first public builds.
 
 ## Unreleased
+- #dong, #longdong and #widewang: seven new lines for every size tier, length and girth (sizes unchanged).
 - Meme: new Deaths/hr tab ranks everyone by deaths per hour of /played time (statistics page deaths, battlegrounds not counted). Players with under an hour played are not ranked.
 - Guild specs: your own spec is now detected automatically from the signature talent you have learned (a pick on the page or `/yrt specs mine` overrides it) and shared with the guild in the background. Players can also pick their own main and secondary spec (Guild specs page or `/yrt specs mine <main> / <secondary>`). The addon shares it with the guild in the background, out of combat only, and guild leaders see it on the roster. Leaders can also click a roster row to set a spec directly (left click: main, right click: secondary); the player's own report replaces it. Druids can choose Feral (cat) or Feral (bear), which the battle rez call-out uses.
 - Guild specs: the Inspect my group button is removed (the game gives no spec data when inspecting).
