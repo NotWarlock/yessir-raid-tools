@@ -174,6 +174,59 @@ local function importSpecId(inspect, unit, why)
     return id
 end
 
+
+-- short text of a table's fields (one level; nested tables show their first numbers/strings)
+local function tdump(t, lim)
+    if type(t) ~= "table" then return tostring(safe(t)) end
+    local parts, n = {}, 0
+    local keys = {}
+    for k in pairs(t) do keys[#keys + 1] = k end
+    table.sort(keys, function(a, b) return tostring(a) < tostring(b) end)
+    for _, k in ipairs(keys) do
+        local v = safe(t[k])
+        if type(v) == "table" then
+            local sub = {}
+            for i = 1, math.min(#v, 6) do sub[#sub + 1] = tostring(safe(v[i])) end
+            v = "{" .. table.concat(sub, ",") .. (#v > 6 and ",.." or "") .. "}"
+        end
+        parts[#parts + 1] = tostring(k) .. "=" .. tostring(v)
+        n = n + 1
+        if n >= (lim or 24) then break end
+    end
+    return table.concat(parts, " ")
+end
+
+-- Points per node group (sub tree or group id) in one tree, with whatever names the game offers.
+local function groupScan(cfg, treeID, why)
+    local C = _G.C_Traits
+    local ok, ti = pcall(C.GetTreeInfo, cfg, treeID)
+    why[#why + 1] = "treeInfo[" .. tdump(ok and ti or nil, 16) .. "]"
+    local ok2, gd = pcall(C.GetGroupDisplayInfoByTreeID, treeID)
+    why[#why + 1] = "groupDisplay[" .. (ok2 and type(gd) == "table" and tdump(gd, 12) or tostring(gd)) .. "]"
+    local okn, nodes = pcall(C.GetTreeNodes, treeID)
+    if not okn or type(nodes) ~= "table" then return nil end
+    why[#why + 1] = "nodes=" .. #nodes
+    local sums, first = {}, nil
+    for _, nid in ipairs(nodes) do
+        local o3, info = pcall(C.GetNodeInfo, cfg, nid)
+        if o3 and type(info) == "table" then
+            if not first then first = info; why[#why + 1] = "node1[" .. tdump(info, 30) .. "]" end
+            local key = safe(info.subTreeID)
+            if not key and type(info.groupIDs) == "table" then key = safe(info.groupIDs[1]) end
+            key = tostring(key)
+            local r = tonumber(safe(info.activeRank)) or tonumber(safe(info.currentRank)) or 0
+            sums[key] = (sums[key] or 0) + r
+        end
+    end
+    local t = {}
+    for k, v in pairs(sums) do t[#t + 1] = k .. "=" .. v end
+    table.sort(t)
+    why[#why + 1] = "groupPoints{" .. table.concat(t, ",") .. "}"
+    local o4, st = pcall(C.GetSubTreeInfo, cfg, tonumber(next(sums) and (function() for k in pairs(sums) do return k end end)()) or 0)
+    why[#why + 1] = "subTreeInfo[" .. (o4 and tdump(st, 8) or "err") .. "]"
+    return sums
+end
+
 local function treePoints(cfg, treeID)
     local C = _G.C_Traits
     local ok, nodes = pcall(C.GetTreeNodes, treeID)
@@ -211,6 +264,7 @@ local function traitSpec(inspect, unit, why)
                 t[#t + 1] = tostring(tid) .. ":" .. tostring(treePoints(cfg, tid)) .. ":" .. tostring(type(ti) == "table" and (safe(ti.name) or safe(ti.description)) or nil)
             end
             why[#why + 1] = "trees=" .. table.concat(t, ",")
+            if info.treeIDs[1] then pcall(groupScan, cfg, info.treeIDs[1], why) end
         end
     end
     local classID
