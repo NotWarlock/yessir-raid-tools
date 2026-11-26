@@ -98,6 +98,37 @@ function M.StorePlayed(name, secs, class)
     end
 end
 
+
+-- ------------------------------------------------------------------ deaths per hour
+-- Everyone's death total (statistics page, battlegrounds not counted) divided by their /played time, both shared by the addon.
+-- Players with less than an hour played are left out (one early death would top the list).
+function M.DeathRateTop(n)
+    local D = ns.Deaths
+    local out, noTime = {}, 0
+    local pl = played()
+    for _, e in ipairs(D.Top()) do
+        local total = D.Total(e)
+        local key = string.lower(tostring(e.name or ""))
+        local p = pl[key] or (e.key and pl[e.key])
+        if not p then
+            -- a short first name may be saved for the same player
+            local first = string.match(key, "^(%S+)")
+            p = first and pl[first] or nil
+        end
+        if p and p.s and p.s >= 3600 then
+            out[#out + 1] = { name = e.name, key = key, class = e.class or p.class, total = total, hours = p.s / 3600, rate = total / (p.s / 3600) }
+        else
+            noTime = noTime + 1
+        end
+    end
+    table.sort(out, function(a, b)
+        if a.rate ~= b.rate then return a.rate > b.rate end
+        return a.total > b.total
+    end)
+    if n then for i = #out, n + 1, -1 do out[i] = nil end end
+    return out, noTime
+end
+
 -- Every known player ranked by /played time, with the verdict: list (sorted), map key -> entry.
 function M.Standings()
     local list = {}

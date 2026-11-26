@@ -19,6 +19,7 @@ local TABS = {
     { key = "deaths",  label = "Guild deaths" },
     { key = "roasts",  label = "Custom lines" },
     { key = "board",   label = "Leaderboard" },
+    { key = "rate",    label = "Deaths/hr" },
 }
 
 local function build(page)
@@ -324,11 +325,49 @@ local function build(page)
         W.Confirm("Clear the deaths leaderboard?", function() D.Reset() end)
     end)
     mp.reset:SetPoint("BOTTOMRIGHT", -14, 12)
+    -- ---------------------------------------------------------------- deaths per hour
+    local rc = W.Card(mp.areas.rate.content, "Deaths per hour", CW, 60 + ROWS * ROW_H + 70)
+    rc:SetPoint("TOPLEFT", 0, 0)
+    mp.rc, mp.rInner = rc, inner
+    mp.rRows = {}
+    for _, h in ipairs({ { "#", 0 }, { "PLAYER", 30 }, { "DEATHS / HOUR", 230 }, { "DEATHS", 340 }, { "PLAYED", 420 } }) do
+        local t = W.Text(rc, 10, C.dim)
+        t:SetPoint("TOPLEFT", 14 + h[2], -32)
+        t:SetText(h[1])
+    end
+    mp.makeRateRow = function(i)
+        local r = CreateFrame("Frame", nil, rc)
+        r:SetSize(inner, ROW_H)
+        r:SetPoint("TOPLEFT", 14, -48 - (i - 1) * ROW_H)
+        r.rank = W.Text(r, 11, C.dim)
+        r.rank:SetPoint("LEFT", 0, 0)
+        r.who = W.Text(r, 11, C.text)
+        r.who:SetPoint("LEFT", 30, 0)
+        r.who:SetWidth(190)
+        r.rate = W.Text(r, 11, C.text)
+        r.rate:SetPoint("LEFT", 230, 0)
+        r.n = W.Text(r, 11, C.text)
+        r.n:SetPoint("LEFT", 340, 0)
+        r.hrs = W.Text(r, 11, C.dim)
+        r.hrs:SetPoint("LEFT", 420, 0)
+        mp.rRows[i] = r
+        return r
+    end
+    for i = 1, ROWS do mp.makeRateRow(i) end
+    mp.rEmpty = W.Text(rc, 11, C.dim)
+    mp.rEmpty:SetPoint("TOPLEFT", 14, -52)
+    mp.rEmpty:SetWidth(inner)
+    mp.rEmpty:SetText("Nothing yet. This needs a player's death total and their /played time, both shared by the addon. Players under 1 hour played are skipped.")
+    mp.rNote = W.Text(rc, 10, C.dim)
+    mp.rNote:SetPoint("BOTTOMLEFT", 14, 12)
+    mp.rNote:SetWidth(inner)
+
     mp.areas.virgin:SetContentHeight(396 + 8)
     mp.areas.dong:SetContentHeight(160 + 8)
     mp.areas.deaths:SetContentHeight(404 + 8)
     mp.areas.roasts:SetContentHeight(420 + 8)
     mp.areas.board:SetContentHeight(60 + ROWS * ROW_H + 50 + 8)
+    mp.areas.rate:SetContentHeight(60 + ROWS * ROW_H + 70 + 8)
     showTab((ns.db and ns.db.memeTab) or "virgin")
     mp.tabs:Refresh()
 end
@@ -385,6 +424,28 @@ function ns.RefreshMeme()
             r:Hide()
         end
     end
+    local rtop, noTime = M.DeathRateTop()
+    mp.rEmpty:SetShown(#rtop == 0)
+    for i = #mp.rRows + 1, #rtop do mp.makeRateRow(i) end
+    local rshown = math.max(ROWS, #rtop)
+    local rh = 60 + rshown * ROW_H + 70
+    mp.rc:SetHeight(rh)
+    mp.areas.rate:SetContentHeight(rh + 8)
+    mp.rNote:SetText(noTime > 0 and (noTime .. " players have deaths but no /played time (or under 1 hour) yet, so they are not ranked.") or "Deaths on the statistics page (battlegrounds not counted) divided by /played hours.")
+    for i = 1, math.max(ROWS, #mp.rRows) do
+        local r, e = mp.rRows[i], rtop[i]
+        if not r then break end
+        if e then
+            r:Show()
+            r.rank:SetText(tostring(i))
+            r.who:SetText(D.Colored(e.name or "?", e.class))
+            r.rate:SetText(string.format("%.2f", e.rate))
+            r.n:SetText(tostring(e.total))
+            r.hrs:SetText(string.format("%dh", math.floor(e.hours + 0.5)))
+        else
+            r:Hide()
+        end
+    end
     mp.dOn:Refresh() mp.dSound:Refresh() mp.dChat:Refresh() mp.dPost:Refresh() mp.dStyle:Refresh() mp.dFile:Refresh()
     local top = D.Top()
     mp.empty:SetShown(#top == 0)
@@ -409,5 +470,5 @@ function ns.RefreshMeme()
     end
 end
 
-ns.RegisterPage({ key = "meme", label = "Meme", title = "Meme", sub = "Virgin tracker, dong meters, dong board and guild deaths.", order = 130,
+ns.RegisterPage({ key = "meme", label = "Meme", title = "Meme", sub = "Virgin tracker, dong meters, dong board, guild deaths and deaths per hour.", order = 130,
     build = build, refresh = function() ns.RefreshMeme() end })
