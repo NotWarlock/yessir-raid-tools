@@ -116,14 +116,14 @@ local function build(page)
     local ml = W.Text(page, 12, C.text)
     ml:SetPoint("TOPLEFT", 0, -112)
     ml:SetText("My spec")
-    local function choices(withNone, setter)
+    local function choices(withNone, setter, noneLabel)
         local items = {}
-        if withNone then items[#items + 1] = { key = "", label = "(none)" } end
+        if withNone then items[#items + 1] = { key = "", label = noneLabel or "(none)" } end
         for _, n in ipairs(S.SpecChoices(S.MyClass())) do items[#items + 1] = { key = n, label = n } end
         return { items = items, onPick = setter }
     end
-    sp.myMain = W.Dropdown(page, 170, function() local m = S.GetMine() return m or "Main: not set" end, function()
-        return choices(false, function(it) local _, sc = S.GetMine() S.SetMine(it.key, sc) ns.RefreshSpecs() end)
+    sp.myMain = W.Dropdown(page, 170, function() local m = S.GetMine() return m and (m .. (S.IsAuto() and " (auto)" or "")) or "Main: not detected" end, function()
+        return choices(true, function(it) local _, sc = S.GetMine() S.SetMine(it.key, sc) ns.RefreshSpecs() end, "Auto-detect")
     end)
     sp.myMain:SetPoint("LEFT", ml, "RIGHT", 12, 0)
     sp.mySec = W.Dropdown(page, 170, function() local _, sc = S.GetMine() return sc or "Secondary: none" end, function()
@@ -133,7 +133,7 @@ local function build(page)
     sp.myNote = W.Text(page, 10, C.dim)
     sp.myNote:SetPoint("LEFT", sp.mySec, "RIGHT", 12, 0)
     sp.myNote:SetWidth(PAGE_W - 400)
-    sp.myNote:SetText("Shared with the guild in the background, out of combat only.")
+    sp.myNote:SetText("Detected automatically; pick one to override. Shared with the guild out of combat only.")
 
     for key, x in pairs(COLS) do
         local labels = { name = "CHARACTER", level = "LEVEL", rank = "RANK", main = "MAIN SPEC", sec = "SECONDARY SPEC", src = "SOURCE" }

@@ -503,10 +503,59 @@ local function cleanSpec(v)
     return string.sub(v, 1, 24)
 end
 
+
+-- Automatic detection of my own spec: each spec has a signature talent spell (its deep talent); the one I have learned tells the spec.
+-- The player's own choice (below) always wins over this.
+local SIGNATURE = {
+    WARRIOR = { { "Arms", 12294, "Mortal Strike" }, { "Fury", 23881, "Bloodthirst" }, { "Protection", 23922, "Shield Slam" } },
+    PALADIN = { { "Holy", 20473, "Holy Shock" }, { "Protection", 20925, "Holy Shield" }, { "Retribution", 20066, "Repentance" } },
+    HUNTER = { { "Beast Mastery", 19574, "Bestial Wrath" }, { "Marksmanship", 19434, "Aimed Shot" }, { "Survival", 19386, "Wyvern Sting" } },
+    ROGUE = { { "Assassination", 14177, "Cold Blood" }, { "Combat", 13750, "Adrenaline Rush" }, { "Subtlety", 14185, "Preparation" } },
+    PRIEST = { { "Discipline", 10060, "Power Infusion" }, { "Holy", 724, "Lightwell" }, { "Shadow", 15286, "Vampiric Embrace" } },
+    SHAMAN = { { "Elemental", 16166, "Elemental Mastery" }, { "Enhancement", 17364, "Stormstrike" }, { "Restoration", 16190, "Mana Tide Totem" } },
+    MAGE = { { "Arcane", 12042, "Arcane Power" }, { "Fire", 11129, "Combustion" }, { "Frost", 11426, "Ice Barrier" } },
+    WARLOCK = { { "Affliction", 18265, "Siphon Life" }, { "Demonology", 19028, "Soul Link" }, { "Destruction", 17962, "Conflagrate" } },
+    DRUID = { { "Balance", 24858, "Moonkin Form" }, { "Feral", 17007, "Leader of the Pack" }, { "Restoration", 18562, "Swiftmend" } },
+}
+
+local function spellKnown(id, name)
+    local function try(f, ...) if type(f) ~= "function" then return false end local ok, v = pcall(f, ...) return ok and safe(v) == true end
+    if try(IsPlayerSpell, id) or try(IsSpellKnown, id) then return true end
+    -- same spell by name (a higher rank has another id); needs the English name
+    local info
+    if C_Spell and C_Spell.GetSpellInfo then local ok, v = pcall(C_Spell.GetSpellInfo, name) info = ok and v or nil end
+    local sid = type(info) == "table" and safe(info.spellID) or nil
+    if not sid and type(GetSpellInfo) == "function" then local ok, _, _, _, _, _, _, id2 = pcall(GetSpellInfo, name) sid = ok and safe(id2) or nil end
+    if type(sid) == "number" then return try(IsPlayerSpell, sid) or try(IsSpellKnown, sid) end
+    return false
+end
+
+local autoSpec, autoWhy
+function S.AutoDetect()
+    local class = S.MyClass()
+    local list = class and SIGNATURE[class]
+    if not list then autoSpec, autoWhy = nil, "no signature list for " .. tostring(class) return nil end
+    local found, seen = nil, {}
+    for _, e in ipairs(list) do
+        local k = spellKnown(e[2], e[3])
+        seen[#seen + 1] = e[1] .. (k and "=yes" or "=no")
+        if k and not found then found = e[1] end
+    end
+    if found == "Feral" then
+        local role
+        if UnitGroupRolesAssigned then local ok, r = pcall(UnitGroupRolesAssigned, "player") role = ok and safe(r) or nil end
+        found = (role == "TANK") and "Feral (bear)" or "Feral (cat)"
+    end
+    autoSpec, autoWhy = found, table.concat(seen, " ")
+    return found
+end
+function S.AutoWhy() return autoWhy end
+function S.IsAuto() return not (ns.db and type(ns.db.mySpec) == "table" and cleanSpec(ns.db.mySpec.main)) end
+
 function S.GetMine()
     local m = ns.db and ns.db.mySpec
-    if type(m) ~= "table" then return nil, nil end
-    return cleanSpec(m.main), cleanSpec(m.sec)
+    if type(m) == "table" and cleanSpec(m.main) then return cleanSpec(m.main), cleanSpec(m.sec) end
+    return autoSpec, nil
 end
 
 local lastBroadcast, pendingBroadcast = -1e9, false
@@ -538,8 +587,9 @@ function S.SetMine(main, sec)
     main, sec = cleanSpec(main), cleanSpec(sec)
     if not ns.db then return end
     ns.db.mySpec = main and { main = main, sec = sec } or nil
+    if not main then S.AutoDetect() end
     S.ReadMine()
-    if main then S.Broadcast(true) end
+    if S.GetMine() then S.Broadcast(true) end
     changed()
 end
 
@@ -870,6 +920,9 @@ function S.Debug()
         for i = 2, math.min(#r, 7) do shown[#shown + 1] = tostring(safe(r[i])) end
         ns.Print("  GetTalentTabInfo(1) returns: " .. table.concat(shown, " | "))
     end
+    S.AutoDetect()
+    ns.Print("  auto-detect: " .. tostring(autoSpec) .. "  (" .. tostring(autoWhy) .. ")")
+    slog("auto-detect: " .. tostring(autoSpec) .. " (" .. tostring(autoWhy) .. ")")
     ns.Print("  raw: " .. rawDump(false))
     slog("debug raw: " .. rawDump(false))
     local groups, active = S.ReadOwn()
@@ -892,6 +945,9 @@ pcall(ev.RegisterEvent, ev, "GUILD_ROSTER_UPDATE")
 pcall(ev.RegisterEvent, ev, "PLAYER_ENTERING_WORLD")
 pcall(ev.RegisterEvent, ev, "ACTIVE_TALENT_GROUP_CHANGED")
 pcall(ev.RegisterEvent, ev, "PLAYER_REGEN_ENABLED")
+pcall(ev.RegisterEvent, ev, "TRAIT_CONFIG_UPDATED")
+pcall(ev.RegisterEvent, ev, "PLAYER_TALENT_UPDATE")
+pcall(ev.RegisterEvent, ev, "SPELLS_CHANGED")
 local rosterQueued = false
 ev:SetScript("OnEvent", function(_, event, a)
     if event == "INSPECT_READY" or event == "INSPECT_TALENT_READY" then
@@ -902,7 +958,7 @@ ev:SetScript("OnEvent", function(_, event, a)
             after(1, function() rosterQueued = false S.ReadRoster() changed() end)
         end
     elseif event == "PLAYER_ENTERING_WORLD" then
-        after(20, function() S.ReadMine() S.Broadcast(true) end)
+        after(12, function() S.AutoDetect() S.ReadMine() S.Broadcast(true) end)
         if not S.ticker then
             S.ticker = true
             local function tick() S.Broadcast(true) after(1800, tick) end
@@ -910,7 +966,17 @@ ev:SetScript("OnEvent", function(_, event, a)
         end
     elseif event == "PLAYER_REGEN_ENABLED" then
         if pendingBroadcast then after(5, function() S.Broadcast(true) end) end
-    elseif event == "ACTIVE_TALENT_GROUP_CHANGED" then
-        after(2, function() S.ReadMine() end)
+    elseif event == "ACTIVE_TALENT_GROUP_CHANGED" or event == "TRAIT_CONFIG_UPDATED" or event == "PLAYER_TALENT_UPDATE" or event == "SPELLS_CHANGED" then
+        if not S.autoQueued then
+            S.autoQueued = true
+            after(5, function()
+                S.autoQueued = false
+                local before = autoSpec
+                S.AutoDetect()
+                S.ReadMine()
+                if autoSpec ~= before and S.IsAuto() then S.Broadcast(true) end
+                changed()
+            end)
+        end
     end
 end)
