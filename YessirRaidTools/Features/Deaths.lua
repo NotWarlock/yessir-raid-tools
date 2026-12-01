@@ -490,6 +490,42 @@ function D.PlayFile(path, force)
     return ns.PlayFile(path, force) and true or false
 end
 
+-- ------------------------------------------------------------------ raid wipes: stay completely silent
+-- During a raid wipe nobody wants "oh no" or a roast. While I am inside a raid instance, deaths are still counted but there is
+-- no sound, no chat line and no roast/condolence when: a boss encounter is on and most of the raid is dead, or an encounter
+-- just ended in a wipe (the late messages that were waiting for the fight to end are covered too).
+local WIPE_DEAD_FRACTION, WIPE_TAIL = 0.6, 180
+local encStart, failEnd = nil, nil
+function D.WipeSilenceOn() return db().deathWipeSilence ~= false end
+local function inRaidInstance()
+    if not IsInInstance then return false end
+    local ok, inst, kind = pcall(IsInInstance)
+    return ok and inst and kind == "raid"
+end
+local function deadFraction()
+    local n = (GetNumGroupMembers and tonumber(GetNumGroupMembers())) or 0
+    if n < 2 or not (IsInRaid and IsInRaid()) then return 0 end
+    local dead = 0
+    for i = 1, n do
+        local u = "raid" .. i
+        if UnitExists and UnitExists(u) and UnitIsDeadOrGhost and UnitIsDeadOrGhost(u) then dead = dead + 1 end
+    end
+    return dead / n
+end
+-- true while deaths should be silent; the second value says why (for the log)
+function D.InWipe()
+    if not D.WipeSilenceOn() or not inRaidInstance() then return false end
+    if failEnd and now() - failEnd < WIPE_TAIL then return true, "an encounter ended in a wipe" end
+    if encStart and deadFraction() >= WIPE_DEAD_FRACTION then return true, "most of the raid is dead" end
+    return false
+end
+function D.OnEncounterStart() encStart, failEnd = now(), nil end
+function D.OnEncounterEnd(success)
+    if tonumber(success) == 1 then failEnd = nil
+    elseif inRaidInstance() then failEnd = now() end
+    encStart = nil
+end
+
 local BG_ZONES = { "warsong gulch", "arathi basin", "alterac valley", "eye of the storm", "strand of the ancients", "isle of conquest",
     "twin peaks", "the battle for gilneas", "battle for gilneas", "silvershard mines", "temple of kotmogu", "deepwind gorge",
     "seething shore", "darkspear islands" }
@@ -516,6 +552,10 @@ end
 function D.PlaySound(force)
     if not ((D.SoundOn() or force) and PlaySoundFile) then dlog("sound skipped: sound is off") return end
     if not force and D.InBattleground() then dlog("sound skipped: I am in a battleground") return end
+    if not force then
+        local wiped, why = D.InWipe()
+        if wiped then dlog("sound skipped: raid wipe (" .. tostring(why) .. ")") return end
+    end
     local t = now()
     if t - lastSound < 3 and not force then dlog("sound skipped: one played in the last 3 seconds") return end
     lastSound = t
@@ -594,6 +634,8 @@ local function maybePost(name, count)
         tries = tries or 0
         pending[key] = nil
         local t = now()
+        local wiped, why = D.InWipe()
+        if wiped then dlog("skip " .. name .. ": raid wipe (" .. tostring(why) .. "), staying silent") return end
         if recentPost[key] and (t - recentPost[key] < 10 or recentPost[key] >= started - 5) then dlog("skip " .. name .. ": already posted") return end
         local who = roastedRecently(name, started)
         if who then dlog("skip " .. name .. ": " .. tostring(who) .. " already posted a line about them in guild chat") return end
@@ -728,12 +770,15 @@ function D.Record(name, class, level, zone, isSelf, fake)
         local where = ""
         if level and level > 0 then where = where .. string.format(" at level %d", level) end
         if zone and zone ~= "" then where = where .. " in " .. zone end
-        if D.ChatOn() or fake then
+        local wiped, why = false, nil
+        if not fake then wiped, why = D.InWipe() end
+        if wiped then dlog("silent: raid wipe (" .. tostring(why) .. ") for " .. name) end
+        if (D.ChatOn() or fake) and not wiped then
             ns.Print(string.format("|cffff5555Guild death:|r %s died%s. Death #%d.%s", colored(name, class), where, count,
                 fake and " (test)" or ""))
         end
         D.PlaySound()
-        if not fake and not isSelf then maybePost(name, count) end
+        if not fake and not isSelf and not wiped then maybePost(name, count) end
     end
     if ns.RefreshMeme then ns.RefreshMeme() end
 end
@@ -921,6 +966,8 @@ local synced = false
 local f = CreateFrame("Frame")
 f:SetScript("OnEvent", function(_, event, ...)
     if event == "PLAYER_DEAD" then D.OnOwnDeath()
+    elseif event == "ENCOUNTER_START" then D.OnEncounterStart()
+    elseif event == "ENCOUNTER_END" then local _, _, _, _, success = ... D.OnEncounterEnd(success)
     elseif event == "CHAT_MSG_GUILD" then D.OnGuildChat(...)
     elseif event == "PLAYER_LOGIN" or event == "PLAYER_ENTERING_WORLD" then
         -- fires on login AND on /reload; do it once per load
@@ -931,6 +978,8 @@ f:SetScript("OnEvent", function(_, event, ...)
     end
 end)
 pcall(f.RegisterEvent, f, "PLAYER_DEAD")
+pcall(f.RegisterEvent, f, "ENCOUNTER_START")
+pcall(f.RegisterEvent, f, "ENCOUNTER_END")
 pcall(f.RegisterEvent, f, "CHAT_MSG_GUILD")
 pcall(f.RegisterEvent, f, "PLAYER_LOGIN")
 pcall(f.RegisterEvent, f, "PLAYER_ENTERING_WORLD")

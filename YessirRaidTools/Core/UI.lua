@@ -410,7 +410,7 @@ local function buildSettings(page)
     set.areas.log:SetContentHeight(280)
 
     -- sound: one place for the channel every YRT sound plays on, plus the main sound switches
-    local snd = W.Card(set.areas.sound.content, "Sound", CW, 372)
+    local snd = W.Card(set.areas.sound.content, "Sound", CW, 420)
     snd:SetPoint("TOPLEFT", 0, 0)
     local sh = W.Text(snd, 10, C.dim)
     sh:SetPoint("TOPLEFT", 14, -32)
@@ -456,7 +456,10 @@ local function buildSettings(page)
     set.sndMeme = W.Toggle(snd, "Meme popup sounds", "The sound that plays with the meme popups.", inner,
         function() return ns.Meme and ns.Meme.SoundOn() end, function(v) if ns.db then ns.db.meme67Sound = v and true or false end end)
     set.sndMeme:SetPoint("TOPLEFT", 14, -318)
-    set.areas.sound:SetContentHeight(372 + 8)
+    set.sndWipe = W.Toggle(snd, "Silent on raid wipes", "Inside a raid, a wipe mutes the death sound, the chat line and the roast or condolence until it is over. Deaths are still counted.", inner,
+        function() return ns.Deaths and ns.Deaths.WipeSilenceOn() end, function(v) if ns.db then ns.db.deathWipeSilence = v and true or false end end)
+    set.sndWipe:SetPoint("TOPLEFT", 14, -364)
+    set.areas.sound:SetContentHeight(420 + 8)
 
     -- notes and sharing: one row per kind of sender, each with its own rules
     local TIERS = {
@@ -603,7 +606,7 @@ function ns.RefreshSettings()
     for _, row in ipairs(set.pinToggles) do row:Refresh() end
     for _, row in ipairs(set.pinSliders) do row:Refresh() end
     set.align:Refresh()
-    set.sndAll:Refresh() set.sndMeme:Refresh() set.chan:Refresh() set.sndDeath:Refresh() set.sndLevel:Refresh() set.sndVoice:Refresh()
+    set.sndAll:Refresh() set.sndMeme:Refresh() set.sndWipe:Refresh() set.chan:Refresh() set.sndDeath:Refresh() set.sndLevel:Refresh() set.sndVoice:Refresh()
     set.strata:Refresh()
     for _, row in pairs(set.ruleRows) do row.accept:Refresh() row.open:Refresh() row.pin:Refresh() end
     set.swatches:Refresh()
@@ -735,7 +738,7 @@ local function createFrame()
 
     local ver = W.Text(f, 10, C.dim)
     ver:SetPoint("BOTTOMLEFT", 18, 34)
-    ver:SetText("v" .. tostring(ns.version or "1.5.5") .. " test-sound-3")
+    ver:SetText("v" .. tostring(ns.version or "1.5.5") .. " test-sound-4")
     local cmds = W.Text(f, 10, C.dim)
     cmds:SetPoint("BOTTOMLEFT", 18, 18)
     cmds:SetText("/yrt   /yessir")
