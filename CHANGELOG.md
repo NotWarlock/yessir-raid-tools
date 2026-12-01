@@ -2,6 +2,10 @@
 
 Newest first. Versions 0.5.7 and earlier were the first public builds.
 
+## Unreleased
+
+Sound channel option: pick which game sound channel YRT sounds play on (Master, Sound Effects, Dialog, Ambience or Music) under Meme > Guild deaths, or with `/yrt soundchannel`. It covers the death sound, countdown voices and the other sounds. The default stays Master.
+
 ## v1.5.5
 
 New Deaths/hr report on the Meme page (Deaths/hr tab): everyone with a death total and /played time is ranked by deaths per hour, and the whole list is shown, not just a top ten. Players under 1 hour played are left out.

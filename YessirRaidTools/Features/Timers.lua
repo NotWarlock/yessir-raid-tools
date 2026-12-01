@@ -72,7 +72,7 @@ local function cdPlay(file)
     local path = SOUND_DIR .. voice.key .. "\\" .. key .. "\\" .. file
     if D and D.PlayFile then return D.PlayFile(path) end
     if not PlaySoundFile then return false end
-    local ok, willPlay = pcall(PlaySoundFile, path, "Master")
+    local ok, willPlay = pcall(PlaySoundFile, path, ns.SoundChannel())
     return ok and willPlay ~= false
 end
 T.PlayCountdown = cdPlay

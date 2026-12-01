@@ -188,7 +188,7 @@ local function build(page)
 
     -- ---------------------------------------------------------------- guild deaths
     local D = ns.Deaths
-    local dc = W.Card(mp.areas.deaths.content, "Guild deaths", CW, 404)
+    local dc = W.Card(mp.areas.deaths.content, "Guild deaths", CW, 444)
     dc:SetPoint("TOPLEFT", 0, 0)
     local dh = W.Text(dc, 10, C.dim)
     dh:SetPoint("TOPLEFT", 14, -32)
@@ -230,12 +230,29 @@ local function build(page)
     mp.dFile:SetPoint("TOPLEFT", 130, -276)
     mp.dPlay = W.Button(dc, "Play", 80, function() D.PlaySound(true) end)
     mp.dPlay:SetPoint("LEFT", mp.dFile, "RIGHT", 8, 0)
+    local scl = W.Text(dc, 12, C.text)
+    scl:SetPoint("TOPLEFT", 14, -322)
+    scl:SetText("Sound channel")
+    mp.dChan = W.Dropdown(dc, 230, function() return ns.SoundChannelLabel(ns.SoundChannel()) end, function()
+        local items = {}
+        for _, c in ipairs(ns.SOUND_CHANNELS) do items[#items + 1] = { key = c.key, label = c.label } end
+        return { items = items, onPick = function(it)
+            if ns.db then ns.db.soundChannel = it.key end
+            mp.dChan:Refresh()
+            D.PlaySound(true)
+        end }
+    end)
+    mp.dChan:SetPoint("TOPLEFT", 130, -318)
+    local scn = W.Text(dc, 10, C.dim)
+    scn:SetPoint("LEFT", mp.dChan, "RIGHT", 8, 0)
+    scn:SetWidth(inner - 380)
+    scn:SetText("For all YRT sounds. Master ignores your Sound Effects and Music sliders.")
     mp.dTest = W.Button(dc, "Test the announcement", 190, function() D.Test() end)
-    mp.dTest:SetPoint("TOPLEFT", 14, -316)
+    mp.dTest:SetPoint("TOPLEFT", 14, -356)
     mp.dBoard = W.Button(dc, "Post leaderboard to guild", 200, function() D.PostBoard() end, true)
     mp.dBoard:SetPoint("LEFT", mp.dTest, "RIGHT", 8, 0)
     local dn = W.Text(dc, 10, C.dim)
-    dn:SetPoint("TOPLEFT", 14, -354)
+    dn:SetPoint("TOPLEFT", 14, -394)
     dn:SetWidth(inner)
     dn:SetText("Only players with the addon appear. The last death place and time stay on each row. During a boss fight the message waits until the fight is over.")
 
@@ -364,7 +381,7 @@ local function build(page)
 
     mp.areas.virgin:SetContentHeight(396 + 8)
     mp.areas.dong:SetContentHeight(160 + 8)
-    mp.areas.deaths:SetContentHeight(404 + 8)
+    mp.areas.deaths:SetContentHeight(444 + 8)
     mp.areas.roasts:SetContentHeight(420 + 8)
     mp.areas.board:SetContentHeight(60 + ROWS * ROW_H + 50 + 8)
     mp.areas.rate:SetContentHeight(60 + ROWS * ROW_H + 70 + 8)
@@ -446,7 +463,7 @@ function ns.RefreshMeme()
             r:Hide()
         end
     end
-    mp.dOn:Refresh() mp.dSound:Refresh() mp.dChat:Refresh() mp.dPost:Refresh() mp.dStyle:Refresh() mp.dFile:Refresh()
+    mp.dChan:Refresh() mp.dOn:Refresh() mp.dSound:Refresh() mp.dChat:Refresh() mp.dPost:Refresh() mp.dStyle:Refresh() mp.dFile:Refresh()
     local top = D.Top()
     mp.empty:SetShown(#top == 0)
     for i = #mp.rows + 1, #top do mp.makeRow(i) end

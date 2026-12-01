@@ -326,7 +326,7 @@ function M.Flash67(force)
     flash67.t, flash67.shown, flash67.playing = 0, nil, true
     flash67:SetAlpha(1)
     flash67:Show()
-    if PlaySoundFile then pcall(PlaySoundFile, base .. "67.ogg", "Master") end
+    if PlaySoundFile then pcall(PlaySoundFile, base .. "67.ogg", ns.SoundChannel()) end
 end
 
 local function hash32(str)

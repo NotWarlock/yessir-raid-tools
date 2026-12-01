@@ -494,7 +494,8 @@ function D.PlayFile(path)
         if savedMaster == nil then savedMaster = tonumber(GetCVar("Sound_MasterVolume")) end
         if savedMaster then pcall(SetCVar, "Sound_MasterVolume", tostring(D.Volume() / 100)) end
     end
-    local ok, willPlay = pcall(PlaySoundFile, path, "Master")
+    local ok, willPlay = pcall(PlaySoundFile, path, ns.SoundChannel())
+    if not ok and ns.SoundChannel() ~= "Master" then ok, willPlay = pcall(PlaySoundFile, path, "Master") end
     if canScale and savedMaster then
         restoreToken = restoreToken + 1
         local mine = restoreToken

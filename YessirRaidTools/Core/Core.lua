@@ -51,6 +51,28 @@ function ns.EnsureNoteRules()
     end
 end
 
+-- Which game sound channel every YRT sound plays on (Master ignores the Sound Effects / Music sliders; the others follow them)
+ns.SOUND_CHANNELS = {
+    { key = "Master", label = "Master" }, { key = "SFX", label = "Sound Effects" }, { key = "Dialog", label = "Dialog" },
+    { key = "Ambience", label = "Ambience" }, { key = "Music", label = "Music" },
+}
+function ns.SoundChannel()
+    local c = ns.db and ns.db.soundChannel
+    for _, x in ipairs(ns.SOUND_CHANNELS) do if x.key == c then return c end end
+    return "Master"
+end
+function ns.SoundChannelLabel(key)
+    for _, x in ipairs(ns.SOUND_CHANNELS) do if x.key == key then return x.label end end
+    return "Master"
+end
+-- plays a file on the chosen channel; if the game rejects that channel it falls back to Master
+function ns.PlayFile(path)
+    if not PlaySoundFile then return false end
+    local ok, willPlay = pcall(PlaySoundFile, path, ns.SoundChannel())
+    if not ok and ns.SoundChannel() ~= "Master" then ok, willPlay = pcall(PlaySoundFile, path, "Master") end
+    return ok and willPlay
+end
+
 function ns.NoteRule(tier)
     -- one-time: pinned notes used to default to MEDIUM, which is shared with raid frames and bars, so they sat over some and
     -- under others; the new default keeps them behind the rest of the interface (changeable under Frame strata)
@@ -332,6 +354,16 @@ SlashCmdList["YESSIRRAIDTOOLS"] = function(msg)
                 end
             end
         else ns.ShowUI("specs") end
+    elseif cmd == "soundchannel" or cmd == "sound" then
+        local want = string.lower(string.match(rest, "^(%S*)") or "")
+        local hit
+        for _, x in ipairs(ns.SOUND_CHANNELS) do if string.lower(x.key) == want or string.lower(x.label) == want then hit = x.key end end
+        if hit then
+            ns.db.soundChannel = hit
+            ns.Print("Sound channel: " .. ns.SoundChannelLabel(hit) .. ".")
+        else
+            ns.Print("Sound channel is " .. ns.SoundChannelLabel(ns.SoundChannel()) .. ". Choose with /yrt soundchannel master|sfx|dialog|ambience|music (or Meme > Guild deaths).")
+        end
     elseif cmd == "dongbonus" then
         local M = ns.Meme
         local a, b = string.match(rest, "^(%S*)%s*(.*)$")

@@ -29,12 +29,12 @@ local function playSound()
     local vol = tonumber(c and c.volume) or 100
     local master = (vol < 100 and type(GetCVar) == "function" and type(SetCVar) == "function") and tonumber(GetCVar("Sound_MasterVolume")) or nil
     if not master and savedMaster == nil then
-        PlaySoundFile(MEDIA .. "john.ogg", "Master")
+        PlaySoundFile(MEDIA .. "john.ogg", ns.SoundChannel())
         return
     end
     if savedMaster == nil then savedMaster = master end          -- remember the real volume once, even if plays overlap
     SetCVar("Sound_MasterVolume", tostring(math.floor(savedMaster * math.max(0, vol) + 0.5) / 100))
-    PlaySoundFile(MEDIA .. "john.ogg", "Master")
+    PlaySoundFile(MEDIA .. "john.ogg", ns.SoundChannel())
     restoreToken = restoreToken + 1
     local mine = restoreToken
     local function restore()
