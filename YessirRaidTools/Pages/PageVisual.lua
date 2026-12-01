@@ -420,15 +420,59 @@ local function newNote()
     selectNote(n.id)
 end
 
+-- A raid leader or assistant sent a visual note while I am in a raid: a small popup with View and Dismiss.
+local newPopup, newCount = nil, 0
+local function showNewVisualPopup(note)
+    if not (CreateFrame and UIParent) then return end
+    if not newPopup then
+        local p = W.Box(UIParent, C.card, C.border, "YessirRaidToolsNewVisualPopup")
+        p:SetSize(440, 96)
+        p:SetPoint("TOP", UIParent, "TOP", 0, -170)
+        p:SetFrameStrata("FULLSCREEN_DIALOG")
+        p:EnableMouse(true)
+        p.title = W.Text(p, 14, C.text)
+        p.title:SetPoint("TOPLEFT", 16, -12)
+        p.body = W.Text(p, 12, C.text)
+        p.body:SetPoint("TOPLEFT", 16, -34)
+        p.body:SetWidth(408)
+        p.view = W.Button(p, "View", 120, function()
+            local id = p.noteId
+            p:Hide()
+            if id and V.Get(id) then selectNote(id) ns.ShowUI("visual") end
+        end)
+        p.view:SetPoint("BOTTOMLEFT", 16, 10)
+        p.dismiss = W.Button(p, "Dismiss", 120, function() p:Hide() end, true)
+        p.dismiss:SetPoint("LEFT", p.view, "RIGHT", 8, 0)
+        p:Hide()
+        newPopup = p
+    end
+    newCount = (newPopup:IsShown() and newCount or 0) + 1
+    newPopup.noteId = note.id
+    newPopup.title:SetText(newCount > 1 and string.format("%d new visual notes", newCount) or "New visual note")
+    newPopup.body:SetText(string.format("%s sent \"%s\"%s.", note.from or "A raid leader", note.title or "a visual note",
+        newCount > 1 and " (latest shown)" or ""))
+    local stamp = (GetTime and GetTime()) or 0
+    newPopup.shownAt = stamp
+    newPopup:Show()
+    if C_Timer and C_Timer.After then
+        C_Timer.After(120, function() if newPopup and newPopup.shownAt == stamp then newPopup:Hide() end end)
+    end
+end
+
 function ns.OnVisualReceived(note, tier)
     local rule = ns.NoteRule(tier)
+    local opened = false
     if rule.open then
         sel, selItem, undo, vp.resKey = note.id, nil, {}, nil
         ns.ShowUI("visual")
+        opened = true
     elseif ns.IsUIShown() and ns.CurrentPage() == "visual" then
         ns.RefreshVisual()
     end
     if rule.pin then ns.ShowVisualOverlay(note) end
+    if tier == "leader" and not opened and db().visualPopup ~= false and IsInRaid and IsInRaid() then
+        showNewVisualPopup(note)
+    end
 end
 
 local function setMap(key)

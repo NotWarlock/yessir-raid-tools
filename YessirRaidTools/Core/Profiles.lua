@@ -16,7 +16,7 @@ local KEYS = {
     "inviteOn", "inviteWords", "inviteMode", "inviteWho", "inviteMax", "inviteReply", "inviteNotify",
     "noteFontSize", "noteLocked", "visLocked", "noteAlign", "noteOutline", "noteAlpha", "noteBgAlpha", "noteScale",
     "noteStrata", "noteHideSolo", "noteRaidOnly", "noteHideCombat", "noteW", "noteH", "visW", "overlay", "overlayV",
-    "gearCheck", "gearOnlyMissing", "buffsOn", "buffsAlways", "buffCats", "buffCustom", "versionChannel", "lootMin", "lootChat", "lootChatLeader", "lootChannel", "pullDefault", "breakDefault", "timerSync", "timerChat", "timerVoice", "timerVoiceSet", "brezShow", "brezRaidOnly", "brezLock", "brezNames", "brezCall", "breakPicture", "versionNotice", "memeDong", "meme67", "memeVirgChat", "specShare", "memeChannel", "memeSelf", "deathOn", "deathSound", "deathPost", "deathStyle", "deathChat", "deathSoundFile", "soundChannel", "soundsOn", "deathWipeSilence", "meme67Sound", "deathCustom",
+    "gearCheck", "gearOnlyMissing", "buffsOn", "buffsAlways", "buffCats", "buffCustom", "versionChannel", "lootMin", "lootChat", "lootChatLeader", "lootChannel", "pullDefault", "breakDefault", "timerSync", "timerChat", "timerVoice", "timerVoiceSet", "brezShow", "brezRaidOnly", "brezLock", "brezNames", "brezCall", "breakPicture", "versionNotice", "memeDong", "meme67", "memeVirgChat", "specShare", "memeChannel", "memeSelf", "deathOn", "deathSound", "deathPost", "deathStyle", "deathChat", "deathSoundFile", "soundChannel", "soundsOn", "visualPopup", "deathWipeSilence", "meme67Sound", "deathCustom",
     "cena", "sideload",
 }
 P.KEYS = KEYS

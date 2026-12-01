@@ -469,9 +469,9 @@ local function buildSettings(page)
         { "anyone",     "Anyone",                 "Everybody else" },
     }
     local COLX = { 400, 500, 600 }
-    local notes = W.Card(set.areas.notes.content, "Notes and shared maps", CW, 66 + #TIERS * 50 + 36)
+    local notes = W.Card(set.areas.notes.content, "Notes and shared maps", CW, 66 + #TIERS * 50 + 96)
     notes:SetPoint("TOPLEFT", 0, 0)
-    set.areas.notes:SetContentHeight(66 + #TIERS * 50 + 48)
+    set.areas.notes:SetContentHeight(66 + #TIERS * 50 + 108)
     local lbl = W.Text(notes, 10, C.dim)
     lbl:SetPoint("TOPLEFT", 14, -32)
     lbl:SetWidth(inner)
@@ -506,6 +506,9 @@ local function buildSettings(page)
         set.ruleRows[tier] = row
     end
     set.noteToggles = {}
+    set.noteToggles[1] = W.Toggle(notes, "Popup for new visual notes", "In a raid, a popup tells you when the leader or an assistant sends a visual note, with View and Dismiss.", inner,
+        function() return not (ns.db and ns.db.visualPopup == false) end, function(v) if ns.db then ns.db.visualPopup = v and true or false end end)
+    set.noteToggles[1]:SetPoint("TOPLEFT", 14, -76 - #TIERS * 50 - 4)
 
     -- pinned note (mirrors the usual raid-note settings)
     local pin = W.Card(set.areas.pin.content, "Pinned note and map windows", CW, 598)
@@ -738,7 +741,7 @@ local function createFrame()
 
     local ver = W.Text(f, 10, C.dim)
     ver:SetPoint("BOTTOMLEFT", 18, 34)
-    ver:SetText("v" .. tostring(ns.version or "1.5.5") .. " test-draw-1")
+    ver:SetText("v" .. tostring(ns.version or "1.5.5") .. " test-draw-2")
     local cmds = W.Text(f, 10, C.dim)
     cmds:SetPoint("BOTTOMLEFT", 18, 18)
     cmds:SetText("/yrt   /yessir")
