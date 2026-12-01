@@ -4,6 +4,8 @@ Newest first. Versions 0.5.7 and earlier were the first public builds.
 
 ## Unreleased
 
+Deaths/hr: players under level 50 are ignored.
+
 Visual notes: when the raid leader or an assistant sends you a visual note while you are in a raid, a popup tells you about it with View (opens the note) and Dismiss. It does not show if the note already opened for you, and it can be switched off under Settings > Notes and sharing.
 
 Visual notes: drawing is much smoother. A freehand stroke is now added piece by piece as you draw instead of redrawing the whole note every frame, every stretch the mouse covers is kept, and the stroke is shortened once when you let go (keeping its shape) instead of being thinned out while you draw. Lines, boxes, circles and moving items skip redraws while the mouse is still, and the on-screen copy refreshes a few times a second during a drag instead of every frame.
