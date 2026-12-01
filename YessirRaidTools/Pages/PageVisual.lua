@@ -217,7 +217,42 @@ end
 local mainCtx
 local overlayV   -- the on-screen copy (defined below)
 
-local function render()
+-- While a stroke is being drawn the freehand line is added segment by segment on top of the note (nothing else is redrawn);
+-- when the mouse is released the whole note is drawn once. The pool is separate from the note's own pools.
+local live = { pool = {}, n = 0 }
+local function liveClear()
+    for i = 1, live.n do live.pool[i]:Hide() end
+    live.n = 0
+end
+local function liveSeg(x1, y1, x2, y2, color, th)
+    if not (cv and cv.CreateLine) then return false end
+    local n = live.n + 1
+    local l = live.pool[n]
+    if not l then l = cv:CreateLine(nil, "OVERLAY") live.pool[n] = l end
+    live.n = n
+    l:SetThickness(th)
+    l:SetColorTexture(color[1], color[2], color[3], 1)
+    l:SetStartPoint("TOPLEFT", cv, x1, -y1)
+    l:SetEndPoint("TOPLEFT", cv, x2, -y2)
+    l:Show()
+    return true
+end
+
+local lastOverlayAt = -1
+local function render(dragging)
+    if dragging then
+        -- during a drag: redraw the note, but refresh the on-screen copy only a few times a second
+        if not cv or not mainCtx then return end
+        mainCtx.w, mainCtx.h = vp.w, vp.h
+        local n0 = current()
+        drawNote(mainCtx, n0, vp.res, selItem)
+        local t = (GetTime and GetTime()) or 0
+        if overlayV and overlayV:IsShown() and n0 and overlayV.noteId == n0.id and ns.RefreshVisualOverlay and t - lastOverlayAt > 0.12 then
+            lastOverlayAt = t
+            ns.RefreshVisualOverlay(true)
+        end
+        return
+    end
     if not cv or not mainCtx then return end
     mainCtx.w, mainCtx.h = vp.w, vp.h
     local n = current()
@@ -246,9 +281,11 @@ end
 local function endDrag()
     if not drag then return end
     cv:SetScript("OnUpdate", nil)
+    liveClear()
     local n = current()
     if drag.mode == "create" and n then
         local it = drag.item
+        if it.t == "f" and #it.pts > V.MAX_PTS * 2 then it.pts = V.Simplify(it.pts, V.MAX_PTS) end
         local tiny
         if it.t == "l" or it.t == "b" then tiny = math.abs(it.x2 - it.x1) + math.abs(it.y2 - it.y1) < 10
         elseif it.t == "o" then tiny = it.rad < 8
@@ -268,32 +305,39 @@ local function onUpdate()
     if not drag then return end
     local cx, cy = cursor()
     if not cx then return end
-    local ux, uy = clamp(cx / vp.w * 1000, 0, 1000), clamp(cy / vp.h * 1000, 0, 1000)
     local it = drag.item
+    -- freehand: add every stretch the mouse covered since the last frame, drawn on its own (no full redraw)
+    if drag.mode == "create" and it.t == "f" then
+        local dx, dy = cx - drag.lpx, cy - drag.lpy
+        if dx * dx + dy * dy < 4 then return end                   -- less than 2 pixels: nothing to add
+        local p = it.pts
+        if #p >= V.MAX_RAW * 2 then return end
+        local ux, uy = clamp(cx / vp.w * 1000, 0, 1000), clamp(cy / vp.h * 1000, 0, 1000)
+        p[#p + 1], p[#p + 2] = ux, uy
+        local col = V.PALETTE[it.c] or V.PALETTE[1]
+        if liveSeg(drag.lpx, drag.lpy, cx, cy, col, it.w) then
+            drag.lpx, drag.lpy = cx, cy
+        else
+            drag.lpx, drag.lpy = cx, cy
+            render(true)
+        end
+        return
+    end
+    -- everything else: nothing to do while the mouse has not moved
+    if cx == drag.mx and cy == drag.my then return end
+    drag.mx, drag.my = cx, cy
+    local ux, uy = clamp(cx / vp.w * 1000, 0, 1000), clamp(cy / vp.h * 1000, 0, 1000)
     if drag.mode == "move" then
         V.Move(it, (cx - drag.cx) / vp.w * 1000, (cy - drag.cy) / vp.h * 1000)
         drag.cx, drag.cy = cx, cy
     else
         if it.t == "l" or it.t == "b" then it.x2, it.y2 = ux, uy
-        elseif it.t == "f" then
-            local p = it.pts
-            local lx, ly = p[#p - 1], p[#p]
-            local dx, dy = (ux - lx) * vp.w / 1000, (uy - ly) * vp.h / 1000
-            if dx * dx + dy * dy >= 16 then                       -- at least 4 pixels from the last point
-                p[#p + 1], p[#p + 2] = ux, uy
-                if #p > V.MAX_PTS * 2 then                        -- too many points: keep every other one
-                    local q = {}
-                    for k = 1, #p - 3, 4 do q[#q + 1], q[#q + 2] = p[k], p[k + 1] end
-                    q[#q + 1], q[#q + 2] = p[#p - 1], p[#p]
-                    it.pts = q
-                end
-            end
         elseif it.t == "o" then
             local dx, dy = (ux - it.x) * vp.w / 1000, (uy - it.y) * vp.h / 1000
             it.rad = clamp(math.sqrt(dx * dx + dy * dy) / vp.w * 1000, 4, 1000)
         end
     end
-    render()
+    render(true)
 end
 
 local function addItem(it)
@@ -337,7 +381,7 @@ local function onMouseDown(_, button)
         if addItem(it) then drag = { mode = "create", item = it } cv:SetScript("OnUpdate", onUpdate) end
     elseif k == "free" then
         local it = { t = "f", c = colorIdx, w = thick(), pts = { ux, uy } }
-        if addItem(it) then drag = { mode = "create", item = it } cv:SetScript("OnUpdate", onUpdate) end
+        if addItem(it) then drag = { mode = "create", item = it, lpx = cx, lpy = cy } cv:SetScript("OnUpdate", onUpdate) end
     elseif k == "box" then
         local it = { t = "b", x1 = ux, y1 = uy, x2 = ux, y2 = uy, c = colorIdx, w = thick() }
         if addItem(it) then drag = { mode = "create", item = it } cv:SetScript("OnUpdate", onUpdate) end

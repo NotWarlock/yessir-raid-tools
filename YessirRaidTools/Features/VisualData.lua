@@ -14,6 +14,58 @@ ns.V = V
 
 V.MAX_ITEMS = 400
 V.MAX_PTS = 60
+V.MAX_RAW = 1500      -- points kept while a freehand stroke is being drawn (shortened to MAX_PTS when the stroke ends)
+
+-- Shortens a flat { x1, y1, x2, y2, ... } stroke to at most `maxPts` points while keeping its shape (Ramer-Douglas-Peucker:
+-- the points that matter most for the outline stay, the ones on straight stretches go). The first and last point are kept.
+function V.Simplify(pts, maxPts)
+    local n = math.floor(#pts / 2)
+    if n <= maxPts then return pts end
+    local function distSq(px, py, ax, ay, bx, by)
+        local dx, dy = bx - ax, by - ay
+        local len = dx * dx + dy * dy
+        if len == 0 then return (px - ax) ^ 2 + (py - ay) ^ 2 end
+        local t = math.max(0, math.min(1, ((px - ax) * dx + (py - ay) * dy) / len))
+        return (px - (ax + t * dx)) ^ 2 + (py - (ay + t * dy)) ^ 2
+    end
+    local function run(tol)
+        local keep = { [1] = true, [n] = true }
+        local stack = { { 1, n } }
+        local tolSq = tol * tol
+        while #stack > 0 do
+            local seg = table.remove(stack)
+            local a, b = seg[1], seg[2]
+            local far, farI = 0, nil
+            for i = a + 1, b - 1 do
+                local d = distSq(pts[i * 2 - 1], pts[i * 2], pts[a * 2 - 1], pts[a * 2], pts[b * 2 - 1], pts[b * 2])
+                if d > far then far, farI = d, i end
+            end
+            if farI and far > tolSq then
+                keep[farI] = true
+                stack[#stack + 1] = { a, farI }
+                stack[#stack + 1] = { farI, b }
+            end
+        end
+        local out, count = {}, 0
+        for i = 1, n do
+            if keep[i] then out[#out + 1], out[#out + 2] = pts[i * 2 - 1], pts[i * 2] count = count + 1 end
+        end
+        return out, count
+    end
+    local tol, out, count = 0.6, nil, n
+    for _ = 1, 24 do
+        out, count = run(tol)
+        if count <= maxPts then return out end
+        tol = tol * 1.5
+    end
+    -- still too many (should not happen): fall back to evenly spaced points
+    local q = {}
+    for i = 0, maxPts - 1 do
+        local k = 1 + math.floor(i * (n - 1) / (maxPts - 1) + 0.5)
+        q[#q + 1], q[#q + 2] = pts[k * 2 - 1], pts[k * 2]
+    end
+    return q
+end
 
 V.PALETTE = {
     { 0.93, 0.13, 0.15 }, { 1.00, 1.00, 1.00 }, { 0.00, 0.00, 0.00 }, { 0.55, 0.55, 0.55 },

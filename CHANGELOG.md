@@ -4,6 +4,8 @@ Newest first. Versions 0.5.7 and earlier were the first public builds.
 
 ## Unreleased
 
+Visual notes: drawing is much smoother. A freehand stroke is now added piece by piece as you draw instead of redrawing the whole note every frame, every stretch the mouse covers is kept, and the stroke is shortened once when you let go (keeping its shape) instead of being thinned out while you draw. Lines, boxes, circles and moving items skip redraws while the mouse is still, and the on-screen copy refreshes a few times a second during a drag instead of every frame.
+
 Fix: opening Settings > Notes and sharing gave a Lua error (and the one-time pinned note layer switch never ran). Fixed.
 
 Raids are now completely silent (Settings > Sound > Silent in raids, on by default). Any death while you are in a raid group, inside a raid instance (trash included) or during a boss encounter has no death sound, no chat line and no roast or condolence in guild chat, including late ones that were waiting for a fight to end. Deaths are still counted.
