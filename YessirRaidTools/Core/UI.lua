@@ -456,7 +456,7 @@ local function buildSettings(page)
     set.sndMeme = W.Toggle(snd, "Meme popup sounds", "The sound that plays with the meme popups.", inner,
         function() return ns.Meme and ns.Meme.SoundOn() end, function(v) if ns.db then ns.db.meme67Sound = v and true or false end end)
     set.sndMeme:SetPoint("TOPLEFT", 14, -318)
-    set.sndWipe = W.Toggle(snd, "Silent in raids", "Any death inside a raid instance (trash included) or a boss encounter mutes the death sound, the chat line and the roast or condolence. Deaths are still counted.", inner,
+    set.sndWipe = W.Toggle(snd, "Silent in raids", "Any death while you are in a raid group, inside a raid instance (trash included) or in a boss encounter mutes the death sound, the chat line and the roast or condolence. Deaths are still counted.", inner,
         function() return ns.Deaths and ns.Deaths.WipeSilenceOn() end, function(v) if ns.db then ns.db.deathWipeSilence = v and true or false end end)
     set.sndWipe:SetPoint("TOPLEFT", 14, -364)
     set.areas.sound:SetContentHeight(420 + 8)
@@ -738,7 +738,7 @@ local function createFrame()
 
     local ver = W.Text(f, 10, C.dim)
     ver:SetPoint("BOTTOMLEFT", 18, 34)
-    ver:SetText("v" .. tostring(ns.version or "1.5.5") .. " test-sound-5")
+    ver:SetText("v" .. tostring(ns.version or "1.5.5") .. " test-sound-6")
     local cmds = W.Text(f, 10, C.dim)
     cmds:SetPoint("BOTTOMLEFT", 18, 18)
     cmds:SetText("/yrt   /yessir")

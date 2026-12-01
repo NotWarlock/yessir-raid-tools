@@ -491,7 +491,7 @@ function D.PlayFile(path, force)
 end
 
 -- ------------------------------------------------------------------ raids: stay completely silent
--- Any death while I am in a raid instance (trash included) or in a boss encounter is counted but silent: no sound, no chat
+-- Any death while I am in a raid group, in a raid instance (trash included) or in a boss encounter is counted but silent: no sound, no chat
 -- line and no roast or condolence. That also covers the late messages that were waiting for a fight to end, for a few
 -- minutes after an encounter finishes.
 local RAID_TAIL = 180
@@ -505,6 +505,7 @@ end
 -- true while deaths should be silent; the second value says why (for the log)
 function D.InWipe()
     if not D.WipeSilenceOn() then return false end
+    if IsInRaid and IsInRaid() then return true, "I am in a raid group" end
     if inRaidInstance() then return true, "inside a raid instance" end
     if encStart then return true, "a boss encounter is on" end
     if encEnd and now() - encEnd < RAID_TAIL then return true, "an encounter just ended" end
