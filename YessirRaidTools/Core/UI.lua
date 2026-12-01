@@ -410,14 +410,17 @@ local function buildSettings(page)
     set.areas.log:SetContentHeight(280)
 
     -- sound: one place for the channel every YRT sound plays on, plus the main sound switches
-    local snd = W.Card(set.areas.sound.content, "Sound", CW, 308)
+    local snd = W.Card(set.areas.sound.content, "Sound", CW, 372)
     snd:SetPoint("TOPLEFT", 0, 0)
     local sh = W.Text(snd, 10, C.dim)
     sh:SetPoint("TOPLEFT", 14, -32)
     sh:SetWidth(inner)
-    sh:SetText("Applies to every sound the addon plays (death sound, countdown voice, level-up and the meme sounds). The addon never changes your game volume. Master ignores your Sound Effects and Music sliders; the other channels follow them.")
+    sh:SetText("Controls every sound the addon plays: death sound, countdown voice and the meme sounds. The addon never changes your game volume. Master ignores your Sound Effects and Music sliders; the other channels follow them.")
+    set.sndAll = W.Toggle(snd, "Play YRT sounds", "The master switch. Off silences everything below (the Test buttons still play).", inner,
+        function() return ns.SoundsOn() end, function(v) if ns.db then ns.db.soundsOn = v and true or false end end)
+    set.sndAll:SetPoint("TOPLEFT", 14, -76)
     local cl = W.Text(snd, 12, C.text)
-    cl:SetPoint("TOPLEFT", 14, -78)
+    cl:SetPoint("TOPLEFT", 14, -134)
     cl:SetText("Sound channel")
     set.chan = W.Dropdown(snd, 230, function() return ns.SoundChannelLabel(ns.SoundChannel()) end, function()
         local items = {}
@@ -428,14 +431,14 @@ local function buildSettings(page)
             if ns.Deaths then ns.Deaths.PlaySound(true) end
         end }
     end)
-    set.chan:SetPoint("TOPLEFT", 130, -74)
+    set.chan:SetPoint("TOPLEFT", 130, -130)
     set.chanTest = W.Button(snd, "Play test sound", 140, function() if ns.Deaths then ns.Deaths.PlaySound(true) end end)
     set.chanTest:SetPoint("LEFT", set.chan, "RIGHT", 8, 0)
     set.sndDeath = W.Toggle(snd, "Death sound", "Plays \"oh no\" on every guild death (Meme > Guild deaths has the rest).", inner,
         function() return ns.Deaths and ns.Deaths.SoundOn() end, function(v) if ns.db then ns.db.deathSound = v and true or false end end)
-    set.sndDeath:SetPoint("TOPLEFT", 14, -118)
+    set.sndDeath:SetPoint("TOPLEFT", 14, -174)
     local lv = W.Text(snd, 12, C.text)
-    lv:SetPoint("TOPLEFT", 14, -176)
+    lv:SetPoint("TOPLEFT", 14, -232)
     lv:SetText("Sound level")
     set.sndLevel = W.Dropdown(snd, 230, function() return ns.Deaths and ns.Deaths.SoundLabel(ns.Deaths.SoundKey()) or "" end, function()
         local items = {}
@@ -446,11 +449,14 @@ local function buildSettings(page)
             ns.Deaths.PlaySound(true)
         end }
     end)
-    set.sndLevel:SetPoint("TOPLEFT", 130, -172)
+    set.sndLevel:SetPoint("TOPLEFT", 130, -228)
     set.sndVoice = W.Toggle(snd, "Voice countdown", "Says 5, 4, 3, 2, 1 out loud for pulls and breaks (Timers has the voice choice).", inner,
         function() return ns.Timers and ns.Timers.VoiceOn() end, function(v) if ns.db then ns.db.timerVoice = v and true or false end end)
-    set.sndVoice:SetPoint("TOPLEFT", 14, -216)
-    set.areas.sound:SetContentHeight(308 + 8)
+    set.sndVoice:SetPoint("TOPLEFT", 14, -272)
+    set.sndMeme = W.Toggle(snd, "Meme popup sounds", "The sound that plays with the meme popups.", inner,
+        function() return ns.Meme and ns.Meme.SoundOn() end, function(v) if ns.db then ns.db.meme67Sound = v and true or false end end)
+    set.sndMeme:SetPoint("TOPLEFT", 14, -318)
+    set.areas.sound:SetContentHeight(372 + 8)
 
     -- notes and sharing: one row per kind of sender, each with its own rules
     local TIERS = {
@@ -597,7 +603,7 @@ function ns.RefreshSettings()
     for _, row in ipairs(set.pinToggles) do row:Refresh() end
     for _, row in ipairs(set.pinSliders) do row:Refresh() end
     set.align:Refresh()
-    set.chan:Refresh() set.sndDeath:Refresh() set.sndLevel:Refresh() set.sndVoice:Refresh()
+    set.sndAll:Refresh() set.sndMeme:Refresh() set.chan:Refresh() set.sndDeath:Refresh() set.sndLevel:Refresh() set.sndVoice:Refresh()
     set.strata:Refresh()
     for _, row in pairs(set.ruleRows) do row.accept:Refresh() row.open:Refresh() row.pin:Refresh() end
     set.swatches:Refresh()
@@ -729,7 +735,7 @@ local function createFrame()
 
     local ver = W.Text(f, 10, C.dim)
     ver:SetPoint("BOTTOMLEFT", 18, 34)
-    ver:SetText("v" .. tostring(ns.version or "1.5.5") .. " test-sound-2")
+    ver:SetText("v" .. tostring(ns.version or "1.5.5") .. " test-sound-3")
     local cmds = W.Text(f, 10, C.dim)
     cmds:SetPoint("BOTTOMLEFT", 18, 18)
     cmds:SetText("/yrt   /yessir")

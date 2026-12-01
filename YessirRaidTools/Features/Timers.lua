@@ -77,7 +77,8 @@ local function cdPlay(file)
 end
 T.PlayCountdown = cdPlay
 
-function T.Speak(text)
+function T.Speak(text, force)
+    if not force and ns.SoundsOn and not ns.SoundsOn() then return false end
     local n = tonumber(text)
     if n and n >= 1 and n <= 5 and PlaySoundFile then
         if cdPlay(math.floor(n) .. ".ogg") then return true end
@@ -89,8 +90,8 @@ end
 function T.TestVoice()
     for i = 5, 1, -1 do
         local delay = (5 - i) * 1.0
-        if delay == 0 or not (C_Timer and C_Timer.After) then T.Speak(tostring(i))
-        else C_Timer.After(delay, function() T.Speak(tostring(i)) end) end
+        if delay == 0 or not (C_Timer and C_Timer.After) then T.Speak(tostring(i), true)
+        else C_Timer.After(delay, function() T.Speak(tostring(i), true) end) end
     end
 end
 

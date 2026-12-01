@@ -267,6 +267,7 @@ local VIRG_TAG = "[YRT VIRGIN] "
 local VIRG_COOLDOWN = 4 * 3600   -- seconds, across every YRT user in the guild
 function M.DongOn() return db().memeDong ~= false end
 function M.FlashOn() return db().meme67 ~= false end
+function M.SoundOn() return db().meme67Sound ~= false end
 
 -- The 67 popup: a 3 second clip of the meme played as a flipbook of stills with its sound, in the middle of the screen.
 local FRAMES, FPS = 24, 8
@@ -326,7 +327,7 @@ function M.Flash67(force)
     flash67.t, flash67.shown, flash67.playing = 0, nil, true
     flash67:SetAlpha(1)
     flash67:Show()
-    if PlaySoundFile then pcall(PlaySoundFile, base .. "67.ogg", ns.SoundChannel()) end
+    if M.SoundOn() or force then ns.PlayFile(base .. "67.ogg", force) end
 end
 
 local function hash32(str)

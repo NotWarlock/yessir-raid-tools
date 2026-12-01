@@ -66,8 +66,11 @@ function ns.SoundChannelLabel(key)
     return "Master"
 end
 -- plays a file on the chosen channel; if the game rejects that channel it falls back to Master
-function ns.PlayFile(path)
+function ns.SoundsOn() return not (ns.db and ns.db.soundsOn == false) end
+-- `force` is for the Test / Play buttons, which play even when sounds are switched off
+function ns.PlayFile(path, force)
     if not PlaySoundFile then return false end
+    if not force and not ns.SoundsOn() then return false end
     local ok, willPlay = pcall(PlaySoundFile, path, ns.SoundChannel())
     if not ok and ns.SoundChannel() ~= "Master" then ok, willPlay = pcall(PlaySoundFile, path, "Master") end
     return ok and willPlay
@@ -76,7 +79,8 @@ end
 function ns.NoteRule(tier)
     -- one-time: pinned notes used to default to MEDIUM, which is shared with raid frames and bars, so they sat over some and
     -- under others; the new default keeps them behind the rest of the interface (changeable under Frame strata)
-    if db.noteStrataV ~= 2 then
+    local db = ns.db
+    if db and db.noteStrataV ~= 2 then
         if db.noteStrata == "MEDIUM" then db.noteStrata = "BACKGROUND" end
         db.noteStrataV = 2
     end

@@ -486,12 +486,8 @@ D.COUNTS = { #ROAST, #SYMPATHY }
 local lastSound = 0
 -- Plays any addon sound file on the chosen sound channel (Settings > Sound). The game's master volume is never touched.
 -- Returns the result of PlaySoundFile.
-function D.PlayFile(path)
-    if not PlaySoundFile then return false end
-    local ch = ns.SoundChannel()
-    local ok, willPlay = pcall(PlaySoundFile, path, ch)
-    if not ok and ch ~= "Master" then ok, willPlay = pcall(PlaySoundFile, path, "Master") end
-    return ok and willPlay ~= false
+function D.PlayFile(path, force)
+    return ns.PlayFile(path, force) and true or false
 end
 
 local BG_ZONES = { "warsong gulch", "arathi basin", "alterac valley", "eye of the storm", "strand of the ancients", "isle of conquest",
@@ -524,7 +520,7 @@ function D.PlaySound(force)
     if t - lastSound < 3 and not force then dlog("sound skipped: one played in the last 3 seconds") return end
     lastSound = t
     local path = soundPath()
-    local ok = D.PlayFile(path)
+    local ok = D.PlayFile(path, force)
     dlog("sound " .. tostring(path) .. " -> " .. tostring(ok) .. " on " .. ns.SoundChannel())
 end
 
