@@ -19,31 +19,9 @@ local function build()
     frame:SetScript("OnEvent", function(_, _, level) ns.CenaLevelUp(level) end)
 end
 
--- The game has no per-sound volume. For anything below 100% the master volume is scaled down while the clip
--- plays (the clip itself stays on the Master channel, which always works) and put back when it ends.
--- Other game sounds are quieter for those few seconds too.
-local savedMaster, restoreToken = nil, 0
+-- Plays on the chosen sound channel (Settings > Sound). The game's master volume is never touched.
 local function playSound()
-    if not PlaySoundFile then return end
-    local c = ns.CenaConfig and ns.CenaConfig()
-    local vol = tonumber(c and c.volume) or 100
-    local master = (vol < 100 and type(GetCVar) == "function" and type(SetCVar) == "function") and tonumber(GetCVar("Sound_MasterVolume")) or nil
-    if not master and savedMaster == nil then
-        PlaySoundFile(MEDIA .. "john.ogg", ns.SoundChannel())
-        return
-    end
-    if savedMaster == nil then savedMaster = master end          -- remember the real volume once, even if plays overlap
-    SetCVar("Sound_MasterVolume", tostring(math.floor(savedMaster * math.max(0, vol) + 0.5) / 100))
-    PlaySoundFile(MEDIA .. "john.ogg", ns.SoundChannel())
-    restoreToken = restoreToken + 1
-    local mine = restoreToken
-    local function restore()
-        if mine == restoreToken and savedMaster ~= nil then
-            SetCVar("Sound_MasterVolume", tostring(savedMaster))
-            savedMaster = nil
-        end
-    end
-    if C_Timer and C_Timer.After then C_Timer.After(7, restore) else restore() end
+    if ns.PlayFile then ns.PlayFile(MEDIA .. "john.ogg") end
 end
 
 function ns.CenaPlay()
@@ -356,7 +334,6 @@ function ns.CenaOptions()
         toggle("effect", "Play the sound and flash", "Off = popup only. Each level-up queues one celebration; they play back to back.")
         slider("cooldown", "Wait at least this long between celebrations", 5, 600, 5, function(v) return string.format("%d s", v) end)
         slider("maxHour", "Most celebrations per hour", 1, 300, 1, function(v) return string.format("%d", v) end)
-        slider("volume", "Sound volume", 0, 100, 5, function(v) return string.format("%d%%", v) end)
         slider("popupY", "Popup distance from the top of the screen", 0, 400, 5, function(v) return string.format("-%d", v) end, function() ns.CenaPlaceToast() end)
         slider("popupSecs", "Popup stays for", 2, 20, 1, function(v) return string.format("%d s", v) end)
         options.testToast = W.Button(options, "Test popup", 110, function()

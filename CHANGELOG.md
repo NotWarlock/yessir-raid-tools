@@ -4,7 +4,7 @@ Newest first. Versions 0.5.7 and earlier were the first public builds.
 
 ## Unreleased
 
-Sound channel option: pick which game sound channel YRT sounds play on (Master, Sound Effects, Dialog, Ambience or Music) under Meme > Guild deaths, or with `/yrt soundchannel`. It covers the death sound, countdown voices and the other sounds. The default stays Master.
+Sound: new Settings > Sound tab to pick which game sound channel every YRT sound plays on (Master, Sound Effects, Dialog, Ambience or Music), with a test button and the main sound switches. `/yrt soundchannel` does the same. The addon no longer raises or lowers your game master volume for the death sound, countdown voice or level-up sound, so use your own volume sliders (the level-up "Sound volume" slider is gone). The default channel stays Master.
 
 ## v1.5.5
 

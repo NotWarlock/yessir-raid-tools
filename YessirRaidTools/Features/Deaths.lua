@@ -184,7 +184,7 @@ end
 function D.On() return db().deathOn ~= false end
 function D.SoundOn() return db().deathSound ~= false end
 function D.ChatOn() return db().deathChat == true end
--- The game master volume is raised to full while the clip plays (then put back); loudness is picked with Sound Level.
+-- Loudness is picked with Sound Level (which clip) and the game's own volume sliders; the addon never changes them.
 function D.Volume() return 100 end
 function D.PostOn() return db().deathPost ~= false end
 function D.Style()
@@ -484,29 +484,13 @@ end
 D.COUNTS = { #ROAST, #SYMPATHY }
 
 local lastSound = 0
-local savedMaster, restoreToken = nil, 0
--- Plays any addon sound file with the master volume raised to full while it plays (restored 5 s after the last clip).
+-- Plays any addon sound file on the chosen sound channel (Settings > Sound). The game's master volume is never touched.
 -- Returns the result of PlaySoundFile.
 function D.PlayFile(path)
     if not PlaySoundFile then return false end
-    local canScale = type(GetCVar) == "function" and type(SetCVar) == "function"
-    if canScale then
-        if savedMaster == nil then savedMaster = tonumber(GetCVar("Sound_MasterVolume")) end
-        if savedMaster then pcall(SetCVar, "Sound_MasterVolume", tostring(D.Volume() / 100)) end
-    end
-    local ok, willPlay = pcall(PlaySoundFile, path, ns.SoundChannel())
-    if not ok and ns.SoundChannel() ~= "Master" then ok, willPlay = pcall(PlaySoundFile, path, "Master") end
-    if canScale and savedMaster then
-        restoreToken = restoreToken + 1
-        local mine = restoreToken
-        local function restore()
-            if mine == restoreToken and savedMaster ~= nil then
-                pcall(SetCVar, "Sound_MasterVolume", tostring(savedMaster))
-                savedMaster = nil
-            end
-        end
-        if C_Timer and C_Timer.After then C_Timer.After(5, restore) else restore() end
-    end
+    local ch = ns.SoundChannel()
+    local ok, willPlay = pcall(PlaySoundFile, path, ch)
+    if not ok and ch ~= "Master" then ok, willPlay = pcall(PlaySoundFile, path, "Master") end
     return ok and willPlay ~= false
 end
 
@@ -539,10 +523,9 @@ function D.PlaySound(force)
     local t = now()
     if t - lastSound < 3 and not force then dlog("sound skipped: one played in the last 3 seconds") return end
     lastSound = t
-    if D.Volume() <= 0 then dlog("sound skipped: volume is 0") return end
     local path = soundPath()
     local ok = D.PlayFile(path)
-    dlog("sound " .. tostring(path) .. " -> " .. tostring(ok) .. " at volume " .. tostring(D.Volume()))
+    dlog("sound " .. tostring(path) .. " -> " .. tostring(ok) .. " on " .. ns.SoundChannel())
 end
 
 local function colored(name, class)
