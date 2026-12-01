@@ -6,7 +6,7 @@ Newest first. Versions 0.5.7 and earlier were the first public builds.
 
 Fix: opening Settings > Notes and sharing gave a Lua error (and the one-time pinned note layer switch never ran). Fixed.
 
-Raid wipes are now completely silent (Settings > Sound > Silent on raid wipes, on by default). Inside a raid instance, once most of the raid is dead during an encounter, or for a few minutes after an encounter ends in a wipe, there is no death sound, no chat line and no roast or condolence in guild chat, including the late ones that were waiting for the fight to end. Deaths are still counted.
+Raids are now completely silent (Settings > Sound > Silent in raids, on by default). Any death inside a raid instance, trash included, or during a boss encounter has no death sound, no chat line and no roast or condolence in guild chat, including late ones that were waiting for a fight to end. Deaths are still counted.
 
 Sound: new Settings > Sound tab. It has a master "Play YRT sounds" switch that silences every addon sound, including the meme sounds and the countdown voice, plus the sound channel (Master, Sound Effects, Dialog, Ambience or Music), a test button and switches for the death sound, the countdown voice and the meme popup sounds. `/yrt soundchannel` sets the channel too. The addon no longer raises or lowers your game master volume (the level-up "Sound volume" slider is gone; use your own volume sliders). The default channel stays Master.
 

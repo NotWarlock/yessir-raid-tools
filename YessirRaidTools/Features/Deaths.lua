@@ -490,41 +490,28 @@ function D.PlayFile(path, force)
     return ns.PlayFile(path, force) and true or false
 end
 
--- ------------------------------------------------------------------ raid wipes: stay completely silent
--- During a raid wipe nobody wants "oh no" or a roast. While I am inside a raid instance, deaths are still counted but there is
--- no sound, no chat line and no roast/condolence when: a boss encounter is on and most of the raid is dead, or an encounter
--- just ended in a wipe (the late messages that were waiting for the fight to end are covered too).
-local WIPE_DEAD_FRACTION, WIPE_TAIL = 0.6, 180
-local encStart, failEnd = nil, nil
+-- ------------------------------------------------------------------ raids: stay completely silent
+-- Any death while I am in a raid instance (trash included) or in a boss encounter is counted but silent: no sound, no chat
+-- line and no roast or condolence. That also covers the late messages that were waiting for a fight to end, for a few
+-- minutes after an encounter finishes.
+local RAID_TAIL = 180
+local encStart, encEnd = nil, nil
 function D.WipeSilenceOn() return db().deathWipeSilence ~= false end
 local function inRaidInstance()
     if not IsInInstance then return false end
     local ok, inst, kind = pcall(IsInInstance)
     return ok and inst and kind == "raid"
 end
-local function deadFraction()
-    local n = (GetNumGroupMembers and tonumber(GetNumGroupMembers())) or 0
-    if n < 2 or not (IsInRaid and IsInRaid()) then return 0 end
-    local dead = 0
-    for i = 1, n do
-        local u = "raid" .. i
-        if UnitExists and UnitExists(u) and UnitIsDeadOrGhost and UnitIsDeadOrGhost(u) then dead = dead + 1 end
-    end
-    return dead / n
-end
 -- true while deaths should be silent; the second value says why (for the log)
 function D.InWipe()
-    if not D.WipeSilenceOn() or not inRaidInstance() then return false end
-    if failEnd and now() - failEnd < WIPE_TAIL then return true, "an encounter ended in a wipe" end
-    if encStart and deadFraction() >= WIPE_DEAD_FRACTION then return true, "most of the raid is dead" end
+    if not D.WipeSilenceOn() then return false end
+    if inRaidInstance() then return true, "inside a raid instance" end
+    if encStart then return true, "a boss encounter is on" end
+    if encEnd and now() - encEnd < RAID_TAIL then return true, "an encounter just ended" end
     return false
 end
-function D.OnEncounterStart() encStart, failEnd = now(), nil end
-function D.OnEncounterEnd(success)
-    if tonumber(success) == 1 then failEnd = nil
-    elseif inRaidInstance() then failEnd = now() end
-    encStart = nil
-end
+function D.OnEncounterStart() encStart, encEnd = now(), nil end
+function D.OnEncounterEnd() encStart, encEnd = nil, now() end
 
 local BG_ZONES = { "warsong gulch", "arathi basin", "alterac valley", "eye of the storm", "strand of the ancients", "isle of conquest",
     "twin peaks", "the battle for gilneas", "battle for gilneas", "silvershard mines", "temple of kotmogu", "deepwind gorge",
