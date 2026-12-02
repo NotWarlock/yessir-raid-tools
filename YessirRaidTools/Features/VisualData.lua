@@ -261,17 +261,34 @@ function V.HitTest(items, px, py, W, H)
     return nil
 end
 
+-- Moves an item by (dx, dy) in note units and returns what was really applied. The whole item stops at the
+-- edge of the picture together (it used to clamp every point on its own, which squashed strokes into the border).
 function V.Move(it, dx, dy)
-    local function cx(v) return math.min(1000, math.max(0, v + dx)) end
-    local function cy(v) return math.min(1000, math.max(0, v + dy)) end
-    if it.pts then
-        for k = 1, #it.pts, 2 do it.pts[k], it.pts[k + 1] = cx(it.pts[k]), cy(it.pts[k + 1]) end
-    elseif it.x1 then
-        it.x1, it.x2 = cx(it.x1), cx(it.x2)
-        it.y1, it.y2 = cy(it.y1), cy(it.y2)
-    else
-        it.x, it.y = cx(it.x), cy(it.y)
+    local lox, hix, loy, hiy
+    local function see(x, y)
+        if not lox or x < lox then lox = x end
+        if not hix or x > hix then hix = x end
+        if not loy or y < loy then loy = y end
+        if not hiy or y > hiy then hiy = y end
     end
+    if it.pts then
+        for k = 1, #it.pts, 2 do see(it.pts[k], it.pts[k + 1]) end
+    elseif it.x1 then
+        see(it.x1, it.y1) see(it.x2, it.y2)
+    else
+        see(it.x, it.y)
+    end
+    if not lox then return 0, 0 end
+    dx = math.min(1000 - hix, math.max(-lox, dx))
+    dy = math.min(1000 - hiy, math.max(-loy, dy))
+    if it.pts then
+        for k = 1, #it.pts, 2 do it.pts[k], it.pts[k + 1] = it.pts[k] + dx, it.pts[k + 1] + dy end
+    elseif it.x1 then
+        it.x1, it.x2, it.y1, it.y2 = it.x1 + dx, it.x2 + dx, it.y1 + dy, it.y2 + dy
+    else
+        it.x, it.y = it.x + dx, it.y + dy
+    end
+    return dx, dy
 end
 
 -- ------------------------------------------------------------------ saved visual notes

@@ -4,6 +4,8 @@ Newest first. Versions 0.5.7 and earlier were the first public builds.
 
 ## Unreleased
 
+Visual notes: items no longer shrink when dragged against an edge.
+
 Deaths/hr: players under level 50 are ignored.
 
 Visual notes: when the raid leader or an assistant sends you a visual note while you are in a raid, a popup tells you about it with View (opens the note) and Dismiss. It does not show if the note already opened for you, and it can be switched off under Settings > Notes and sharing.

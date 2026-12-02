@@ -328,8 +328,9 @@ local function onUpdate()
     drag.mx, drag.my = cx, cy
     local ux, uy = clamp(cx / vp.w * 1000, 0, 1000), clamp(cy / vp.h * 1000, 0, 1000)
     if drag.mode == "move" then
-        V.Move(it, (cx - drag.cx) / vp.w * 1000, (cy - drag.cy) / vp.h * 1000)
-        drag.cx, drag.cy = cx, cy
+        -- the item stops at the edge as one piece; only advance the grab point by what it really moved
+        local ax, ay = V.Move(it, (cx - drag.cx) / vp.w * 1000, (cy - drag.cy) / vp.h * 1000)
+        drag.cx, drag.cy = drag.cx + ax * vp.w / 1000, drag.cy + ay * vp.h / 1000
     else
         if it.t == "l" or it.t == "b" then it.x2, it.y2 = ux, uy
         elseif it.t == "o" then
