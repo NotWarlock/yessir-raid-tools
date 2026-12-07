@@ -4,6 +4,8 @@ Newest first. Versions 0.5.7 and earlier were the first public builds.
 
 ## Unreleased
 
+Leadership: new Attunements page (Onyxia to start) showing the quest step each guildmate with the addon is on. Hover the step for the quest name.
+
 Visual notes: items no longer shrink when dragged against an edge.
 
 Deaths/hr: players under level 50 are ignored.

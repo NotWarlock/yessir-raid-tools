@@ -358,6 +358,12 @@ SlashCmdList["YESSIRRAIDTOOLS"] = function(msg)
                 end
             end
         else ns.ShowUI("specs") end
+    elseif cmd == "attune" or cmd == "attunes" or cmd == "attunements" then
+        local a = string.lower(string.match(rest, "^(%S*)") or "")
+        if a == "ask" then ns.Attunes.AskGuild()
+        elseif a == "me" or a == "my" then ns.Attunes.PrintMine()
+        elseif a == "reset" then ns.Attunes.Reset() ns.Print("Cleared the saved attunement list.")
+        else ns.ShowUI("attune") end
     elseif cmd == "soundchannel" or cmd == "sound" then
         local want = string.lower(string.match(rest, "^(%S*)") or "")
         local hit

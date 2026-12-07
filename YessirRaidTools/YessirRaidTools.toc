@@ -20,6 +20,7 @@ Features\Buffs.lua
 Features\Meme.lua
 Features\Deaths.lua
 Features\Specs.lua
+Features\Attunes.lua
 Features\Groups.lua
 Features\Encounters.lua
 Features\Loot.lua
@@ -42,6 +43,7 @@ Pages\PageProfiles.lua
 Pages\PageBuffs.lua
 Pages\PageMeme.lua
 Pages\PageSpecs.lua
+Pages\PageAttune.lua
 Pages\PageDongBonus.lua
 Pages\PageGroups.lua
 Pages\PageLoot.lua
