@@ -22,20 +22,21 @@ local function baseKey(name)
     return string.lower(b), b
 end
 
--- Reporting is mandatory for every addon user. Only the Guild Master and the "Cyndus" rank may ask for reports or send reminders;
--- the addon of whoever receives such a message checks the sender's rank in the guild roster before it does anything.
-local LEAD_RANK = "cyndus"
-local function rankOk(rankName, rankIndex)
-    if tonumber(rankIndex) == 0 then return true end
-    return type(rankName) == "string" and string.lower((string.gsub(rankName, "^%s*(.-)%s*$", "%1"))) == LEAD_RANK
+-- Guild ranks (the game's rank index: 0 is the Guild Master). Ranks 0 and 1 may ask for reports and send reminders; only
+-- members of ranks 3 and 4 are checked: their addon reports (mandatory, no setting) and shows the reminder banner.
+-- The addon of whoever receives a request or reminder checks the sender's rank in the guild roster before it does anything.
+A.SEND_RANKS = { [0] = true, [1] = true }
+A.CHECK_RANKS = { [3] = true, [4] = true }
+
+local function myRankIndex()
+    if not GetGuildInfo then return nil end
+    local ok, _, _, rankIndex = pcall(GetGuildInfo, "player")
+    if not ok then return nil end
+    return tonumber(safe(rankIndex))
 end
 
-function A.CanLead()
-    if not GetGuildInfo then return false end
-    local ok, _, rankName, rankIndex = pcall(GetGuildInfo, "player")
-    if not ok then return false end
-    return rankOk(safe(rankName), safe(rankIndex))
-end
+function A.CanLead() local r = myRankIndex() return r ~= nil and A.SEND_RANKS[r] == true end
+function A.IsChecked() local r = myRankIndex() return r ~= nil and A.CHECK_RANKS[r] == true end
 
 function A.SenderOk(sender)
     local S = ns.Specs
@@ -43,7 +44,7 @@ function A.SenderOk(sender)
     local key = baseKey(sender)
     for pass = 1, 2 do
         for _, m in ipairs(S.roster or {}) do
-            if m.key == key then return rankOk(m.rank, m.rankIndex) end
+            if m.key == key then return A.SEND_RANKS[tonumber(m.rankIndex)] == true end
         end
         if pass == 1 and S.ReadRoster then S.ReadRoster() end
     end
@@ -280,7 +281,7 @@ function A.Rows(defKey, onlineOnly)
     local out = {}
     for key, e in pairs(store()) do
         local m = byKey[key]
-        local keep = (#roster == 0) or m ~= nil
+        local keep = m ~= nil and A.CHECK_RANKS[tonumber(m.rankIndex)] == true
         if keep and (not onlineOnly or (m and m.online)) then
             local rec = e.list and e.list[defKey]
             if rec then
@@ -314,6 +315,7 @@ end
 
 -- read my progress, keep it for my own page, and (if sharing) tell the guild when it changed
 function A.Update(force)
+    if not A.IsChecked() then return false end
     local recs, fac = A.ScanMine()
     if not fac then return false end
     local me = myName()
@@ -342,7 +344,7 @@ end
 -- the leader asks every guildmate's addon for a fresh report; each answers after a short random wait
 local askToken, lastAsk, answered = nil, -1e9, {}
 function A.AskGuild()
-    if not A.CanLead() then ns.Print("Asking for attunement reports is for the Guild Master and the Cyndus rank.") return false end
+    if not A.CanLead() then ns.Print("Asking for attunement reports is for guild ranks 0 and 1.") return false end
     if not (IsInGuild and IsInGuild()) then ns.Print("You are not in a guild.") return false end
     local t = (GetTime and GetTime()) or 0
     if t - lastAsk < 60 then ns.Print("Please wait a minute between requests.") return false end
@@ -359,7 +361,7 @@ end
 ns.OnPayload.O = function(sender, channel, payload)
     if channel ~= "GUILD" then return end
     local token = string.match(payload or "", "^(%x+)")
-    if not token or answered[token] or not A.SenderOk(sender) then return end
+    if not token or answered[token] or not A.IsChecked() or not A.SenderOk(sender) then return end
     answered[token] = true
     after(0.5 + math.random() * 8, function() A.Update(true) end)
 end
@@ -376,7 +378,7 @@ end
 
 -- returns ok, number of reporting guildmates who are not attuned (who will most likely see it)
 function A.Remind(key, note)
-    if not A.CanLead() then ns.Print("Only the Guild Master and the Cyndus rank can send attunement reminders.") return false end
+    if not A.CanLead() then ns.Print("Only guild ranks 0 and 1 can send attunement reminders.") return false end
     if not (IsInGuild and IsInGuild()) then ns.Print("You are not in a guild.") return false end
     local def = A.Def(key)
     if not def then return false end
@@ -439,7 +441,7 @@ end
 
 function A.OnRemind(sender, key, note)
     local def = A.Def(key)
-    if not def or not A.SenderOk(sender) then return false end
+    if not def or not A.IsChecked() or not A.SenderOk(sender) then return false end
     local t = (GetTime and GetTime()) or 0
     if shownAt[key] and t - shownAt[key] < 600 then return false end
     local recs, fac = A.ScanMine()

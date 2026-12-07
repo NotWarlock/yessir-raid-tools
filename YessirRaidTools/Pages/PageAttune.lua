@@ -152,10 +152,10 @@ function ns.RefreshAttune()
     for i = #rows + 1, #at.rows do at.rows[i]:Hide() end
     at.list:SetContentHeight(math.max(#rows * ROW_H, 10))
     if not leader then
-        at.empty:SetText("This page is for the Guild Master and the Cyndus rank. Your addon still reports your attunement progress to them automatically.")
+        at.empty:SetText("This page is for guild ranks 0 and 1. Members of ranks 3 and 4 report their attunement progress to it automatically.")
         at.status:SetText("")
     elseif #rows == 0 then
-        at.empty:SetText("Nobody has reported yet. Press Ask guild, or wait: every guildmate's addon reports in the background.")
+        at.empty:SetText("Nobody in ranks 3 and 4 has reported yet. Press Ask guild, or wait: their addons report in the background.")
         at.status:SetText("")
     else
         at.empty:SetText("")
@@ -165,5 +165,5 @@ function ns.RefreshAttune()
     end
 end
 
-ns.RegisterPage({ key = "attune", label = "Attunements", title = "Attunements", sub = "Quest step of every guildmate with the addon. Hover a step to see the quest they are on.", order = 86,
+ns.RegisterPage({ key = "attune", label = "Attunements", title = "Attunements", sub = "Quest step of the guild ranks 3 and 4 (addon users). Hover a step to see the quest they are on.", order = 86,
     build = build, refresh = function() ns.RefreshAttune() end })
