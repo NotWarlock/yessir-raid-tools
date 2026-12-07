@@ -22,7 +22,33 @@ local function baseKey(name)
     return string.lower(b), b
 end
 
-function A.ShareOn() return not (ns.db and ns.db.attuneShare == false) end
+-- Reporting is mandatory for every addon user. Only the Guild Master and the "Cyndus" rank may ask for reports or send reminders;
+-- the addon of whoever receives such a message checks the sender's rank in the guild roster before it does anything.
+local LEAD_RANK = "cyndus"
+local function rankOk(rankName, rankIndex)
+    if tonumber(rankIndex) == 0 then return true end
+    return type(rankName) == "string" and string.lower((string.gsub(rankName, "^%s*(.-)%s*$", "%1"))) == LEAD_RANK
+end
+
+function A.CanLead()
+    if not GetGuildInfo then return false end
+    local ok, _, rankName, rankIndex = pcall(GetGuildInfo, "player")
+    if not ok then return false end
+    return rankOk(safe(rankName), safe(rankIndex))
+end
+
+function A.SenderOk(sender)
+    local S = ns.Specs
+    if not S then return false end
+    local key = baseKey(sender)
+    for pass = 1, 2 do
+        for _, m in ipairs(S.roster or {}) do
+            if m.key == key then return rankOk(m.rank, m.rankIndex) end
+        end
+        if pass == 1 and S.ReadRoster then S.ReadRoster() end
+    end
+    return false
+end
 
 -- ------------------------------------------------------------------ the chains
 local function one(id, name) return { name = name, quests = { { id, name } } } end
@@ -292,7 +318,7 @@ function A.Update(force)
     if not fac then return false end
     local me = myName()
     if me ~= "" then A.Save(me, fac, recs) changed() end
-    if not A.ShareOn() or not (IsInGuild and IsInGuild()) then return false end
+    if not (IsInGuild and IsInGuild()) then return false end
     local payload = A.Encode(me, fac, recs)
     if inCombat() or (C_ChatInfo and C_ChatInfo.InChatMessagingLockdown and C_ChatInfo.InChatMessagingLockdown()) then
         pending = true
@@ -316,7 +342,7 @@ end
 -- the leader asks every guildmate's addon for a fresh report; each answers after a short random wait
 local askToken, lastAsk, answered = nil, -1e9, {}
 function A.AskGuild()
-    if not (ns.Specs and ns.Specs.IsLeader()) then ns.Print("The attunement list is for guild leadership.") return false end
+    if not A.CanLead() then ns.Print("Asking for attunement reports is for the Guild Master and the Cyndus rank.") return false end
     if not (IsInGuild and IsInGuild()) then ns.Print("You are not in a guild.") return false end
     local t = (GetTime and GetTime()) or 0
     if t - lastAsk < 60 then ns.Print("Please wait a minute between requests.") return false end
@@ -333,7 +359,7 @@ end
 ns.OnPayload.O = function(sender, channel, payload)
     if channel ~= "GUILD" then return end
     local token = string.match(payload or "", "^(%x+)")
-    if not token or answered[token] or not A.ShareOn() then return end
+    if not token or answered[token] or not A.SenderOk(sender) then return end
     answered[token] = true
     after(0.5 + math.random() * 8, function() A.Update(true) end)
 end
@@ -341,8 +367,6 @@ end
 -- ------------------------------------------------------------------ reminders
 -- Leadership sends one short message; every guildmate's addon works out for itself whether it applies (not attuned yet) and
 -- shows a banner on screen, out of combat only (held until the fight is over).
-function A.RemindOn() return not (ns.db and ns.db.attuneReminders == false) end
-
 local lastRemind, shownAt, waiting = {}, {}, nil
 
 local function cleanNote(s)
@@ -352,7 +376,7 @@ end
 
 -- returns ok, number of reporting guildmates who are not attuned (who will most likely see it)
 function A.Remind(key, note)
-    if not (ns.Specs and ns.Specs.IsLeader()) then ns.Print("Only guild leadership can send attunement reminders.") return false end
+    if not A.CanLead() then ns.Print("Only the Guild Master and the Cyndus rank can send attunement reminders.") return false end
     if not (IsInGuild and IsInGuild()) then ns.Print("You are not in a guild.") return false end
     local def = A.Def(key)
     if not def then return false end
@@ -415,7 +439,7 @@ end
 
 function A.OnRemind(sender, key, note)
     local def = A.Def(key)
-    if not def or not A.RemindOn() then return false end
+    if not def or not A.SenderOk(sender) then return false end
     local t = (GetTime and GetTime()) or 0
     if shownAt[key] and t - shownAt[key] < 600 then return false end
     local recs, fac = A.ScanMine()
