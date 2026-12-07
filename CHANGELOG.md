@@ -4,7 +4,7 @@ Newest first. Versions 0.5.7 and earlier were the first public builds.
 
 ## Unreleased
 
-Leadership: new Attunements page (Onyxia to start) showing the quest step each guildmate with the addon is on. Hover the step for the quest name.
+Leadership: new Attunements page (Onyxia to start) showing the quest step each guildmate with the addon is on. Hover the step for the quest name. Leaders can send a reminder banner to anyone not attuned yet (shown out of combat only).
 
 Visual notes: items no longer shrink when dragged against an edge.
 

@@ -338,6 +338,117 @@ ns.OnPayload.O = function(sender, channel, payload)
     after(0.5 + math.random() * 8, function() A.Update(true) end)
 end
 
+-- ------------------------------------------------------------------ reminders
+-- Leadership sends one short message; every guildmate's addon works out for itself whether it applies (not attuned yet) and
+-- shows a banner on screen, out of combat only (held until the fight is over).
+function A.RemindOn() return not (ns.db and ns.db.attuneReminders == false) end
+
+local lastRemind, shownAt, waiting = {}, {}, nil
+
+local function cleanNote(s)
+    s = string.gsub(tostring(s or ""), "[%c|]", "")
+    return string.sub(s, 1, 100)
+end
+
+-- returns ok, number of reporting guildmates who are not attuned (who will most likely see it)
+function A.Remind(key, note)
+    if not (ns.Specs and ns.Specs.IsLeader()) then ns.Print("Only guild leadership can send attunement reminders.") return false end
+    if not (IsInGuild and IsInGuild()) then ns.Print("You are not in a guild.") return false end
+    local def = A.Def(key)
+    if not def then return false end
+    local t = (GetTime and GetTime()) or 0
+    if lastRemind[key] and t - lastRemind[key] < 300 then ns.Print("A reminder for this attunement went out a moment ago. Please wait 5 minutes.") return false end
+    if C_ChatInfo and C_ChatInfo.InChatMessagingLockdown and C_ChatInfo.InChatMessagingLockdown() then
+        ns.Print("Addon messages are locked right now (a fight is in progress).") return false
+    end
+    if not ns.SendPayload("a", key .. ";" .. ns.Esc(cleanNote(note)), "GUILD", nil, true) then return false end
+    lastRemind[key] = t
+    local pending = 0
+    for _, r in ipairs(A.Rows(key)) do if r.rec.state ~= "D" then pending = pending + 1 end end
+    return true, pending
+end
+
+local banner
+local function showBanner(info)
+    local W = ns.W
+    if not (W and CreateFrame and UIParent) then return end
+    local C = W.C
+    if not banner then
+        local p = W.Box(UIParent, C.card, C.border, "YessirRaidToolsAttuneReminder")
+        p:SetSize(470, 120)
+        p:SetPoint("TOP", UIParent, "TOP", 0, -140)
+        p:SetFrameStrata("FULLSCREEN_DIALOG")
+        p:EnableMouse(true)
+        p.title = W.Text(p, 14, C.text)
+        p.title:SetPoint("TOPLEFT", 16, -12)
+        p.body = W.Text(p, 12, C.text)
+        p.body:SetPoint("TOPLEFT", 16, -34)
+        p.body:SetWidth(438)
+        p.dismiss = W.Button(p, "Dismiss", 120, function() p:Hide() end, true)
+        p.dismiss:SetPoint("BOTTOMLEFT", 16, 10)
+        p:Hide()
+        banner = p
+    end
+    banner.title:SetText("Attunement reminder: " .. info.name)
+    banner.body:SetText(info.text)
+    local stamp = (GetTime and GetTime()) or 0
+    banner.shownAt = stamp
+    banner:Show()
+    if C_Timer and C_Timer.After then
+        C_Timer.After(60, function() if banner and banner.shownAt == stamp then banner:Hide() end end)
+    end
+end
+
+local function inFight()
+    if InCombatLockdown and InCombatLockdown() then return true end
+    if UnitAffectingCombat and UnitAffectingCombat("player") then return true end
+    if IsEncounterInProgress and IsEncounterInProgress() then return true end
+    return false
+end
+
+local function deliver(info)
+    if inFight() then waiting = info return false end
+    waiting = nil
+    showBanner(info)
+    return true
+end
+
+function A.OnRemind(sender, key, note)
+    local def = A.Def(key)
+    if not def or not A.RemindOn() then return false end
+    local t = (GetTime and GetTime()) or 0
+    if shownAt[key] and t - shownAt[key] < 600 then return false end
+    local recs, fac = A.ScanMine()
+    local rec = recs[key]
+    if not rec or rec.state == "D" then return false end
+    shownAt[key] = t
+    local text = string.format("%s reminds you to finish the %s attunement.", sender, def.name)
+    if rec.state == "N" then
+        text = text .. "\nYou have not started it yet. First quest: " .. (rec.q or "?") .. "."
+    else
+        text = text .. string.format("\nYou are on step %d/%d: %s.", rec.step, rec.total, rec.q or "?")
+        if rec.d and rec.d ~= "" then text = text .. " (" .. rec.d .. ")" end
+    end
+    if note and note ~= "" then text = text .. "\n" .. note end
+    return deliver({ name = def.name, text = text })
+end
+
+ns.OnPayload.a = function(sender, channel, payload)
+    if channel ~= "GUILD" then return end
+    local key, note = string.match(payload or "", "^([^;]*);?(.*)$")
+    if not key then return end
+    A.OnRemind(sender, key, cleanNote(ns.Unesc(note or "")))
+end
+
+function A.TestReminder()
+    local def = A.DEFS[1]
+    shownAt[def.key] = nil
+    local recs = A.ScanMine()
+    local rec = recs[def.key]
+    local text = "Test reminds you to finish the " .. def.name .. " attunement." .. (rec and ("\nYou are on step " .. rec.step .. "/" .. rec.total .. ": " .. (rec.q or "?") .. ".") or "")
+    showBanner({ name = def.name, text = text })
+end
+
 -- /yrt attune me: how the chain reads for this character (to check the quest IDs in game)
 function A.PrintMine()
     local fac = myFaction()
@@ -376,6 +487,7 @@ ev:SetScript("OnEvent", function(_, event)
         end
     elseif event == "PLAYER_REGEN_ENABLED" then
         if pending then after(5, function() A.Update(false) end) end
+        if waiting then after(3, function() if waiting then deliver(waiting) end end) end
     elseif not queued then
         queued = true
         after(20, function() queued = false A.Update(false) end)

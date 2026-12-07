@@ -103,26 +103,43 @@ local function build(page)
 
     at.share = W.Toggle(page, "Share my attunement progress with the guild", "Sent to the guild as hidden addon traffic, out of combat only.", 560,
         function() return A.ShareOn() end, function(v) if ns.db then ns.db.attuneShare = v and true or false end if v then A.Update(true) end end)
-    at.share:SetPoint("TOPLEFT", 0, -64)
+    at.share:SetPoint("TOPLEFT", 0, -60)
+    at.recv = W.Toggle(page, "Show attunement reminders from leadership", "A banner on screen, out of combat only. Only shown while you are not attuned.", 560,
+        function() return A.RemindOn() end, function(v) if ns.db then ns.db.attuneReminders = v and true or false end end)
+    at.recv:SetPoint("TOPLEFT", 0, -100)
+
+    -- leaders: send everyone who is not attuned a banner (every addon checks for itself)
+    at.noteLbl = W.Text(page, 12, C.text)
+    at.noteLbl:SetPoint("TOPLEFT", 0, -150)
+    at.noteLbl:SetText("Reminder note")
+    at.note = W.Input(page, 320)
+    at.note:SetPoint("LEFT", at.noteLbl, "RIGHT", 12, 0)
+    at.note.edit:SetMaxLetters(100)
+    at.remind = W.Button(page, "Remind slackers", 150, function()
+        local ok, n = A.Remind(at.sel, at.note.edit:GetText())
+        if ok then at.status:SetText(string.format("Reminder sent to the guild. %d reporting member(s) are not attuned; they see a banner out of combat.", n or 0)) end
+    end, true)
+    at.remind:SetPoint("LEFT", at.note, "RIGHT", 10, 0)
 
     local labels = { name = "CHARACTER", level = "LEVEL", rank = "RANK", step = "STEP (hover)", status = "STATUS", upd = "REPORTED" }
     for key, x in pairs(COLS) do
         local h = W.Text(page, 10, C.dim)
-        h:SetPoint("TOPLEFT", x + 4, -112)
+        h:SetPoint("TOPLEFT", x + 4, -188)
         h:SetText(labels[key])
     end
-    at.list = W.ScrollArea(page, PAGE_W, BODY_H - 134)
-    at.list:SetPoint("TOPLEFT", 0, -128)
+    at.list = W.ScrollArea(page, PAGE_W, BODY_H - 210)
+    at.list:SetPoint("TOPLEFT", 0, -204)
     at.empty = W.Text(page, 12, C.dim)
-    at.empty:SetPoint("TOPLEFT", 4, -140)
+    at.empty:SetPoint("TOPLEFT", 4, -216)
     at.empty:SetWidth(PAGE_W - 20)
 end
 
 function ns.RefreshAttune()
     if not at.refresh then return end
-    at.share:Refresh()
+    at.share:Refresh() at.recv:Refresh()
     if ns.Specs and #ns.Specs.roster == 0 then ns.Specs.ReadRoster() end
     local leader = ns.Specs and ns.Specs.IsLeader()
+    at.noteLbl:SetShown(leader and true or false) at.note:SetShown(leader and true or false) at.remind:SetShown(leader and true or false)
     local rows = leader and A.Rows(at.sel, at.onlineOnly) or {}
     for i = 1, #rows do
         local r = at.rows[i]
