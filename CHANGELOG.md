@@ -4,7 +4,7 @@ Newest first. Versions 0.5.7 and earlier were the first public builds.
 
 ## Unreleased
 
-Leadership: new Attunements page (Onyxia to start) showing the quest step of guild ranks 3 and 4. Hover the step for the quest name. Guild ranks 0 and 1 can send a reminder banner to ranks 3 and 4 who are not attuned yet (shown out of combat only).
+Leadership: new Attunements page (Onyxia and Molten Core) showing the quest step of guild ranks 3 and 4. Hover the step for the quest name. Guild ranks 0 and 1 can send a reminder banner to ranks 3 and 4 who are not attuned yet (shown out of combat only).
 
 Visual notes: items no longer shrink when dragged against an edge.
 

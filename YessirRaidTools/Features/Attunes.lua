@@ -92,7 +92,20 @@ A.DEFS = {
             },
         },
     },
+    {
+        -- One quest for both factions: Lothos Riftwaker (outside Blackrock Depths) sends you to pick up a Core Fragment inside
+        -- Blackrock Depths and turn it in. 7848 is the classic quest ID; 7487 is the later rewrite of the same quest, so
+        -- either one counts (any = true). The quest objective ("Core Fragment x/1") shows in the tooltip while it is in the log.
+        key = "mc", name = "Molten Core",
+        chains = "both",
+        steps = {
+            { name = "Attunement to the Core", any = true, quests = { { 7848, "Attunement to the Core" }, { 7487, "Attunement to the Core" } } },
+        },
+    },
 }
+for _, d in ipairs(A.DEFS) do
+    if d.chains == "both" then d.chains = { Alliance = d.steps, Horde = d.steps } end
+end
 
 function A.Def(key)
     for _, d in ipairs(A.DEFS) do if d.key == key then return d end end
@@ -156,7 +169,7 @@ end
 -- state: D finished, L the step's quest is in the log, P the step is next but not picked up, N not started.
 function A.ScanChain(def, chain)
     local total = #chain
-    if haveItem(def.item) then
+    if def.item and haveItem(def.item) then
         return { step = total, total = total, state = "D", q = def.itemName or chain[total].name, d = "" }
     end
     local lastDone, lastLog = 0, 0
@@ -167,8 +180,9 @@ function A.ScanChain(def, chain)
             if completed(qd[1]) then doneN = doneN + 1
             elseif inLog(qd[1]) then logged[#logged + 1] = qd end
         end
-        stepInfo[i] = { done = doneN, count = #st.quests, logged = logged }
-        if doneN == #st.quests then lastDone = i end
+        local full = (st.any and doneN > 0) or doneN == #st.quests
+        stepInfo[i] = { done = doneN, count = #st.quests, logged = logged, multi = #st.quests > 1 and not st.any }
+        if full then lastDone = i end
         if #logged > 0 then lastLog = i end
     end
     if lastDone >= total then
@@ -187,13 +201,15 @@ function A.ScanChain(def, chain)
         end
         rec.q = table.concat(names, ", ")
         rec.d = table.concat(obj, " / ")
-        if info.count > 1 then rec.d = info.done .. "/" .. info.count .. " done" .. (rec.d ~= "" and (". " .. rec.d) or "") end
+        if info.multi then rec.d = info.done .. "/" .. info.count .. " done" .. (rec.d ~= "" and (". " .. rec.d) or "") end
     else
         rec.state = (cur == 1 and lastDone == 0 and lastLog == 0) and "N" or "P"
         local names = {}
-        for _, qd in ipairs(st.quests) do if not completed(qd[1]) then names[#names + 1] = qd[2] end end
+        if not st.any then
+            for _, qd in ipairs(st.quests) do if not completed(qd[1]) then names[#names + 1] = qd[2] end end
+        end
         rec.q = (#names > 0 and table.concat(names, ", ")) or st.name
-        rec.d = info.count > 1 and (info.done .. "/" .. info.count .. " done") or ""
+        rec.d = info.multi and (info.done .. "/" .. info.count .. " done") or ""
     end
     return rec
 end
@@ -490,7 +506,7 @@ function A.PrintMine()
             for i, st in ipairs(chain) do
                 local n = 0
                 for _, qd in ipairs(st.quests) do if completed(qd[1]) then n = n + 1 end end
-                line[#line + 1] = i .. (n == #st.quests and "=done" or (n > 0 and ("=" .. n .. "/" .. #st.quests) or (inLog(st.quests[1][1]) and "=log" or "=-")))
+                line[#line + 1] = i .. (((st.any and n > 0) or n == #st.quests) and "=done" or (n > 0 and ("=" .. n .. "/" .. #st.quests) or (inLog(st.quests[1][1]) and "=log" or "=-")))
             end
             ns.Print("  " .. table.concat(line, " "))
         end
