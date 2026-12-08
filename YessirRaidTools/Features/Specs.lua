@@ -28,14 +28,7 @@ local function baseKey(name)
 end
 
 -- ------------------------------------------------------------------ who may use it
-function S.IsLeader()
-    if ns.db and ns.db.specsForce then return true end
-    if IsGuildLeader and IsGuildLeader() then return true end
-    if C_GuildInfo and C_GuildInfo.IsGuildOfficer and C_GuildInfo.IsGuildOfficer() then return true end
-    if CanGuildPromote and CanGuildPromote() then return true end
-    if CanGuildInvite and CanGuildInvite() then return true end
-    return false
-end
+function S.IsLeader() return ns.IsLeadershipRank() end
 
 function S.ShareOn() return not (ns.db and ns.db.specShare == false) end
 

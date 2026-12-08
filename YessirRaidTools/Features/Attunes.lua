@@ -35,7 +35,7 @@ local function myRankIndex()
     return tonumber(safe(rankIndex))
 end
 
-function A.CanLead() local r = myRankIndex() return r ~= nil and A.SEND_RANKS[r] == true end
+function A.CanLead() return ns.IsLeadershipRank() end
 function A.IsChecked() local r = myRankIndex() return r ~= nil and A.CHECK_RANKS[r] == true end
 
 function A.SenderOk(sender)

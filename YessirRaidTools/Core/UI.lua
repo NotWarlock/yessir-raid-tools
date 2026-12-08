@@ -11,6 +11,8 @@ ns.PAGE_W, ns.BODY_H = PAGE_W, BODY_H
 
 local frame, pageFrames, navButtons = nil, {}, {}
 local current
+local relayoutSidebar, leadState
+local LEADER_PAGES = { specs = true, attune = true, dongbonus = true }   -- the Leadership group: guild rank 0 and 1 only
 local headerTitle, headerSub
 local plan, imp, exp, set = {}, {}, {}, {}
 ns.ui = { plan = plan, imp = imp, exp = exp, set = set }   -- exposed for tests and debugging
@@ -624,6 +626,10 @@ ns.RegisterPage({ key = "settings", label = "Settings", title = "Settings",     
 -- ------------------------------------------------------------------ window
 local built = {}      -- pages are built the first time they are opened (opening the window stays quick)
 local function showPage(key)
+    if LEADER_PAGES[key] and not ns.IsLeadershipRank() then
+        ns.Print("The Leadership pages are for guild ranks 0 and 1.")
+        key = (current and not LEADER_PAGES[current]) and current or (ns.plan and "plan" or "import")
+    end
     current = key
     if not built[key] then
         built[key] = true
@@ -717,31 +723,56 @@ local function createFrame()
         if g[1] == "Additional" then
             for _, d in ipairs(ns.pageDefs) do if not placed[d.key] then list[#list + 1] = d placed[d.key] = true end end
         end
-        if #list > 0 then rows[#rows + 1] = { heading = g[1] } for _, d in ipairs(list) do rows[#rows + 1] = { def = d } end end
-    end
-    local nItems, nHeads = 0, 0
-    for _, r in ipairs(rows) do if r.def then nItems = nItems + 1 else nHeads = nHeads + 1 end end
-    local HEAD_H = 22
-    local step = math.min(34, math.floor((FRAME_H - 86 - 60 - nHeads * HEAD_H) / math.max(1, nItems)))
-    local y = 84
-    for _, r in ipairs(rows) do
-        if r.heading then
-            local h = W.NavHeading(f, r.heading, SIDE_W)
-            h:SetPoint("TOPLEFT", 1, -y - 4)
-            y = y + HEAD_H
-        else
-            local key = r.def.key
-            local nb = W.NavButton(f, r.def.label, SIDE_W, function() showPage(key) end)
-            nb:SetHeight(step - 2)
-            nb:SetPoint("TOPLEFT", 1, -y)
-            navButtons[key] = nb
-            y = y + step
+        if #list > 0 then
+            rows[#rows + 1] = { heading = g[1], leader = g[1] == "Leadership" }
+            for _, d in ipairs(list) do rows[#rows + 1] = { def = d, leader = LEADER_PAGES[d.key] == true } end
         end
     end
+    local HEAD_H = 22
+    for _, r in ipairs(rows) do
+        if r.heading then
+            r.frame = W.NavHeading(f, r.heading, SIDE_W)
+        else
+            local key = r.def.key
+            r.frame = W.NavButton(f, r.def.label, SIDE_W, function() showPage(key) end)
+            navButtons[key] = r.frame
+        end
+    end
+    -- positions the sidebar; the Leadership heading and its pages are left out unless you are guild rank 0 or 1
+    relayoutSidebar = function()
+        local lead = ns.IsLeadershipRank()
+        leadState = lead
+        local nItems, nHeads = 0, 0
+        for _, r in ipairs(rows) do
+            if lead or not r.leader then
+                if r.def then nItems = nItems + 1 else nHeads = nHeads + 1 end
+            end
+        end
+        local step = math.min(34, math.floor((FRAME_H - 86 - 60 - nHeads * HEAD_H) / math.max(1, nItems)))
+        local y = 84
+        for _, r in ipairs(rows) do
+            if r.leader and not lead then
+                r.frame:Hide()
+            else
+                r.frame:Show()
+                r.frame:ClearAllPoints()
+                if r.heading then
+                    r.frame:SetPoint("TOPLEFT", 1, -y - 4)
+                    y = y + HEAD_H
+                else
+                    r.frame:SetHeight(step - 2)
+                    r.frame:SetPoint("TOPLEFT", 1, -y)
+                    y = y + step
+                end
+            end
+        end
+        if not lead and current and LEADER_PAGES[current] then showPage(ns.plan and "plan" or "import") end
+    end
+    relayoutSidebar()
 
     local ver = W.Text(f, 10, C.dim)
     ver:SetPoint("BOTTOMLEFT", 18, 34)
-    ver:SetText("v" .. tostring(ns.version or "1.5.5") .. " test-attune-8")
+    ver:SetText("v" .. tostring(ns.version or "1.5.5") .. " test-attune-9")
     local cmds = W.Text(f, 10, C.dim)
     cmds:SetPoint("BOTTOMLEFT", 18, 18)
     cmds:SetText("/yrt   /yessir")
@@ -823,9 +854,16 @@ local function createFrame()
     return f
 end
 
+local rankWatch = CreateFrame("Frame")
+for _, e in ipairs({ "PLAYER_GUILD_UPDATE", "GUILD_ROSTER_UPDATE", "PLAYER_ENTERING_WORLD" }) do pcall(rankWatch.RegisterEvent, rankWatch, e) end
+rankWatch:SetScript("OnEvent", function()
+    if relayoutSidebar and frame and frame:IsShown() and ns.IsLeadershipRank() ~= leadState then relayoutSidebar() end
+end)
+
 function ns.ShowUI(page)
     if not frame then frame = createFrame() end
     frame:Show()
+    if relayoutSidebar then relayoutSidebar() end
     if ns.db and ns.db.minLevel and ns.SetExportLevel then ns.SetExportLevel(ns.db.minLevel) end
     showPage(page or (ns.plan and "plan" or "import"))
 end

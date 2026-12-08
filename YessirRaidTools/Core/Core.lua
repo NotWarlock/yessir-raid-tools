@@ -76,6 +76,17 @@ function ns.PlayFile(path, force)
     return ok and willPlay
 end
 
+-- Leadership: guild rank 0 (Guild Master) and rank 1. The whole Leadership section of the window, the leader-only pages and the
+-- leadership commands all use this one rule. An unknown rank (guild info not loaded yet) counts as not leadership.
+function ns.IsLeadershipRank()
+    if not GetGuildInfo then return false end
+    local ok, _, _, rankIndex = pcall(GetGuildInfo, "player")
+    if not ok then return false end
+    if type(issecretvalue) == "function" and issecretvalue(rankIndex) then return false end
+    rankIndex = tonumber(rankIndex)
+    return rankIndex ~= nil and rankIndex <= 1
+end
+
 function ns.NoteRule(tier)
     -- one-time: pinned notes used to default to MEDIUM, which is shared with raid frames and bars, so they sat over some and
     -- under others; the new default keeps them behind the rest of the interface (changeable under Frame strata)
@@ -332,9 +343,6 @@ SlashCmdList["YESSIRRAIDTOOLS"] = function(msg)
         if a == "ask" then ns.Specs.AskGuild()
         elseif a == "inspect" then ns.Specs.InspectGroup()
         elseif a == "debug" then ns.Specs.Debug()
-        elseif a == "force" then
-            if ns.db then ns.db.specsForce = not ns.db.specsForce end
-            ns.Print("Guild specs page override: " .. ((ns.db and ns.db.specsForce) and "on (shown even without officer rights)" or "off"))
         elseif a == "reset" then ns.Specs.Reset() ns.Print("Cleared the saved spec list.")
         elseif a == "mine" or a == "my" then
             local arg = string.match(rest, "^%S*%s*(.*)$") or ""

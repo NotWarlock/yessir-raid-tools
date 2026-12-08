@@ -4,6 +4,8 @@ Newest first. Versions 0.5.7 and earlier were the first public builds.
 
 ## Unreleased
 
+Leadership: the whole Leadership section (Guild specs, Attunements, Dong bonuses) is only shown to guild ranks 0 and 1.
+
 Leadership: new Attunements page (Onyxia and Molten Core) showing the quest step of guild ranks 0 to 3 (level 55 and up). Hover the step for the quest name. Guild ranks 0 and 1 can send a reminder banner to ranks 0 to 3 who are not attuned yet (shown out of combat only).
 
 Visual notes: items no longer shrink when dragged against an edge.
