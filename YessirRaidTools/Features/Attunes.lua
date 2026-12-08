@@ -60,7 +60,7 @@ local function one(id, name) return { name = name, quests = { { id, name } } } e
 -- "Blood and Thunder" is left out on purpose (it can be skipped).
 A.DEFS = {
     {
-        key = "ony", name = "Onyxia's Lair", item = 16309, itemName = "Drakefire Amulet",
+        key = "ony", name = "Onyxia's Lair", item = 16309, itemName = "Drakefire Amulet", minLevel = 55,
         chains = {
             Alliance = {
                 one(4182, "Dragonkin Menace"),
@@ -96,7 +96,7 @@ A.DEFS = {
         -- One quest for both factions: Lothos Riftwaker (outside Blackrock Depths) sends you to pick up a Core Fragment inside
         -- Blackrock Depths and turn it in. 7848 is the classic quest ID; 7487 is the later rewrite of the same quest, so
         -- either one counts (any = true). The quest objective ("Core Fragment x/1") shows in the tooltip while it is in the log.
-        key = "mc", name = "Molten Core",
+        key = "mc", name = "Molten Core", minLevel = 55,
         chains = "both",
         steps = {
             { name = "Attunement to the Core", any = true, quests = { { 7848, "Attunement to the Core" }, { 7487, "Attunement to the Core" } } },
@@ -214,14 +214,21 @@ function A.ScanChain(def, chain)
     return rec
 end
 
--- my progress in every attunement that has a chain for my faction
+local function myLevel()
+    local ok, lv = pcall(UnitLevel, "player")
+    return ok and tonumber(safe(lv)) or 0
+end
+
+-- my progress in every attunement that has a chain for my faction. Characters below the attunement's minimum level
+-- (55: the level the first quests can be picked up) are not reported at all.
 function A.ScanMine()
     local fac = myFaction()
     local out = {}
     if not fac then return out, nil end
+    local lv = myLevel()
     for _, def in ipairs(A.DEFS) do
         local chain = def.chains[fac]
-        if chain then out[def.key] = A.ScanChain(def, chain) end
+        if chain and lv >= (def.minLevel or 0) then out[def.key] = A.ScanChain(def, chain) end
     end
     return out, fac
 end
@@ -290,6 +297,7 @@ function A.Reset() if ns.db then ns.db.attunes = {} end changed() end
 
 -- Rows for the page: everyone who reported, joined with the guild roster (class, level, rank, online).
 function A.Rows(defKey, onlineOnly)
+    local minLevel = (A.Def(defKey) or {}).minLevel or 0
     local S = ns.Specs
     local roster = (S and S.roster) or {}
     local byKey = {}
@@ -297,7 +305,7 @@ function A.Rows(defKey, onlineOnly)
     local out = {}
     for key, e in pairs(store()) do
         local m = byKey[key]
-        local keep = m ~= nil and A.CHECK_RANKS[tonumber(m.rankIndex)] == true
+        local keep = m ~= nil and A.CHECK_RANKS[tonumber(m.rankIndex)] == true and (tonumber(m.level) or 99) >= minLevel
         if keep and (not onlineOnly or (m and m.online)) then
             local rec = e.list and e.list[defKey]
             if rec then
@@ -333,7 +341,7 @@ end
 function A.Update(force)
     if not A.IsChecked() then return false end
     local recs, fac = A.ScanMine()
-    if not fac then return false end
+    if not fac or next(recs) == nil then return false end
     local me = myName()
     if me ~= "" then A.Save(me, fac, recs) changed() end
     if not (IsInGuild and IsInGuild()) then return false end
@@ -497,7 +505,9 @@ function A.PrintMine()
     if not fac then ns.Print("Attunements: could not read your faction.") return end
     for _, def in ipairs(A.DEFS) do
         local chain = def.chains[fac]
-        if chain then
+        if chain and myLevel() < (def.minLevel or 0) then
+            ns.Print(string.format("%s: not reported, it needs level %d (you are %d).", def.name, def.minLevel, myLevel()))
+        elseif chain then
             local rec = A.ScanChain(def, chain)
             ns.Print(string.format("%s (%s): step %d/%d, %s. %s%s", def.name, fac, rec.step, rec.total,
                 ({ D = "attuned", L = "in your quest log", P = "next quest not picked up", N = "not started" })[rec.state] or rec.state,
