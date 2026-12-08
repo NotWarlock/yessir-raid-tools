@@ -22,11 +22,11 @@ local function baseKey(name)
     return string.lower(b), b
 end
 
--- Guild ranks (the game's rank index: 0 is the Guild Master). Ranks 0 and 1 may ask for reports and send reminders; only
--- members of ranks 3 and 4 are checked: their addon reports (mandatory, no setting) and shows the reminder banner.
+-- Guild ranks (the game's rank index: 0 is the Guild Master). Ranks 0 and 1 may ask for reports and send reminders; members
+-- of ranks 0 to 3 are checked (rank 4 and below is the social ranks and is ignored): their addon reports (mandatory, no setting) and shows the reminder banner.
 -- The addon of whoever receives a request or reminder checks the sender's rank in the guild roster before it does anything.
 A.SEND_RANKS = { [0] = true, [1] = true }
-A.CHECK_RANKS = { [3] = true, [4] = true }
+A.CHECK_RANKS = { [0] = true, [1] = true, [2] = true, [3] = true }
 
 local function myRankIndex()
     if not GetGuildInfo then return nil end
