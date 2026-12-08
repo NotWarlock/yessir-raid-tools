@@ -2,25 +2,19 @@
 
 Newest first. Versions 0.5.7 and earlier were the first public builds.
 
-## Unreleased
+## v1.6.0
 
-Leadership: the whole Leadership section (Guild specs, Attunements, Dong bonuses) is only shown to guild ranks 0 and 1.
+New Leadership page, Attunements: see how far each guild member has got on the Onyxia and Molten Core attunements, and send a reminder banner to anyone who is behind.
 
-Leadership: new Attunements page (Onyxia and Molten Core) showing the quest step of guild ranks 0 to 3 (level 55 and up). Hover the step for the quest name. Guild ranks 0 and 1 can send a reminder banner to ranks 0 to 3 who are not attuned yet (shown out of combat only).
+The whole Leadership section is now only shown to guild ranks 0 and 1.
 
-Visual notes: items no longer shrink when dragged against an edge.
+New Settings > Sound tab: pick the sound channel or turn all addon sounds off. The addon no longer changes your game master volume.
 
-Deaths/hr: players under level 50 are ignored.
+Raids are now silent: no death sounds or announcements while you are in a raid.
 
-Visual notes: when the raid leader or an assistant sends you a visual note while you are in a raid, a popup tells you about it with View (opens the note) and Dismiss. It does not show if the note already opened for you, and it can be switched off under Settings > Notes and sharing.
+Visual notes: much smoother drawing, and a popup when the raid leader sends you a new note.
 
-Visual notes: drawing is much smoother. A freehand stroke is now added piece by piece as you draw instead of redrawing the whole note every frame, every stretch the mouse covers is kept, and the stroke is shortened once when you let go (keeping its shape) instead of being thinned out while you draw. Lines, boxes, circles and moving items skip redraws while the mouse is still, and the on-screen copy refreshes a few times a second during a drag instead of every frame.
-
-Fix: opening Settings > Notes and sharing gave a Lua error (and the one-time pinned note layer switch never ran). Fixed.
-
-Raids are now completely silent (Settings > Sound > Silent in raids, on by default). Any death while you are in a raid group, inside a raid instance (trash included) or during a boss encounter has no death sound, no chat line and no roast or condolence in guild chat, including late ones that were waiting for a fight to end. Deaths are still counted.
-
-Sound: new Settings > Sound tab. It has a master "Play YRT sounds" switch that silences every addon sound, including the meme sounds and the countdown voice, plus the sound channel (Master, Sound Effects, Dialog, Ambience or Music), a test button and switches for the death sound, the countdown voice and the meme popup sounds. `/yrt soundchannel` sets the channel too. The addon no longer raises or lowers your game master volume (the level-up "Sound volume" slider is gone; use your own volume sliders). The default channel stays Master.
+Fixes: the Settings error is gone, and Deaths/hr ignores players under level 50.
 
 ## v1.5.5
 
