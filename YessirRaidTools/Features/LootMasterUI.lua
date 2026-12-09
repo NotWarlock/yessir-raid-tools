@@ -49,7 +49,7 @@ local function movable(f)
     f:SetMovable(true)
     f:EnableMouse(true)
     f:RegisterForDrag("LeftButton")
-    f:SetScript("OnDragStart", function(self) self:StartMoving() end)
+    f:SetScript("OnDragStart", function(self) self:StartMoving() self.moved = true end)
     f:SetScript("OnDragStop", function(self) self:StopMovingOrSizing() end)
     f:SetClampedToScreen(true)
 end
@@ -265,12 +265,38 @@ function UI.RefreshResponse()
     f:SetHeight(y + 40)
     f.close:ClearAllPoints()
     f.close:SetPoint("TOPRIGHT", f, "TOPLEFT", 528, -(y + 6))
-    f:SetScale(math.min(1, 800 / (y + 40)))
     f:Show()
+    UI.Layout()
 end
 
 -- ------------------------------------------------------------------ leader window (loot master and council)
 local ld = { rows = {}, itemRows = {}, picks = {}, sel = 1 }
+
+-- Keep the answer window (right) and the council window (left) from covering each other: shrink both to fit
+-- side by side. A window you dragged yourself stays where you put it until the next session.
+function UI.Layout()
+    local w, h = UIParent:GetWidth(), UIParent:GetHeight()
+    local resp, led = rp.frame, ld.frame
+    local sr = 1
+    local respUp = resp and resp:IsShown()
+    if respUp then
+        sr = math.max(0.55, math.min(1, (h - 130) / resp:GetHeight(), (w * 0.45) / 540))
+        resp:SetScale(sr)
+        if not resp.moved then
+            resp:ClearAllPoints()
+            resp:SetPoint("TOPRIGHT", UIParent, "TOPRIGHT", -20, -80)
+        end
+    end
+    if led and led:IsShown() then
+        local used = (respUp and not resp.moved) and (540 * sr + 20) or 0
+        local sl = math.max(0.55, math.min(1, (w - 40 - used - 20) / 820, (h - 130) / 540))
+        led:SetScale(sl)
+        if not led.moved then
+            led:ClearAllPoints()
+            led:SetPoint("TOPLEFT", UIParent, "TOPLEFT", 20, -80)
+        end
+    end
+end
 
 local function check(parent)
     local b = CreateFrame("Button", nil, parent)
@@ -489,7 +515,7 @@ function UI.RefreshLeader()
     for i = #list + 1, #ld.itemRows do ld.itemRows[i]:Hide() end
 
     local item = s.items[ld.sel]
-    if not item then f:Show() return end
+    if not item then f:Show() UI.Layout() return end
     f.iconFrame.link = item.link
     f.icon:SetTexture(iconOf(item.link))
     f.itemName:SetText(item.link)
@@ -578,6 +604,7 @@ function UI.RefreshLeader()
     f.msg:SetText(lm and "Awards go through master loot when this corpse is open and you are the master looter; otherwise trade the item to the winner. Every award is saved in the history."
         or "You are on the loot council: vote with the Vote button. The loot master awards the item.")
     f:Show()
+    UI.Layout()
 end
 
 -- ------------------------------------------------------------------ offer popup (master looter opened a corpse)
@@ -627,6 +654,8 @@ function UI.OnSession()
     if not s then return end
     UI.HideOffer()
     rp.closed, rp.forced = false, false
+    if rp.frame then rp.frame.moved = false end
+    if ld.frame then ld.frame.moved = false end
     ld.sel, ld.picks = 1, {}
     UI.Refresh()
     if not s.isLM and ns.PlaySound then pcall(ns.PlaySound, "alert") end
