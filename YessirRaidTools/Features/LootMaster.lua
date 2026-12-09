@@ -695,9 +695,9 @@ function M.Candidates(idx)
         }
     end
     table.sort(out, function(a, b)
+        if a.votes ~= b.votes then return a.votes > b.votes end          -- most votes first, then answer type
         local ra, rb = M.RESP[a.resp].rank, M.RESP[b.resp].rank
         if ra ~= rb then return ra < rb end
-        if a.votes ~= b.votes then return a.votes > b.votes end
         if a.ilvl ~= b.ilvl then return a.ilvl > b.ilvl end
         return a.key < b.key
     end)
