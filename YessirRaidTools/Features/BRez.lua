@@ -50,16 +50,24 @@ function B.Pool()
     return { cur = c, max = m, left = left }
 end
 
-function B.OnCast(name, spellId)
+function B.OnCast(name, spellId, unit)
     local s = SPELLS[spellId]
     if not s or type(name) ~= "string" then return end
-    used[string.lower(ns.BaseName and ns.BaseName(name) or name)] = now()
+    local key
+    if unit and ns.ReadGroup then
+        for _, c in ipairs(ns.ReadGroup()) do
+            if c.unit == unit or (c.unit and UnitIsUnit and UnitIsUnit(c.unit, unit)) then key = c.name break end
+        end
+    end
+    used[key or string.lower(ns.BaseName and ns.BaseName(name) or name)] = now()
     B.Repaint()
 end
 
+local resetAt = -1e9   -- when the last boss fight ended: any cooldown that started before it is over
 function B.OnEncounterStart() end
 function B.OnEncounterEnd()
     used = {}          -- every boss gives the druids their Rebirth back
+    resetAt = now()
     B.Repaint()
 end
 
@@ -73,6 +81,7 @@ local function selfLeft(sid)
         if ok then start, dur = a, b end
     end
     if secret(start) or secret(dur) or type(start) ~= "number" or type(dur) ~= "number" or dur <= 2 then return nil end
+    if start <= resetAt then return 0 end       -- started before the last boss ended: it came back with the encounter
     return math.max(0, start + dur - now())
 end
 
@@ -423,7 +432,7 @@ function B.OnUnitCast(unit, spellId)
     if not (unit == "player" or string.match(unit, "^raid%d+$") or string.match(unit, "^party%d+$")) then return end
     local name = UnitName and UnitName(unit)
     if secret(name) or type(name) ~= "string" then return end
-    B.OnCast(name, spellId)
+    B.OnCast(name, spellId, unit)
 end
 
 -- A 1 second ticker runs only while the tracker is on screen (cooldowns count down); the per-frame OnUpdate is gone.
