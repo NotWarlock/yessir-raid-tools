@@ -10,7 +10,7 @@ local M = ns.LM
 local UI = {}
 ns.LMUI = UI
 
-local R_ROW = 96            -- height of one item row in the response window
+local R_ROW = 132           -- height of one item row (with its note box) in the response window
 local L_ROW = 28            -- height of one candidate row in the leader window
 local ICON_FALLBACK = "Interface\\Icons\\INV_Misc_QuestionMark"
 
@@ -70,6 +70,25 @@ end
 -- ------------------------------------------------------------------ response window (raiders)
 local rp = { rows = {} }
 
+-- The window is only up while there is something to answer: council = the timer is running and an item is open;
+-- rolls = an item waits for the loot master to start it, or is rolling with time left.
+local function windowActive(s)
+    local left = timeLeft(s)
+    for _, it in pairs(s.items) do
+        if s.mode == "council" then
+            if it.state == "open" and left > 0 then return true end
+        else
+            if it.state == "queued" or (it.state == "rolling" and left > 0) then return true end
+        end
+    end
+    return false
+end
+
+local function itemOpen(s, item)
+    local left = timeLeft(s)
+    return (s.mode == "council" and item.state == "open" and left > 0) or (s.mode == "rolls" and item.state == "rolling" and left > 0)
+end
+
 local function buildResponse()
     local f = W.Box(UIParent, C.bg, C.border)
     f:SetSize(540, 200)
@@ -85,23 +104,27 @@ local function buildResponse()
     f.title:SetPoint("TOPLEFT", 12, -9)
     f.timer = W.Text(f, 13, C.warn)
     f.timer:SetPoint("TOPRIGHT", -12, -9)
-    f.noteLbl = W.Text(f, 11, C.dim)
-    f.noteLbl:SetText("Note for the council (sent with your next answer)")
-    f.note = W.Input(f, 360)
-    f.note.edit:SetMaxLetters(100)
     f.close = W.Button(f, "Close", 80, function()
+        rp.closed = true
         f:Hide()
     end)
-    f.hint = W.Text(f, 11, C.dim)
-    f.hint:SetWidth(500)
     f:SetScript("OnUpdate", function(self, elapsed)
         self.acc = (self.acc or 0) + (elapsed or 0)
         if self.acc < 0.25 then return end
         self.acc = 0
         local s = M.session
-        if s and self:IsShown() then
-            local t = timeLeft(s)
-            self.timer:SetText(t > 0 and (t .. "s") or "time is up")
+        if not (s and self:IsShown()) then return end
+        local t = timeLeft(s)
+        local waiting = false
+        if s.mode == "rolls" then
+            for _, it in pairs(s.items) do if it.state == "queued" then waiting = true end end
+        end
+        self.timer:SetText(t > 0 and (t .. "s") or (waiting and "waiting" or "time is up"))
+        -- when the timer runs out (or the last open item is gone) redraw once: buttons go, the window closes by itself
+        local sig = tostring(windowActive(s)) .. tostring(t > 0)
+        if sig ~= self.sig then
+            self.sig = sig
+            UI.RefreshResponse()
         end
     end)
     rp.frame = f
@@ -127,20 +150,32 @@ local function makeResponseRow(i)
     r.wear:SetPoint("TOPLEFT", 56, -28)
     r.wear:SetWidth(440)
     r.status = W.Text(r, 12, C.text)
-    r.status:SetPoint("TOPLEFT", 10, -54)
     r.status:SetWidth(496)
     r.buttons = {}
     for k = 1, 5 do
         local b = W.Button(r, "", 96, function()
             local code = r.buttons[k].code
-            if code then
-                local note = rp.frame.note.edit:GetText()
-                if M.Respond(r.idx, code, note) then rp.frame.note.edit:SetText("") end
-            end
+            if code then M.Respond(r.idx, code, r.note.edit:GetText()) end
         end)
         b:SetPoint("TOPLEFT", 8 + (k - 1) * 100, -52)
         r.buttons[k] = b
     end
+    -- every item has its own note
+    r.noteLbl = W.Text(r, 11, C.dim)
+    r.noteLbl:SetPoint("TOPLEFT", 10, -90)
+    r.noteLbl:SetText("Note:")
+    r.note = W.Input(r, 454)
+    r.note:SetPoint("TOPLEFT", 50, -84)
+    r.note.edit:SetMaxLetters(100)
+    r.note.edit:SetScript("OnEnterPressed", function(self)
+        local m = M.session and M.session.mine[r.idx]
+        if m then
+            M.Respond(r.idx, m.resp, self:GetText())
+        else
+            ns.Print("Pick an answer for this item first, then press Enter to update the note.")
+        end
+        self:ClearFocus()
+    end)
     rp.rows[i] = r
     return r
 end
@@ -150,14 +185,18 @@ function UI.RefreshResponse()
     if not rp.frame then buildResponse() end
     local f = rp.frame
     if not s then f:Hide() return end
+    if not windowActive(s) and not rp.forced then f:Hide() return end
+    if rp.closed and not rp.forced then f:Hide() return end
     f.title:SetText(string.format("Loot: %s  |cff8c919c%s|r", s.boss ~= "" and s.boss or "Drops", M.ModeLabel(s.mode)))
     local list = {}
     for idx, item in pairs(s.items) do list[#list + 1] = item end
     table.sort(list, function(a, b) return a.idx < b.idx end)
     local codes = (s.mode == "council") and M.COUNCIL_BUTTONS or M.ROLL_BUTTONS
+    local council = s.mode == "council"
     for i, item in ipairs(list) do
         local r = rp.rows[i] or makeResponseRow(i)
         r.idx = item.idx
+        if r.sid ~= s.id then r.sid = s.id r.note.edit:SetText("") end
         r:Show()
         r.iconFrame.link = item.link
         r.icon:SetTexture(iconOf(item.link))
@@ -172,7 +211,7 @@ function UI.RefreshResponse()
             r.wear:SetText("Nothing in that slot, or it is not gear for a slot.")
         end
         local mine = s.mine[item.idx]
-        local open = (s.mode == "council" and item.state == "open") or (s.mode == "rolls" and item.state == "rolling")
+        local open = itemOpen(s, item)
         for k = 1, 5 do
             local b = r.buttons[k]
             local code = codes[k]
@@ -188,28 +227,45 @@ function UI.RefreshResponse()
                 b:Hide()
             end
         end
+        local showNote = council and open
+        r.note:SetShown(showNote)
+        r.noteLbl:SetShown(showNote)
+        r.status:ClearAllPoints()
+        r.bg:SetHeight(showNote and (R_ROW - 6) or 84)
+        r:SetHeight(showNote and (R_ROW - 6) or 84)
         if open then
-            r.status:SetText(mine and ("|cff4cd964You answered: " .. M.RESP[mine.resp].label .. "|r  |cff8c919c(you can change it until the time is up)|r") or "")
-            r.status:ClearAllPoints()
-            r.status:SetPoint("TOPLEFT", 10, -78)
+            if showNote then
+                r.status:SetPoint("TOPLEFT", 12, -113)
+                r.status:SetText(mine and ("|cff4cd964You answered: " .. M.RESP[mine.resp].label .. "|r  |cff8c919c(change it until the time is up; Enter updates the note)|r")
+                    or "|cff8c919cYour note is sent with the answer you pick.|r")
+            else
+                r.status:SetPoint("TOPLEFT", 12, -84)
+                r.status:SetText(mine and ("|cff4cd964You chose: " .. M.RESP[mine.resp].label .. "|r") or "")
+            end
         else
-            r.status:ClearAllPoints()
             r.status:SetPoint("TOPLEFT", 10, -54)
-            r.status:SetText(stateText(item))
+            if mine and item.state ~= "awarded" and item.state ~= "gone" then
+                r.status:SetText("|cff8c919cTime is up. Your answer: " .. M.RESP[mine.resp].label .. "|r")
+            elseif item.state == "open" or item.state == "rolling" then
+                r.status:SetText("|cff8c919cTime is up. You did not answer.|r")
+            else
+                r.status:SetText(stateText(item))
+            end
         end
     end
     for i = #list + 1, #rp.rows do rp.rows[i]:Hide() end
-    local h = 38 + #list * R_ROW + 64
-    f:SetHeight(h)
-    f.noteLbl:ClearAllPoints()
-    f.noteLbl:SetPoint("TOPLEFT", 12, -(38 + #list * R_ROW + 2))
-    f.note:ClearAllPoints()
-    f.note:SetPoint("TOPLEFT", 12, -(38 + #list * R_ROW + 18))
+    -- stack the rows: each is as tall as it needs
+    local y = 38
+    for i = 1, #list do
+        local r = rp.rows[i]
+        r:ClearAllPoints()
+        r:SetPoint("TOPLEFT", 12, -y)
+        y = y + r:GetHeight() + 6
+    end
+    f:SetHeight(y + 40)
     f.close:ClearAllPoints()
-    f.close:SetPoint("LEFT", f.note, "RIGHT", 10, 0)
-    f.noteLbl:SetShown(s.mode == "council")
-    f.note:SetShown(s.mode == "council")
-    f.hint:Hide()
+    f.close:SetPoint("TOPRIGHT", f, "TOPLEFT", 528, -(y + 6))
+    f:SetScale(math.min(1, 800 / (y + 40)))
     f:Show()
 end
 
@@ -570,13 +626,13 @@ function UI.OnSession()
     local s = M.session
     if not s then return end
     UI.HideOffer()
-    if rp.frame then rp.frame:Show() end
+    rp.closed, rp.forced = false, false
     ld.sel, ld.picks = 1, {}
     UI.Refresh()
     if not s.isLM and ns.PlaySound then pcall(ns.PlaySound, "alert") end
 end
 
-function UI.OnEnd() UI.HideAll() end
+function UI.OnEnd() rp.closed, rp.forced = false, false UI.HideAll() end
 
 function UI.HideAll()
     if rp.frame then rp.frame:Hide() end
@@ -585,9 +641,12 @@ function UI.HideAll()
 end
 
 function UI.ShowResponse()
-    if M.session then UI.RefreshResponse() else ns.Print("No loot session is running.") end
+    if M.session then rp.forced = true rp.closed = false UI.RefreshResponse() else ns.Print("No loot session is running.") end
 end
+-- the loot master started a roll, extended the time or re-opened an item: the window may come back
+function UI.Reopen() rp.closed = false end
 function UI.ShowLeader()
     if M.session and (M.session.isLM or M.session.isCouncil) then UI.RefreshLeader() else ns.Print("No loot session to show (or you are not on the council).") end
 end
 function UI.OpenLeader() UI.RefreshLeader() end
+function UI.ResponseShown() return rp.frame ~= nil and rp.frame:IsShown() end

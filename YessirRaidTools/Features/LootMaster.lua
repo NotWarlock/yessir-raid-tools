@@ -71,6 +71,10 @@ local function linkName(link) return string.match(tostring(link or ""), "%[(.-)%
 local function linkId(link) return tonumber(string.match(tostring(link or ""), "item:(%d+)")) end
 M.LinkName = linkName
 
+local function reopenWindow()
+    if ns.LMUI and ns.LMUI.Reopen then pcall(ns.LMUI.Reopen) end
+end
+
 local function refresh()
     if ns.LMUI and ns.LMUI.Refresh then pcall(ns.LMUI.Refresh) end
     if ns.RefreshLootMaster then pcall(ns.RefreshLootMaster) end
@@ -598,7 +602,7 @@ function M.Respond(idx, code, note)
     if item.state == "awarded" or item.state == "gone" then return false end
     if s.mode == "council" and item.state ~= "open" then return false end
     if s.mode == "rolls" and (item.state ~= "rolling" or code == "T" or code == "U") then return false end
-    if clock() > s.endsAt and not s.solo then
+    if clock() > s.endsAt then
         ns.Print("Time is up for this item.")
         return false
     end
@@ -634,6 +638,7 @@ ns.OnPayload.r = function(sender, channel, payload)
     idx = tonumber(idx)
     local item = s.items[idx]
     if not item or item.state ~= "open" then return end
+    if clock() > s.endsAt + 5 and not s.solo then return end            -- too late (5 seconds of lag allowed)
     local eq = {}
     for l in string.gmatch(eqs, "([^,]+)") do
         l = ns.Unesc(l)
@@ -768,6 +773,7 @@ function M.StartRoll(idx)
     s.rolls[idx] = {}
     s.pick[idx] = nil
     s.endsAt = clock() + cfg().timer
+    reopenWindow()
     if not s.solo then ns.SendPayload("e", table.concat({ s.id, "S", idx, "", "" }, ";"), "GROUP", nil, true) end
     chatOrPrint(s, { "Rolling for " .. item.link .. ": /roll = main spec, /roll 99 = off spec (" .. cfg().timer .. "s). YRT users press the button." })
     if s.solo then M.FakeRolls(idx) end
@@ -925,6 +931,7 @@ function M.Extend(sec)
     if not s or not s.isLM then return false end
     sec = tonumber(sec) or 30
     s.endsAt = clock() + sec
+    reopenWindow()
     if not s.solo then ns.SendPayload("e", table.concat({ s.id, "X", 0, tostring(sec), "" }, ";"), "GROUP", nil, true) end
     refresh()
     return true
@@ -937,6 +944,7 @@ function M.Reopen(idx)
     if not item or item.state == "awarded" then return false end
     item.state = "open"
     s.endsAt = clock() + cfg().timer
+    reopenWindow()
     if not s.solo then ns.SendPayload("e", table.concat({ s.id, "R", idx, "", "" }, ";"), "GROUP", nil, true) end
     refresh()
     return true
@@ -976,6 +984,7 @@ ns.OnPayload.e = function(sender, channel, payload)
         if ns.LMUI and ns.LMUI.OnEnd then pcall(ns.LMUI.OnEnd) end
     elseif typ == "X" then
         s.endsAt = clock() + (tonumber(ns.Unesc(a)) or 30)
+        reopenWindow()
     elseif item then
         if typ == "A" then
             item.state, item.winner, item.how = "awarded", ns.Unesc(a), ns.Unesc(b)
@@ -983,9 +992,11 @@ ns.OnPayload.e = function(sender, channel, payload)
             for _, other in pairs(s.items) do if other.state == "rolling" then other.state = "queued" end end
             item.state = "rolling"
             s.endsAt = clock() + s.timer
+            reopenWindow()
         elseif typ == "R" then
             item.state = "open"
             s.endsAt = clock() + s.timer
+            reopenWindow()
         elseif typ == "G" then
             item.state = "gone"
         end
