@@ -861,7 +861,13 @@ function D.OnOwnDeath()
     D.Record(name, class, level, zone, true, false)
     -- keep my own last death in my saved data, so it can be shared again after a reload or when the board is rebuilt
     if ns.db then ns.db.lastDeath = { zone = zone, level = level, t = (time and time()) or 0 } end
-    if D.On() then announce(string.format("%d;%s;%s;%s;%s", level, class or "", ns.Esc(zone), ns.Esc(name), SESSION)) end
+    local wiped, why = D.InWipe()
+    if wiped then
+        -- raid deaths are not news for the guild: keep my own quiet too (the stats-page total still goes out below)
+        dlog("my death was not announced to the guild: raid wipe silence (" .. tostring(why) .. ")")
+    elseif D.On() then
+        announce(string.format("%d;%s;%s;%s;%s", level, class or "", ns.Esc(zone), ns.Esc(name), SESSION))
+    end
     -- the stats page needs a moment to count this death, then tell the guild the total
     local function sendTotal()
         local total = D.ReadStat()
