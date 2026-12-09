@@ -54,16 +54,46 @@ local function cfg()
 end
 M.Config = cfg
 
+-- WoW Forever shows a player as "First" or "First Last", and different parts of the game hand out either one. So a short name
+-- is widened to the guild roster's full name when exactly one guildmate has that first name; everything (council list, senders,
+-- votes, awards) then compares the same spelling.
+local fullCache = { src = nil, n = -1, map = {} }
+local function fullNames()
+    local S = ns.Specs
+    local roster = S and S.roster
+    if type(roster) ~= "table" then return fullCache.map end
+    if fullCache.src ~= roster or fullCache.n ~= #roster then
+        local count, map = {}, {}
+        for _, m in ipairs(roster) do
+            local f = string.match(m.key or "", "^(%S+)%s")
+            if f then count[f] = (count[f] or 0) + 1 map[f] = m end
+        end
+        for f, c in pairs(count) do if c > 1 then map[f] = nil end end
+        fullCache = { src = roster, n = #roster, map = map }
+    end
+    return fullCache.map
+end
+
 local function keyOf(name)
     name = safe(name)
     if type(name) ~= "string" or name == "" then return nil end
     local b = (ns.BaseName and ns.BaseName(name)) or string.match(name, "^[^-]+") or name
-    return string.lower(b), b
+    local key = string.lower(b)
+    if not string.find(key, "%s") then
+        local m = fullNames()[key]
+        if m then return m.key, m.name end
+    end
+    return key, b
 end
 M.KeyOf = keyOf
 
 local function me()
     local n = UnitName and safe(UnitName("player"))
+    if GetUnitName then
+        local ok, full = pcall(GetUnitName, "player", false)
+        full = ok and safe(full) or nil
+        if type(full) == "string" and #full > #(n or "") then n = full end
+    end
     return keyOf(n or "")
 end
 
@@ -94,7 +124,7 @@ local function classOfKey(key)
         if ok and type(token) == "string" then return token end
     end
     for _, c in ipairs(ns.ReadGroup and ns.ReadGroup() or {}) do
-        if c.name == key then return c.class end
+        if c.name == key or keyOf(c.name) == key then return c.class end
     end
     local S = ns.Specs
     if S then for _, m in ipairs(S.roster or {}) do if m.key == key then return m.class end end end
@@ -177,7 +207,12 @@ function M.CouncilList()
     return out
 end
 
-function M.IsCouncil(key) return cfg().council[key] ~= nil end
+function M.IsCouncil(key)
+    local c = cfg().council
+    if c[key] ~= nil then return true end
+    local k = keyOf(key)
+    return k ~= nil and c[k] ~= nil
+end
 
 function M.SetCouncil(name, on)
     local key, shown = keyOf(name)
@@ -494,7 +529,10 @@ local function newSession(id, lmKey, lmName, boss, mode, timer, councilSet, item
 end
 
 local function say(lines)
-    if ns.Loot and ns.Loot.PostLines then ns.Loot.PostLines(lines, "GROUP") end
+    local ch, err = ns.ResolveChannel and ns.ResolveChannel("GROUP")
+    if not ch then ns.Print("Not posted to chat: " .. tostring(err or "no group channel") .. ".") return false end
+    if ns.Loot and ns.Loot.PostLines then ns.Loot.PostLines(lines, "GROUP") return true end
+    return false
 end
 
 local function chatOrPrint(s, lines)
@@ -529,7 +567,10 @@ function M.Start(items, opts)
     myN = myN or "Me"
     local c = cfg()
     local councilSet = {}
-    for k, v in pairs(c.council) do councilSet[k] = v end
+    for k, v in pairs(c.council) do
+        local ck, cd = keyOf(v)
+        councilSet[ck or k] = cd or v
+    end
     councilSet[myK] = myN
     for _, it in pairs(byIdx) do it.state = (mode == "council") and "open" or "queued" end
     local id = string.format("%06x", math.random(0, 0xFFFFFF))
@@ -971,7 +1012,24 @@ end
 function M.End()
     local s = M.session
     if not s then return false end
-    if s.isLM and not s.solo then ns.SendPayload("e", table.concat({ s.id, "E", 0, "", "" }, ";"), "GROUP", nil, true) end
+    if s.isLM and not s.solo then
+        ns.SendPayload("e", table.concat({ s.id, "E", 0, "", "" }, ";"), "GROUP", nil, true)
+        if cfg().announce then
+            local list = {}
+            for _, it in pairs(s.items) do list[#list + 1] = it end
+            table.sort(list, function(a, b) return a.idx < b.idx end)
+            local lines, cur = { "Loot session over" .. (s.boss ~= "" and (" for " .. s.boss) or "") .. "." }, ""
+            for _, it in ipairs(list) do
+                if it.state == "awarded" then
+                    local piece = it.link .. " > " .. tostring(it.winner or "?")
+                    if #cur + #piece > 200 then lines[#lines + 1] = cur cur = "" end
+                    cur = cur .. (cur ~= "" and ", " or "") .. piece
+                end
+            end
+            if cur ~= "" then lines[#lines + 1] = cur end
+            say(lines)
+        end
+    end
     M.session = nil
     if ns.LMUI and ns.LMUI.OnEnd then pcall(ns.LMUI.OnEnd) end
     refresh()
