@@ -92,7 +92,10 @@ local function send(text, choice)
         ct = c
     end
     local fn = (C_ChatInfo and C_ChatInfo.SendChatMessage) or SendChatMessage
-    if fn then pcall(fn, text, ct) end
+    if fn then
+        local ok, err = pcall(fn, text, ct)
+        if not ok then ns.Print("Chat post failed: " .. tostring(err)) end
+    end
 end
 
 -- Post lines to chat, spaced out so they are not throttled.

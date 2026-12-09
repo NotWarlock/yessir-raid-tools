@@ -539,6 +539,12 @@ local function chatOrPrint(s, lines)
     if s and s.solo then
         for _, l in ipairs(lines) do ns.Print("|cff9fd3ff[raid chat]|r " .. l) end
     else
+        if s and s.test then
+            -- the game drops chat lines with made-up item links, so a live TEST posts plain item names
+            local plain = {}
+            for i, l in ipairs(lines) do plain[i] = (string.gsub(l, "|c%x%x%x%x%x%x%x%x|H.-|h(%[.-%])|h|r", "%1")) end
+            lines = plain
+        end
         say(lines)
     end
 end
@@ -1027,7 +1033,7 @@ function M.End()
                 end
             end
             if cur ~= "" then lines[#lines + 1] = cur end
-            say(lines)
+            chatOrPrint(s, lines)
         end
     end
     M.session = nil
