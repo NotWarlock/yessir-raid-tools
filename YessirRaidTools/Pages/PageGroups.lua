@@ -5,7 +5,7 @@ local C = W.C
 local PAGE_W, BODY_H = ns.PAGE_W, ns.BODY_H
 local G = ns.Groups
 
-local gp = { rows = {} }
+local gp = { rows = {}, view = "live" }
 ns.ui.groups = gp
 local sel
 local ROWS = 10
@@ -34,7 +34,7 @@ local function build(page)
         b.sub = W.Text(b, 10, C.dim)
         b.sub:SetPoint("TOPLEFT", 12, -19)
         b.sub:SetWidth(LIST_W - 28)
-        b:SetScript("OnClick", function() sel = i ns.RefreshGroups() end)
+        b:SetScript("OnClick", function() sel = i gp.view = "saved" ns.RefreshGroups() end)
         gp.rows[i] = b
     end
     gp.empty = W.Text(list, 11, C.dim)
@@ -61,13 +61,18 @@ local function build(page)
     end, true)
     gp.save:SetPoint("LEFT", gp.name, "RIGHT", 8, 0)
 
+    gp.bLive = W.Button(card, "Live raid", 110, function() gp.view = "live" gp.pick = nil ns.RefreshGroups() end)
+    gp.bLive:SetPoint("TOPLEFT", 14, -92)
+    gp.bSaved = W.Button(card, "Saved layout", 110, function() gp.view = "saved" gp.pick = nil ns.RefreshGroups() end)
+    gp.bSaved:SetPoint("LEFT", gp.bLive, "RIGHT", 6, 0)
     gp.title = W.Text(card, 13, C.text)
-    gp.title:SetPoint("TOPLEFT", 14, -100)
+    gp.title:SetPoint("LEFT", gp.bSaved, "RIGHT", 14, 0)
     gp.status = W.Text(card, 11, C.dim)
-    gp.status:SetPoint("TOPLEFT", 14, -120)
+    gp.status:SetPoint("TOPLEFT", 14, -124)
     gp.status:SetWidth(inner)
 
     gp.cols = {}
+    gp.cells = {}
     local CW = math.floor((inner - 3 * 8) / 4)
     for g = 1, 8 do
         local col, row = (g - 1) % 4, math.floor((g - 1) / 4)
@@ -82,6 +87,24 @@ local function build(page)
         t:SetWidth(CW - 16)
         t:SetJustifyV("TOP")
         gp.cols[g] = t
+        -- live view: five slots per group; click a player, then another player (swap) or a group slot (move)
+        box.hit = CreateFrame("Button", nil, box)
+        box.hit:SetAllPoints()
+        box.hit:SetScript("OnClick", function() ns.GroupsClickSlot(g, nil) end)
+        gp.cells[g] = {}
+        for k = 1, 5 do
+            local c = CreateFrame("Button", nil, box)
+            c:SetSize(CW - 8, 19)
+            c:SetPoint("TOPLEFT", 4, -20 - (k - 1) * 20)
+            c.bg = W.Rect(c, "BACKGROUND", { 1, 1, 1, 0 })
+            c.bg:SetAllPoints()
+            c.text = W.Text(c, 11, C.text)
+            c.text:SetPoint("LEFT", 4, 0)
+            c.text:SetWidth(CW - 16)
+            c.text:SetJustifyH("LEFT")
+            c:SetScript("OnClick", function(self) ns.GroupsClickSlot(g, self.member) end)
+            gp.cells[g][k] = c
+        end
     end
 
     gp.apply = W.Button(card, "Apply to raid", 140, function()
@@ -101,6 +124,45 @@ local function build(page)
     gp.note = W.Text(card, 10, C.dim)
     gp.note:SetPoint("BOTTOMLEFT", 14, 52)
     gp.note:SetText("Needs raid leader or assistant. Players who are not in the raid are skipped.")
+    gp.hint = W.Text(card, 11, C.dim)
+    gp.hint:SetPoint("BOTTOMLEFT", 14, 70)
+    gp.hint:SetWidth(inner)
+    local ev = CreateFrame("Frame")
+    ev:RegisterEvent("GROUP_ROSTER_UPDATE")
+    ev:SetScript("OnEvent", function() if gp.name and gp.name:IsVisible() then ns.RefreshGroups() end end)
+end
+
+-- Move people in the live raid: pick a player, then click another player (they swap) or a group (a free slot).
+function ns.GroupsClickSlot(g, member)
+    if gp.view ~= "live" then return end
+    if not IsInRaid() then ns.Print("You are not in a raid group.") return end
+    if InCombatLockdown and InCombatLockdown() then ns.Print("You are in combat. Try again after the fight.") return end
+    if not ns.CanManage() then ns.Print("You need to be raid leader or assistant to move players between groups.") return end
+    local setSub = SetRaidSubgroup or (C_PartyInfo and C_PartyInfo.SetRaidSubgroup)
+    local swapSub = SwapRaidSubgroup or (C_PartyInfo and C_PartyInfo.SwapRaidSubgroup)
+    if not setSub or not swapSub then ns.Print("This client has no raid-group API for addons.") return end
+    local pick
+    if gp.pick then
+        for _, c in ipairs(ns.ReadGroup()) do if c.name == gp.pick then pick = c end end
+    end
+    if not pick then
+        -- nothing picked yet: pick this player up
+        gp.pick = member and member.name or nil
+        ns.RefreshGroups()
+        return
+    end
+    if member and member.name == pick.name then gp.pick = nil ns.RefreshGroups() return end
+    if member then
+        if member.subgroup ~= pick.subgroup then pcall(swapSub, pick.index, member.index) end
+    elseif pick.subgroup ~= g then
+        local n = 0
+        for _, c in ipairs(ns.ReadGroup()) do if c.subgroup == g then n = n + 1 end end
+        if n >= 5 then ns.Print("Group " .. g .. " is full. Click a player in it to swap instead.") return end
+        pcall(setSub, pick.index, g)
+    end
+    gp.pick = nil
+    if C_Timer and C_Timer.After then C_Timer.After(0.4, function() ns.RefreshGroups() end) end
+    ns.RefreshGroups()
 end
 
 function ns.RefreshGroups()
@@ -109,6 +171,9 @@ function ns.RefreshGroups()
     if sel and not l[sel] then sel = nil end
     if not sel and l[1] then sel = 1 end
     local r, g, b = W.Accent()
+    local live = gp.view == "live"
+    gp.bLive:SetActive(live)
+    gp.bSaved:SetActive(not live)
     gp.empty:SetShown(#l == 0)
     for i = 1, ROWS do
         local row, s = gp.rows[i], l[i]
@@ -129,21 +194,61 @@ function ns.RefreshGroups()
         end
     end
     local s = sel and l[sel]
-    gp.title:SetText(s and s.name or "")
-    if s then
-        local st = G.Status(s)
-        local txt = string.format("%d in the right group, %d to move, %d not in the raid", st.ok, st.move, st.missing)
-        if #st.missingNames > 0 then txt = txt .. ": " .. table.concat(st.missingNames, ", ") end
-        gp.status:SetText(txt)
-        local by = G.ByGroup(s)
+    for gi = 1, 8 do
+        for k = 1, 5 do gp.cells[gi][k]:SetShown(live) end
+        gp.cols[gi]:SetShown(not live)
+    end
+    gp.apply:SetShown(not live)
+    gp.del:SetShown(not live)
+    gp.hint:SetShown(live)
+    if live then
+        gp.title:SetText("")
+        local grp = ns.ReadGroup()
+        if not IsInRaid() then
+            gp.status:SetText("You are not in a raid group. Invite people and turn the group into a raid first.")
+        elseif gp.pick then
+            gp.status:SetText("Now click another player to swap with, or a group to move into.")
+        else
+            gp.status:SetText("Click a player to pick them up.")
+        end
+        gp.hint:SetText("Moves happen in the game straight away. Raid leader or assistant only. Use Save current groups to keep the result as a layout.")
+        local by = {}
+        for gi = 1, 8 do by[gi] = {} end
+        for _, c in ipairs(grp) do
+            local sg = c.subgroup or 1
+            if by[sg] then by[sg][#by[sg] + 1] = c end
+        end
         for gi = 1, 8 do
-            local lines = {}
-            for _, m in ipairs(by[gi]) do lines[#lines + 1] = "|cff" .. hexOf(m.class) .. (m.d or "?") .. "|r" end
-            gp.cols[gi]:SetText(table.concat(lines, "\n"))
+            table.sort(by[gi], function(a, b2) return (a.index or 0) < (b2.index or 0) end)
+            for k = 1, 5 do
+                local cell, m = gp.cells[gi][k], by[gi][k]
+                cell.member = m
+                if m then
+                    cell.text:SetText("|cff" .. hexOf(m.class) .. m.display .. "|r")
+                    cell.bg:SetColorTexture(r, g, b, (gp.pick == m.name) and 0.35 or 0)
+                else
+                    cell.text:SetText("|cff555555-|r")
+                    cell.bg:SetColorTexture(1, 1, 1, 0)
+                end
+            end
         end
     else
-        gp.status:SetText("")
-        for gi = 1, 8 do gp.cols[gi]:SetText("") end
+        gp.title:SetText(s and s.name or "")
+        if s then
+            local st = G.Status(s)
+            local txt = string.format("%d in the right group, %d to move, %d not in the raid", st.ok, st.move, st.missing)
+            if #st.missingNames > 0 then txt = txt .. ": " .. table.concat(st.missingNames, ", ") end
+            gp.status:SetText(txt)
+            local by = G.ByGroup(s)
+            for gi = 1, 8 do
+                local lines = {}
+                for _, m in ipairs(by[gi]) do lines[#lines + 1] = "|cff" .. hexOf(m.class) .. (m.d or "?") .. "|r" end
+                gp.cols[gi]:SetText(table.concat(lines, "\n"))
+            end
+        else
+            gp.status:SetText("Nothing saved yet. Use the Live raid view and Save current groups.")
+            for gi = 1, 8 do gp.cols[gi]:SetText("") end
+        end
     end
 end
 
