@@ -87,6 +87,12 @@ end
 
 -- ------------------------------------------------------------------ who is who
 local function classOfKey(key)
+    -- you yourself: always known, even alone or outside a group (solo test)
+    local mk = me and me()
+    if mk and mk == key and UnitClass then
+        local ok, _, token = pcall(UnitClass, "player")
+        if ok and type(token) == "string" then return token end
+    end
     for _, c in ipairs(ns.ReadGroup and ns.ReadGroup() or {}) do
         if c.name == key then return c.class end
     end
