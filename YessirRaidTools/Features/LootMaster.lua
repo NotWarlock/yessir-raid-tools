@@ -30,7 +30,7 @@ M.RESP = {
 M.COUNCIL_BUTTONS = { "M", "U", "O", "T", "P" }
 M.ROLL_BUTTONS = { "M", "O", "P" }
 
-local DEFAULTS = { mode = "auto", timer = 45, announce = true, announceStart = true, autoOffer = true, de = "" }
+local DEFAULTS = { mode = "auto", timer = 45, announce = true, announceStart = true, autoOffer = true, de = "", bags = true, autoBags = true }
 local MAX_ITEMS = 12
 local MAX_HIST = 20000
 
@@ -856,6 +856,8 @@ function M.Award(idx, key, display, how)
     if not key then return false end
     display = display or key
     local given = (not s.solo) and giveMasterLoot(item, key)
+    local traded = false
+    if not given and not s.solo and cfg().bags then traded = M.StartTrade(item, key, display) end
     item.state = "awarded"
     item.winner = display
     item.how = how or ""
@@ -877,7 +879,7 @@ function M.Award(idx, key, display, how)
     end
     local line = display .. " wins " .. item.link .. ((how and how ~= "") and (" (" .. how .. ")") or "")
     if cfg().announce or s.solo then chatOrPrint(s, { line }) end
-    if not given and not s.solo then ns.Print("Trade " .. item.link .. " to " .. display .. " (master loot was not available for this item).") end
+    if not given and not traded and not s.solo then ns.Print("Trade " .. item.link .. " to " .. display .. " (master loot was not available for this item).") end
     -- everything handed out? close the session
     local open = false
     for _, it in pairs(s.items) do if it.state ~= "awarded" and it.state ~= "gone" then open = true end end
@@ -1034,6 +1036,178 @@ end
 
 function M.ClearPending() M.pending = {} refresh() end
 
+
+-- ------------------------------------------------------------------ items in the loot master's bags (trading)
+local function bagFns()
+    local c = C_Container
+    local n = (c and c.GetContainerNumSlots) or GetContainerNumSlots
+    local l = (c and c.GetContainerItemLink) or GetContainerItemLink
+    local pick = (c and c.PickupContainerItem) or PickupContainerItem
+    return n, l, pick
+end
+
+local scanTip
+-- "trade" (soulbound but still tradable), "soulbound", or "free" (not bound). nil if the tooltip could not be read.
+local function bindState(bag, slot)
+    if not (CreateFrame and _G) then return nil end
+    if not scanTip then
+        local ok, t = pcall(CreateFrame, "GameTooltip", "YRTLMScanTip", nil, "GameTooltipTemplate")
+        if not ok or not t then return nil end
+        scanTip = t
+    end
+    local ok = pcall(function()
+        scanTip:SetOwner(UIParent, "ANCHOR_NONE")
+        scanTip:ClearLines()
+        scanTip:SetBagItem(bag, slot)
+    end)
+    if not ok then return nil end
+    local tradeText = _G.BIND_TRADE_TIME_REMAINING and string.match(_G.BIND_TRADE_TIME_REMAINING, "^(.-)%%s") or "You may trade this item"
+    local soulbound = _G.ITEM_SOULBOUND or "Soulbound"
+    local sawSoulbound, sawAny = false, false
+    for i = 1, 30 do
+        local fs = _G["YRTLMScanTipTextLeft" .. i]
+        local text = fs and fs.GetText and fs:GetText()
+        if type(text) == "string" then
+            sawAny = true
+            if tradeText ~= "" and string.find(text, tradeText, 1, true) then return "trade" end
+            if text == soulbound then sawSoulbound = true end
+        end
+    end
+    if not sawAny then return nil end
+    return sawSoulbound and "soulbound" or "free"
+end
+
+-- Gear in my bags that I may still hand out: good enough quality, and either unbound or still inside the trade window.
+function M.ScanBags()
+    local out = {}
+    local numSlots, getLink = bagFns()
+    if not (numSlots and getLink) then return out end
+    local minQ = (ns.Loot and ns.Loot.MinQuality and ns.Loot.MinQuality()) or 4
+    for bag = 0, 4 do
+        local n = tonumber(numSlots(bag)) or 0
+        for slot = 1, n do
+            local link = safe(getLink(bag, slot))
+            if type(link) == "string" and string.find(link, "|Hitem:", 1, true) then
+                local q = ns.Loot and ns.Loot.QualityOf and ns.Loot.QualityOf(link)
+                if q and q >= minQ then
+                    local st = bindState(bag, slot)
+                    if st ~= "soulbound" then out[#out + 1] = { link = link, bag = true, state = st } end
+                end
+            end
+        end
+    end
+    return out
+end
+
+local function findInBags(link)
+    local numSlots, getLink = bagFns()
+    if not (numSlots and getLink) then return nil end
+    local id = linkId(link)
+    local fallback
+    for bag = 0, 4 do
+        for slot = 1, (tonumber(numSlots(bag)) or 0) do
+            local l = safe(getLink(bag, slot))
+            if type(l) == "string" then
+                if l == link then return bag, slot end
+                if not fallback and id and linkId(l) == id then fallback = { bag, slot } end
+            end
+        end
+    end
+    if fallback then return fallback[1], fallback[2] end
+    return nil
+end
+
+-- add every item in my bags that qualifies to the waiting list (skips ones already waiting)
+function M.AddFromBags()
+    local added = 0
+    local waiting = {}
+    for _, it in ipairs(M.pending) do waiting[it.link] = (waiting[it.link] or 0) + 1 end
+    for _, it in ipairs(M.ScanBags()) do
+        if #M.pending < MAX_ITEMS then
+            if waiting[it.link] and waiting[it.link] > 0 then
+                waiting[it.link] = waiting[it.link] - 1
+            else
+                M.pending[#M.pending + 1] = { link = it.link, bag = true }
+                added = added + 1
+            end
+        end
+    end
+    refresh()
+    return added
+end
+
+-- Open a trade with the winner; the item is put into the trade window when it opens (TRADE_SHOW). The loot master still presses Trade.
+function M.StartTrade(item, key, display)
+    if not (InitiateTrade and (cfg().bags)) then return false end
+    local bag = findInBags(item.link)
+    if not bag then return false end
+    local unit
+    for i = 1, 40 do
+        local u = "raid" .. i
+        if UnitExists and UnitExists(u) and keyOf(UnitName(u) or "") == key then unit = u break end
+    end
+    if not unit then
+        for i = 1, 4 do
+            local u = "party" .. i
+            if UnitExists and UnitExists(u) and keyOf(UnitName(u) or "") == key then unit = u break end
+        end
+    end
+    if not unit then
+        ns.Print("Could not find " .. display .. " in your group to trade with. Trade " .. item.link .. " to them by hand.")
+        return false
+    end
+    if CheckInteractDistance and not CheckInteractDistance(unit, 2) then
+        ns.Print(display .. " is too far away to trade. Walk up to them and press Trade, the item will be placed for you.")
+    end
+    M.tradeWant = { key = key, link = item.link, t = clock() }
+    local ok = pcall(InitiateTrade, unit)
+    if ok then ns.Print("Trading " .. item.link .. " to " .. display .. ". It goes into the trade window for you; check it and accept.") end
+    return ok
+end
+
+function M.OnTradeShow()
+    local w = M.tradeWant
+    if not w then return end
+    M.tradeWant = nil
+    if clock() - w.t > 60 then return end
+    local partner = UnitName and safe(UnitName("NPC"))
+    if partner and keyOf(partner) ~= w.key then return end
+    local bag, slot = findInBags(w.link)
+    if not bag then ns.Print("The item is no longer in your bags.") return end
+    local _, _, pick = bagFns()
+    local ok = pcall(function()
+        pick(bag, slot)
+        if ClickTradeButton then ClickTradeButton(1) end
+    end)
+    if ok then ns.Print("Placed " .. w.link .. " in the trade window. Check it and accept.") end
+end
+
+-- gear I loot myself (group loot or a master looter's choice) joins the waiting list
+function M.OnLootMessage(msg)
+    local c = cfg()
+    if not (M.On() and c.bags and c.autoBags) or (M.session and M.session.isLM) then return end
+    if not (IsInGroup and IsInGroup()) or not M.CanRun() then return end
+    msg = safe(msg)
+    if type(msg) ~= "string" then return end
+    local patterns = { _G.LOOT_ITEM_SELF, _G.LOOT_ITEM_PUSHED_SELF }
+    local link
+    for _, fmt in ipairs(patterns) do
+        if type(fmt) == "string" then
+            local esc = string.gsub(fmt, "([%^%$%(%)%.%[%]%*%+%-%?])", "%%%1")
+            local pat = "^" .. string.gsub(esc, "%%s", "(.+)") .. "$"
+            local got = string.match(msg, pat)
+            if got then link = string.match(got, "(|c%x+|Hitem:.-|h%[.-%]|h|r)") break end
+        end
+    end
+    if not link then return end
+    local q = ns.Loot and ns.Loot.QualityOf and ns.Loot.QualityOf(link)
+    local minQ = (ns.Loot and ns.Loot.MinQuality and ns.Loot.MinQuality()) or 4
+    if not q or q < minQ or #M.pending >= MAX_ITEMS then return end
+    M.pending[#M.pending + 1] = { link = link, bag = true }
+    if ns.LMUI and ns.LMUI.OfferLoot then pcall(ns.LMUI.OfferLoot, M.pending, "bags") end
+    refresh()
+end
+
 -- ------------------------------------------------------------------ test helpers
 local FAKES = {
     { "Arrowbark", "PRIEST" }, { "Moonmaul", "DRUID" }, { "Stonepaw", "ROGUE" }, { "Hexwhisper", "WARLOCK" },
@@ -1162,11 +1336,13 @@ end
 
 -- ------------------------------------------------------------------ events and slash
 local ev = CreateFrame("Frame")
-for _, e in ipairs({ "LOOT_OPENED", "LOOT_CLOSED", "CHAT_MSG_SYSTEM", "PLAYER_ENTERING_WORLD" }) do pcall(ev.RegisterEvent, ev, e) end
+for _, e in ipairs({ "LOOT_OPENED", "LOOT_CLOSED", "CHAT_MSG_SYSTEM", "CHAT_MSG_LOOT", "TRADE_SHOW", "PLAYER_ENTERING_WORLD" }) do pcall(ev.RegisterEvent, ev, e) end
 ev:SetScript("OnEvent", function(_, event, msg)
     if event == "LOOT_OPENED" then M.OnLootOpened()
     elseif event == "LOOT_CLOSED" then M.OnLootClosed()
     elseif event == "CHAT_MSG_SYSTEM" then M.OnSystemMessage(msg)
+    elseif event == "CHAT_MSG_LOOT" then M.OnLootMessage(msg)
+    elseif event == "TRADE_SHOW" then M.OnTradeShow()
     elseif event == "PLAYER_ENTERING_WORLD" then
         after(25, function() M.Sync() end)
     end
@@ -1198,6 +1374,9 @@ function M.Slash(rest)
     elseif cmd == "add" then
         local n = M.AddPending(arg)
         ns.Print(n .. " item(s) added. " .. #M.pending .. " waiting. /yrt loot start sends them.")
+    elseif cmd == "bags" then
+        if not M.Config().bags then ns.Print("Turn on \"Hand out items from my bags\" first (Loot Master page, Session tab).") else
+            ns.Print(M.AddFromBags() .. " item(s) from your bags added. " .. #M.pending .. " waiting.") end
     elseif cmd == "clear" then M.ClearPending() ns.Print("Cleared the waiting items.")
     elseif cmd == "end" then if not M.End() then ns.Print("No loot session.") end
     elseif cmd == "fake" then M.FakeRaiders(tonumber(arg) or 5)
@@ -1221,7 +1400,7 @@ function M.Slash(rest)
     elseif cmd == "status" then M.Status()
     elseif cmd == "history" then ns.ShowUI("lootmaster") if ns.LootMasterTab then ns.LootMasterTab("history") end
     else
-        ns.Print("Loot Master: /yrt loot [open|test [council|rolls|live]|start [test]|add [links]|clear|end|fake [n]|mode auto|council|rolls|council add|remove Name|sync|purge|status|history]")
+        ns.Print("Loot Master: /yrt loot [open|test [council|rolls|live]|start [test]|add [links]|bags|clear|end|fake [n]|mode auto|council|rolls|council add|remove Name|sync|purge|status|history]")
     end
 end
 

@@ -545,11 +545,15 @@ local function buildOffer()
     op.frame = f
 end
 
-function UI.OfferLoot(items)
+function UI.OfferLoot(items, where)
     if not M.Config().autoOffer then return end
     if M.session and M.session.isLM then return end
     if not op.frame then buildOffer() end
-    op.frame.text:SetText("Loot Master: " .. #items .. " item(s) worth handing out in this corpse. Send them to the raid?")
+    if where == "bags" then
+        op.frame.text:SetText("Loot Master: " .. #items .. " item(s) from your bags are waiting to be handed out. Send them to the raid? You will trade them to the winners.")
+    else
+        op.frame.text:SetText("Loot Master: " .. #items .. " item(s) worth handing out in this corpse. Send them to the raid?")
+    end
     op.frame:Show()
 end
 function UI.HideOffer() if op.frame then op.frame:Hide() end end

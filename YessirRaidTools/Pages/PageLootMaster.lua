@@ -63,11 +63,18 @@ local function buildSession(pane)
         function() return M.Config().autoOffer end, function(v) M.Config().autoOffer = v end)
     lp.offer:SetPoint("TOPLEFT", 0, -200)
 
+    lp.bags = W.Toggle(pane, "Hand out items from my bags (trade), not just the corpse", "Items you looted yourself are listed too, and a winner without master loot is traded the item: the trade opens and the item is placed for you.", 360,
+        function() return M.Config().bags end, function(v) M.Config().bags = v ns.RefreshLootMaster() end)
+    lp.bags:SetPoint("TOPLEFT", 0, -244)
+    lp.autoBags = W.Toggle(pane, "List gear I loot myself automatically", "Epic gear you pick up in a group is added to the waiting list and offered to the raid.", 360,
+        function() return M.Config().autoBags end, function(v) M.Config().autoBags = v end)
+    lp.autoBags:SetPoint("TOPLEFT", 0, -288)
+
     local deLbl = W.Text(pane, 12, C.text)
-    deLbl:SetPoint("TOPLEFT", 0, -252)
+    deLbl:SetPoint("TOPLEFT", 0, -340)
     deLbl:SetText("Disenchanter / bank character (for the Disenchant button)")
     lp.de = W.Input(pane, 240)
-    lp.de:SetPoint("TOPLEFT", 0, -270)
+    lp.de:SetPoint("TOPLEFT", 0, -358)
     lp.de.edit:SetMaxLetters(40)
     lp.de.edit:SetScript("OnEditFocusLost", function(self)
         M.Config().de = self:GetText() or ""
@@ -91,14 +98,22 @@ local function buildSession(pane)
     lp.clear:SetPoint("LEFT", lp.start, "RIGHT", 8, 0)
     lp.endBtn = W.Button(pane, "End session", 100, function() M.End() end)
     lp.endBtn:SetPoint("TOPLEFT", x, -126)
+    lp.addBags = W.Button(pane, "Add from my bags", 140, function()
+        if not M.Config().bags then ns.Print("Turn on \"Hand out items from my bags\" first.") return end
+        ns.Print(M.AddFromBags() .. " item(s) from your bags added.")
+    end)
+    lp.addBags:SetPoint("LEFT", lp.clear, "RIGHT", 8, 0)
+    lp.pend = W.Text(pane, 11, C.text)
+    lp.pend:SetPoint("TOPLEFT", x, -310)
+    lp.pend:SetWidth(PAGE_W - x - 4)
     lp.openL = W.Button(pane, "Council window", 120, function() if ns.LMUI then ns.LMUI.ShowLeader() end end)
     lp.openL:SetPoint("LEFT", lp.endBtn, "RIGHT", 8, 0)
     lp.openR = W.Button(pane, "Answer window", 120, function() if ns.LMUI then ns.LMUI.ShowResponse() end end)
     lp.openR:SetPoint("LEFT", lp.openL, "RIGHT", 8, 0)
     lp.how = W.Text(pane, 11, C.dim)
-    lp.how:SetPoint("TOPLEFT", x, -170)
+    lp.how:SetPoint("TOPLEFT", x, -160)
     lp.how:SetWidth(PAGE_W - x - 4)
-    lp.how:SetText("Open a corpse as master looter and press Send items to raid, or add items by hand: type /yrt loot add and shift-click the items into the chat line, then /yrt loot start.\n\nThe winner is given the item through master loot when the corpse is open. Otherwise the addon tells you who to trade it to. Either way the award goes into the History tab.")
+    lp.how:SetText("Open a corpse as master looter and press Send items to raid, or add items by hand: type /yrt loot add and shift-click the items into the chat line, then /yrt loot start.\n\nThe winner gets the item through master loot while the corpse is open. Items in your bags are traded: the trade opens and the item is placed for you. Every award goes into the History tab.")
 end
 
 local function refreshSession()
@@ -117,6 +132,12 @@ local function refreshSession()
         text = string.format("No session. %d item(s) waiting to be sent.", #M.pending)
     end
     lp.sess:SetText(text)
+    lp.bags:Refresh() lp.autoBags:Refresh()
+    lp.addBags:SetShown(M.Config().bags and true or false)
+    lp.autoBags:SetShown(M.Config().bags and true or false)
+    local links = {}
+    for _, it in ipairs(M.pending) do links[#links + 1] = it.link end
+    lp.pend:SetText(#links > 0 and ("Waiting to be sent:\n" .. table.concat(links, "\n")) or "")
 end
 
 -- ------------------------------------------------------------------ council tab
