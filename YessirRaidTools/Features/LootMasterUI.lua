@@ -221,7 +221,7 @@ local function check(parent)
     b:SetSize(18, 18)
     b.box = W.Box(b, C.input, C.border)
     b.box:SetAllPoints()
-    b.fill = W.Rect(b, "OVERLAY", { 0.8, 0.48, 0.31, 1 })
+    b.fill = W.Rect(b.box, "OVERLAY", { 0.96, 0.78, 0.45, 1 })
     b.fill:SetPoint("TOPLEFT", 4, -4)
     b.fill:SetPoint("BOTTOMRIGHT", -4, 4)
     function b:SetOn(v) self.fill:SetShown(v and true or false) end
