@@ -377,6 +377,12 @@ SlashCmdList["YESSIRRAIDTOOLS"] = function(msg)
             if ns.Attunes.Def(string.lower(first or "")) then key, note = string.lower(first), after end
             local ok, n = ns.Attunes.Remind(key, note)
             if ok then ns.Print("Reminder sent. " .. (n or 0) .. " reporting member(s) are not attuned.") end
+        elseif a == "remindme" then
+            local args = string.match(rest, "^%S*%s*(.*)$") or ""
+            local first, after = string.match(args, "^(%S*)%s*(.*)$")
+            local key, note = nil, args
+            if ns.Attunes.Def(string.lower(first or "")) then key, note = string.lower(first), after end
+            ns.Attunes.RemindMe(key, note)
         elseif a == "test" then ns.Attunes.TestReminder()
         elseif a == "reset" then ns.Attunes.Reset() ns.Print("Cleared the saved attunement list.")
         else ns.ShowUI("attune") end

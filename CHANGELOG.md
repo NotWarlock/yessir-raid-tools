@@ -2,6 +2,10 @@
 
 Newest first. Versions 0.5.7 and earlier were the first public builds.
 
+## Unreleased
+
+Attunement reminder banner: cleaner layout (Dismiss no longer overlaps, objectives listed one per line), and a way to send yourself the reminder any time.
+
 ## v1.6.0
 
 New Leadership page, Attunements: see how far each guild member has got on the Onyxia and Molten Core attunements, and send a reminder banner to anyone who is behind.

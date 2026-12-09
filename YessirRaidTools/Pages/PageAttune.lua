@@ -113,6 +113,8 @@ local function build(page)
         if ok then at.status:SetText(string.format("Reminder sent to the guild. %d reporting member(s) are not attuned; they see a banner out of combat.", n or 0)) end
     end, true)
     at.remind:SetPoint("LEFT", at.note, "RIGHT", 10, 0)
+    at.remindMe = W.Button(page, "Remind me", 110, function() A.RemindMe(at.sel, at.note.edit:GetText()) end)
+    at.remindMe:SetPoint("LEFT", at.remind, "RIGHT", 8, 0)
 
     local labels = { name = "CHARACTER", level = "LEVEL", rank = "RANK", step = "STEP (hover)", status = "STATUS", upd = "REPORTED" }
     for key, x in pairs(COLS) do
@@ -131,7 +133,7 @@ function ns.RefreshAttune()
     if not at.refresh then return end
     if ns.Specs and #ns.Specs.roster == 0 then ns.Specs.ReadRoster() end
     local leader = A.CanLead()
-    at.noteLbl:SetShown(leader and true or false) at.note:SetShown(leader and true or false) at.remind:SetShown(leader and true or false)
+    at.noteLbl:SetShown(leader and true or false) at.note:SetShown(leader and true or false) at.remind:SetShown(leader and true or false) at.remindMe:SetShown(leader and true or false)
     local rows = leader and A.Rows(at.sel, at.onlineOnly) or {}
     for i = 1, #rows do
         local r = at.rows[i]

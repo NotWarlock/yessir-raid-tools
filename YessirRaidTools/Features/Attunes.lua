@@ -419,32 +419,109 @@ function A.Remind(key, note)
 end
 
 local banner
+local PAD, BANNER_W = 16, 478
+
+-- one objective per line: green when it is complete, white while it is open
+local function objectiveLine(text)
+    local have, need = string.match(text, "(%d+)/(%d+)")
+    local done = have and need and tonumber(need) > 0 and tonumber(have) >= tonumber(need)
+    return (done and "|cff4cd964- " or "|cffffffff- ") .. text .. "|r"
+end
+
+-- what the banner shows: { name, headline, step, progress, objectives = { text, ... }, note, noteFrom }
+function A.BuildInfo(def, rec, sender, note)
+    local info = { name = def.name, objectives = {} }
+    if sender then
+        info.headline = string.format("%s reminds you to finish the %s attunement.", sender, def.name)
+    else
+        info.headline = string.format("Time to finish the %s attunement.", def.name)
+    end
+    if rec.state == "D" then
+        info.step = "You are attuned. Nothing left to do."
+    elseif rec.state == "N" then
+        info.step = "Not started. First quest: " .. (rec.q or "?")
+    else
+        info.step = string.format("Step %d of %d: %s", rec.step, rec.total, rec.q or "?")
+        if rec.state == "P" then info.progress = "Not picked up yet" end
+    end
+    local d = rec.d or ""
+    local prog, rest = string.match(d, "^(%d+/%d+) done%.?%s*(.*)$")
+    if prog then info.progress = prog .. " quests done" d = rest end
+    for part in string.gmatch(d .. " / ", "(.-) / ") do
+        if part ~= "" then info.objectives[#info.objectives + 1] = part end
+    end
+    if note and note ~= "" then info.note, info.noteFrom = note, sender end
+    return info
+end
+
+-- stacks the text blocks top to bottom (each one measured, so nothing can overlap) and puts Dismiss under the last one
+local function layoutBanner(p, info)
+    local y = 50
+    local function block(fs, text, gap)
+        if not text or text == "" then fs:Hide() return end
+        fs:SetText(text)
+        fs:ClearAllPoints()
+        fs:SetPoint("TOPLEFT", p, "TOPLEFT", PAD, -y)
+        fs:Show()
+        local h = fs:GetStringHeight()
+        if not h or h < 1 then h = 14 end
+        y = y + h + gap
+    end
+    block(p.head, info.headline, 8)
+    block(p.step, info.step, 4)
+    block(p.prog, info.progress, 8)
+    local lines = {}
+    for _, o in ipairs(info.objectives) do lines[#lines + 1] = objectiveLine(o) end
+    block(p.objs, table.concat(lines, "\n"), 10)
+    local note
+    if info.note then
+        note = "|cff8c919c" .. (info.noteFrom and ("Note from " .. info.noteFrom) or "Note") .. "|r\n|cffffd24a" .. info.note .. "|r"
+    end
+    block(p.note, note, 10)
+    p.dismiss:ClearAllPoints()
+    p.dismiss:SetPoint("TOPLEFT", p, "TOPLEFT", PAD, -(y + 2))
+    p:SetHeight(y + 2 + 30 + 16)
+end
+
 local function showBanner(info)
     local W = ns.W
     if not (W and CreateFrame and UIParent) then return end
     local C = W.C
     if not banner then
         local p = W.Box(UIParent, C.card, C.border, "YessirRaidToolsAttuneReminder")
-        p:SetSize(470, 120)
+        p:SetSize(BANNER_W, 200)
         p:SetPoint("TOP", UIParent, "TOP", 0, -140)
         p:SetFrameStrata("FULLSCREEN_DIALOG")
         p:EnableMouse(true)
-        p.title = W.Text(p, 14, C.text)
-        p.title:SetPoint("TOPLEFT", 16, -12)
-        p.body = W.Text(p, 12, C.text)
-        p.body:SetPoint("TOPLEFT", 16, -34)
-        p.body:SetWidth(438)
+        p.title = W.Text(p, 15, C.text)
+        p.title:SetPoint("TOPLEFT", PAD, -14)
+        p.line = W.Rect(p, "ARTWORK", { C.border[1], C.border[2], C.border[3], 0.9 })
+        p.line:SetPoint("TOPLEFT", PAD, -38)
+        p.line:SetPoint("TOPRIGHT", -PAD, -38)
+        p.line:SetHeight(1)
+        local function seg(size, color)
+            local fs = W.Text(p, size, color)
+            fs:SetWidth(BANNER_W - 2 * PAD)
+            fs:SetJustifyV("TOP")
+            fs:SetSpacing(2)
+            return fs
+        end
+        p.head = seg(12, C.text)
+        p.step = seg(13, { 1, 0.82, 0.2, 1 })
+        p.prog = seg(11, C.dim)
+        p.objs = seg(12, C.text)
+        p.note = seg(12, C.text)
         p.dismiss = W.Button(p, "Dismiss", 120, function() p:Hide() end, true)
-        p.dismiss:SetPoint("BOTTOMLEFT", 16, 10)
         p:Hide()
         banner = p
     end
     banner.title:SetText("Attunement reminder: " .. info.name)
-    banner.body:SetText(info.text)
+    layoutBanner(banner, info)
     local stamp = (GetTime and GetTime()) or 0
     banner.shownAt = stamp
     banner:Show()
     if C_Timer and C_Timer.After then
+        C_Timer.After(0.05, function() if banner and banner.shownAt == stamp then layoutBanner(banner, info) end end)   -- measure again once drawn
         C_Timer.After(60, function() if banner and banner.shownAt == stamp then banner:Hide() end end)
     end
 end
@@ -472,15 +549,7 @@ function A.OnRemind(sender, key, note)
     local rec = recs[key]
     if not rec or rec.state == "D" then return false end
     shownAt[key] = t
-    local text = string.format("%s reminds you to finish the %s attunement.", sender, def.name)
-    if rec.state == "N" then
-        text = text .. "\nYou have not started it yet. First quest: " .. (rec.q or "?") .. "."
-    else
-        text = text .. string.format("\nYou are on step %d/%d: %s.", rec.step, rec.total, rec.q or "?")
-        if rec.d and rec.d ~= "" then text = text .. " (" .. rec.d .. ")" end
-    end
-    if note and note ~= "" then text = text .. "\n" .. note end
-    return deliver({ name = def.name, text = text })
+    return deliver(A.BuildInfo(def, rec, sender, note))
 end
 
 ns.OnPayload.a = function(sender, channel, payload)
@@ -490,13 +559,25 @@ ns.OnPayload.a = function(sender, channel, payload)
     A.OnRemind(sender, key, cleanNote(ns.Unesc(note or "")))
 end
 
-function A.TestReminder()
-    local def = A.DEFS[1]
-    shownAt[def.key] = nil
+-- remind yourself, any time: shows the banner for your own progress (no rank, wait time or fight rules; it is your own command)
+function A.RemindMe(key, note)
+    local def = (key and A.Def(key)) or A.DEFS[1]
     local recs = A.ScanMine()
     local rec = recs[def.key]
-    local text = "Test reminds you to finish the " .. def.name .. " attunement." .. (rec and ("\nYou are on step " .. rec.step .. "/" .. rec.total .. ": " .. (rec.q or "?") .. ".") or "")
-    showBanner({ name = def.name, text = text })
+    if not rec then
+        ns.Print(string.format("%s: nothing to show. It needs level %d and a known faction (you are level %d).", def.name, def.minLevel or 0, myLevel()))
+        return false
+    end
+    showBanner(A.BuildInfo(def, rec, nil, cleanNote(note)))
+    return true
+end
+
+-- a sample banner with made-up progress, to look at the layout
+function A.TestReminder()
+    local def = A.DEFS[1]
+    local rec = { step = 1, total = 11, state = "L", q = "Warlord's Command",
+        d = "0/1 Overlord Wyrmthalak slain / 0/1 Highlord Omokk slain / 1/1 War Master Voone slain / 0/1 Important Blackrock Documents" }
+    showBanner(A.BuildInfo(def, rec, "Test", "Example note from leadership"))
 end
 
 -- /yrt attune me: how the chain reads for this character (to check the quest IDs in game)
