@@ -1,0 +1,589 @@
+-- LootMasterUI.lua: the windows of the Loot Master addon (sideloaded into Yessir Raid Tools).
+--   Response window: every raider. Item rows with buttons, a note box and a timer.
+--   Leader window:   the loot master and the council. Council voting table, or the roll tracker with the roll-off.
+--   Offer popup:     when a corpse is opened as master looter: "send these items to the raid".
+local addonName, ns = ...
+local W = ns.W
+local C = W.C
+local M = ns.LM
+
+local UI = {}
+ns.LMUI = UI
+
+local R_ROW = 96            -- height of one item row in the response window
+local L_ROW = 28            -- height of one candidate row in the leader window
+local ICON_FALLBACK = "Interface\\Icons\\INV_Misc_QuestionMark"
+
+local function now() return (GetTime and GetTime()) or 0 end
+
+local function classHex(class)
+    local cc = class and RAID_CLASS_COLORS and RAID_CLASS_COLORS[class]
+    if not cc then return "|cffffffff" end
+    return string.format("|cff%02x%02x%02x", math.floor(cc.r * 255 + 0.5), math.floor(cc.g * 255 + 0.5), math.floor(cc.b * 255 + 0.5))
+end
+
+local function iconOf(link)
+    local id = tonumber(string.match(tostring(link or ""), "item:(%d+)"))
+    if id then
+        local f = (C_Item and C_Item.GetItemIconByID) or GetItemIcon
+        if f then
+            local ok, tex = pcall(f, id)
+            if ok and tex then return tex end
+        end
+    end
+    return ICON_FALLBACK
+end
+
+local function tip(frame, link)
+    frame:EnableMouse(true)
+    frame:SetScript("OnEnter", function(self)
+        if not GameTooltip or not self.link then return end
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        pcall(GameTooltip.SetHyperlink, GameTooltip, self.link)
+        GameTooltip:Show()
+    end)
+    frame:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+end
+
+local function movable(f)
+    f:SetMovable(true)
+    f:EnableMouse(true)
+    f:RegisterForDrag("LeftButton")
+    f:SetScript("OnDragStart", function(self) self:StartMoving() end)
+    f:SetScript("OnDragStop", function(self) self:StopMovingOrSizing() end)
+    f:SetClampedToScreen(true)
+end
+
+local function stateText(item)
+    if item.state == "awarded" then return "|cff4cd964Awarded to " .. tostring(item.winner or "?") .. "|r" .. ((item.how and item.how ~= "") and (" |cff8c919c(" .. item.how .. ")|r") or "") end
+    if item.state == "gone" then return "|cff8c919cRemoved by the loot master|r" end
+    if item.state == "queued" then return "|cffffd24aWaiting for the loot master to start the roll|r" end
+    if item.state == "rolled" then return "|cff8c919cRolls closed|r" end
+    return ""
+end
+
+local function timeLeft(s)
+    if not s then return 0 end
+    return math.max(0, math.floor(s.endsAt - now() + 0.5))
+end
+
+-- ------------------------------------------------------------------ response window (raiders)
+local rp = { rows = {} }
+
+local function buildResponse()
+    local f = W.Box(UIParent, C.bg, C.border)
+    f:SetSize(540, 200)
+    f:SetPoint("CENTER", UIParent, "CENTER", 0, 120)
+    f:SetFrameStrata("DIALOG")
+    movable(f)
+    f:Hide()
+    local bar = W.Rect(f, "ARTWORK", C.side)
+    bar:SetPoint("TOPLEFT", 1, -1)
+    bar:SetPoint("TOPRIGHT", -1, -1)
+    bar:SetHeight(30)
+    f.title = W.Text(f, 13, C.text)
+    f.title:SetPoint("TOPLEFT", 12, -9)
+    f.timer = W.Text(f, 13, C.warn)
+    f.timer:SetPoint("TOPRIGHT", -12, -9)
+    f.noteLbl = W.Text(f, 11, C.dim)
+    f.noteLbl:SetText("Note for the council (sent with your next answer)")
+    f.note = W.Input(f, 360)
+    f.note.edit:SetMaxLetters(100)
+    f.close = W.Button(f, "Close", 80, function()
+        f:Hide()
+    end)
+    f.hint = W.Text(f, 11, C.dim)
+    f.hint:SetWidth(500)
+    f:SetScript("OnUpdate", function(self, elapsed)
+        self.acc = (self.acc or 0) + (elapsed or 0)
+        if self.acc < 0.25 then return end
+        self.acc = 0
+        local s = M.session
+        if s and self:IsShown() then
+            local t = timeLeft(s)
+            self.timer:SetText(t > 0 and (t .. "s") or "time is up")
+        end
+    end)
+    rp.frame = f
+end
+
+local function makeResponseRow(i)
+    local f = rp.frame
+    local r = CreateFrame("Frame", nil, f)
+    r:SetSize(516, R_ROW - 6)
+    r:SetPoint("TOPLEFT", 12, -38 - (i - 1) * R_ROW)
+    r.bg = W.Rect(r, "BACKGROUND", C.card)
+    r.bg:SetAllPoints()
+    r.iconFrame = CreateFrame("Frame", nil, r)
+    r.iconFrame:SetSize(38, 38)
+    r.iconFrame:SetPoint("TOPLEFT", 8, -8)
+    r.icon = r.iconFrame:CreateTexture(nil, "ARTWORK")
+    r.icon:SetAllPoints()
+    tip(r.iconFrame)
+    r.name = W.Text(r, 13, C.text)
+    r.name:SetPoint("TOPLEFT", 56, -8)
+    r.name:SetWidth(440)
+    r.wear = W.Text(r, 11, C.dim)
+    r.wear:SetPoint("TOPLEFT", 56, -28)
+    r.wear:SetWidth(440)
+    r.status = W.Text(r, 12, C.text)
+    r.status:SetPoint("TOPLEFT", 10, -54)
+    r.status:SetWidth(496)
+    r.buttons = {}
+    for k = 1, 5 do
+        local b = W.Button(r, "", 96, function()
+            local code = r.buttons[k].code
+            if code then
+                local note = rp.frame.note.edit:GetText()
+                if M.Respond(r.idx, code, note) then rp.frame.note.edit:SetText("") end
+            end
+        end)
+        b:SetPoint("TOPLEFT", 8 + (k - 1) * 100, -52)
+        r.buttons[k] = b
+    end
+    rp.rows[i] = r
+    return r
+end
+
+function UI.RefreshResponse()
+    local s = M.session
+    if not rp.frame then buildResponse() end
+    local f = rp.frame
+    if not s then f:Hide() return end
+    f.title:SetText(string.format("Loot: %s  |cff8c919c%s|r", s.boss ~= "" and s.boss or "Drops", M.ModeLabel(s.mode)))
+    local list = {}
+    for idx, item in pairs(s.items) do list[#list + 1] = item end
+    table.sort(list, function(a, b) return a.idx < b.idx end)
+    local codes = (s.mode == "council") and M.COUNCIL_BUTTONS or M.ROLL_BUTTONS
+    for i, item in ipairs(list) do
+        local r = rp.rows[i] or makeResponseRow(i)
+        r.idx = item.idx
+        r:Show()
+        r.iconFrame.link = item.link
+        r.icon:SetTexture(iconOf(item.link))
+        r.name:SetText(item.link)
+        local eq, lvl = M.MyEquipped(item.link)
+        local gain = M.ItemLevel(item.link) - lvl
+        if #eq > 0 then
+            local parts = {}
+            for _, l in ipairs(eq) do parts[#parts + 1] = l end
+            r.wear:SetText("You wear " .. table.concat(parts, " and ") .. (M.ItemLevel(item.link) > 0 and (string.format("  (%+d item levels)", gain)) or ""))
+        else
+            r.wear:SetText("Nothing in that slot, or it is not gear for a slot.")
+        end
+        local mine = s.mine[item.idx]
+        local open = (s.mode == "council" and item.state == "open") or (s.mode == "rolls" and item.state == "rolling")
+        for k = 1, 5 do
+            local b = r.buttons[k]
+            local code = codes[k]
+            if code and open then
+                local label = M.RESP[code].label
+                if s.mode == "rolls" and code == "M" then label = "Main spec (roll)" elseif s.mode == "rolls" and code == "O" then label = "Off spec (99)" end
+                b.code = code
+                b.text:SetText(label)
+                b:SetActive(mine ~= nil and mine.resp == code)
+                b:Show()
+            else
+                b.code = nil
+                b:Hide()
+            end
+        end
+        if open then
+            r.status:SetText(mine and ("|cff4cd964You answered: " .. M.RESP[mine.resp].label .. "|r  |cff8c919c(you can change it until the time is up)|r") or "")
+            r.status:ClearAllPoints()
+            r.status:SetPoint("TOPLEFT", 10, -78)
+        else
+            r.status:ClearAllPoints()
+            r.status:SetPoint("TOPLEFT", 10, -54)
+            r.status:SetText(stateText(item))
+        end
+    end
+    for i = #list + 1, #rp.rows do rp.rows[i]:Hide() end
+    local h = 38 + #list * R_ROW + 64
+    f:SetHeight(h)
+    f.noteLbl:ClearAllPoints()
+    f.noteLbl:SetPoint("TOPLEFT", 12, -(38 + #list * R_ROW + 2))
+    f.note:ClearAllPoints()
+    f.note:SetPoint("TOPLEFT", 12, -(38 + #list * R_ROW + 18))
+    f.close:ClearAllPoints()
+    f.close:SetPoint("LEFT", f.note, "RIGHT", 10, 0)
+    f.noteLbl:SetShown(s.mode == "council")
+    f.note:SetShown(s.mode == "council")
+    f.hint:Hide()
+    f:Show()
+end
+
+-- ------------------------------------------------------------------ leader window (loot master and council)
+local ld = { rows = {}, itemRows = {}, picks = {}, sel = 1 }
+
+local function check(parent)
+    local b = CreateFrame("Button", nil, parent)
+    b:SetSize(18, 18)
+    b.box = W.Box(b, C.input, C.border)
+    b.box:SetAllPoints()
+    b.fill = W.Rect(b, "OVERLAY", { 0.8, 0.48, 0.31, 1 })
+    b.fill:SetPoint("TOPLEFT", 4, -4)
+    b.fill:SetPoint("BOTTOMRIGHT", -4, 4)
+    function b:SetOn(v) self.fill:SetShown(v and true or false) end
+    b:SetOn(false)
+    return b
+end
+
+local function buildLeader()
+    local f = W.Box(UIParent, C.bg, C.border)
+    f:SetSize(820, 520)
+    f:SetPoint("CENTER", UIParent, "CENTER", 0, 20)
+    f:SetFrameStrata("DIALOG")
+    movable(f)
+    f:Hide()
+    local bar = W.Rect(f, "ARTWORK", C.side)
+    bar:SetPoint("TOPLEFT", 1, -1)
+    bar:SetPoint("TOPRIGHT", -1, -1)
+    bar:SetHeight(30)
+    f.title = W.Text(f, 13, C.text)
+    f.title:SetPoint("TOPLEFT", 12, -9)
+    f.timer = W.Text(f, 13, C.warn)
+    f.timer:SetPoint("TOPRIGHT", -80, -9)
+    f.closeBtn = W.Button(f, "Hide", 60, function() f:Hide() end)
+    f.closeBtn:SetPoint("TOPRIGHT", -6, -3)
+    f.closeBtn:SetHeight(22)
+
+    -- left: the items
+    f.itemBox = CreateFrame("Frame", nil, f)
+    f.itemBox:SetPoint("TOPLEFT", 10, -40)
+    f.itemBox:SetSize(210, 380)
+    -- right: header of the chosen item
+    f.iconFrame = CreateFrame("Frame", nil, f)
+    f.iconFrame:SetSize(40, 40)
+    f.iconFrame:SetPoint("TOPLEFT", 232, -40)
+    f.icon = f.iconFrame:CreateTexture(nil, "ARTWORK")
+    f.icon:SetAllPoints()
+    tip(f.iconFrame)
+    f.itemName = W.Text(f, 14, C.text)
+    f.itemName:SetPoint("TOPLEFT", 282, -42)
+    f.itemName:SetWidth(520)
+    f.itemState = W.Text(f, 11, C.dim)
+    f.itemState:SetPoint("TOPLEFT", 282, -62)
+    f.itemState:SetWidth(520)
+    f.headers = {}
+    f.list = W.ScrollArea(f, 580, 300)
+    f.list:SetPoint("TOPLEFT", 232, -112)
+    f.empty = W.Text(f, 12, C.dim)
+    f.empty:SetPoint("TOPLEFT", 240, -124)
+    f.empty:SetWidth(540)
+    f.msg = W.Text(f, 11, C.dim)
+    f.msg:SetPoint("BOTTOMLEFT", 12, 50)
+    f.msg:SetWidth(790)
+
+    -- action buttons (shown by mode)
+    local function act(label, width, fn, primary) return W.Button(f, label, width, fn, primary) end
+    local function selected()
+        local s = M.session
+        return s and s.items[ld.sel] and ld.sel or nil
+    end
+    local function picked()
+        local out = {}
+        for k in pairs(ld.picks) do out[#out + 1] = k end
+        table.sort(out)
+        return out
+    end
+    local function awardPicked()
+        local idx, s = selected(), M.session
+        if not idx then return end
+        local p = picked()
+        local key
+        if #p == 1 then key = p[1] elseif s.pick[idx] then key = s.pick[idx] end
+        if not key then ns.Print("Tick one raider to award the item to.") return end
+        if M.AwardCandidate(idx, key) then ld.picks = {} end
+    end
+    f.bAward = act("Award ticked raider", 150, awardPicked, true)
+    f.bDE = act("Disenchant", 90, function() local i = selected() if i then M.AwardDE(i) end end)
+    f.bReopen = act("Re-open", 80, function() local i = selected() if i then M.Reopen(i) end end)
+    f.bExtend = act("+30s", 60, function() M.Extend(30) end)
+    f.bDrop = act("Remove item", 100, function() local i = selected() if i then M.Drop(i) end end)
+    f.bStart = act("Start roll", 90, function() local i = selected() if i then ld.picks = {} M.StartRoll(i) end end, true)
+    f.bStop = act("Stop rolls", 90, function() local i = selected() if i then M.StopRolls(i) end end)
+    f.bRollOff = act("Roll off ticked", 120, function()
+        local i = selected()
+        if i then
+            local p = picked()
+            if M.RollOff(i, p) then ld.picks = {} end
+        end
+    end)
+    f.bEnd = act("End session", 100, function() M.End() end)
+    f.buttons = { f.bAward, f.bDE, f.bReopen, f.bExtend, f.bDrop, f.bStart, f.bStop, f.bRollOff, f.bEnd }
+    f:SetScript("OnUpdate", function(self, elapsed)
+        self.acc = (self.acc or 0) + (elapsed or 0)
+        if self.acc < 0.25 then return end
+        self.acc = 0
+        local s = M.session
+        if s and self:IsShown() then
+            local t = timeLeft(s)
+            self.timer:SetText(t > 0 and (t .. "s") or "time is up")
+        end
+    end)
+    ld.frame = f
+end
+
+local function makeItemRow(i)
+    local f = ld.frame
+    local r = CreateFrame("Button", nil, f.itemBox)
+    r:SetSize(210, 42)
+    r:SetPoint("TOPLEFT", 0, -(i - 1) * 46)
+    r.bg = W.Rect(r, "BACKGROUND", C.card)
+    r.bg:SetAllPoints()
+    r.icon = r:CreateTexture(nil, "ARTWORK")
+    r.icon:SetSize(32, 32)
+    r.icon:SetPoint("LEFT", 5, 0)
+    r.text = W.Text(r, 11, C.text)
+    r.text:SetPoint("LEFT", 44, 0)
+    r.text:SetWidth(160)
+    r:SetScript("OnClick", function() ld.sel = r.idx ld.picks = {} UI.RefreshLeader() end)
+    ld.itemRows[i] = r
+    return r
+end
+
+local COUNCIL_COLS = { name = 30, answer = 156, note = 246, ilvl = 396, won = 436, votes = 476, vote = 514 }
+local ROLL_COLS = { name = 30, roll = 190, tier = 250, dupes = 340 }
+
+local function makeCandRow(i)
+    local f = ld.frame
+    local r = CreateFrame("Frame", nil, f.list.content)
+    r:SetSize(570, L_ROW)
+    r:SetPoint("TOPLEFT", 0, -(i - 1) * L_ROW)
+    r.bg = W.Rect(r, "BACKGROUND", { 0.14, 0.17, 0.2, 0.0 })
+    r.bg:SetAllPoints()
+    r.check = check(r)
+    r.check:SetPoint("LEFT", 4, 0)
+    r.check:SetScript("OnClick", function()
+        if ld.picks[r.key] then ld.picks[r.key] = nil else ld.picks[r.key] = true end
+        UI.RefreshLeader()
+    end)
+    r.name = W.Text(r, 12, C.text)
+    r.name:SetPoint("LEFT", 30, 0)
+    r.name:SetWidth(120)
+    r.a = W.Text(r, 12, C.text)
+    r.a:SetPoint("LEFT", COUNCIL_COLS.answer, 0)
+    r.a:SetWidth(86)
+    r.noteFs = W.Text(r, 11, C.dim)
+    r.noteFs:SetPoint("LEFT", COUNCIL_COLS.note, 0)
+    r.noteFs:SetWidth(146)
+    r.ilvl = W.Text(r, 12, C.text)
+    r.ilvl:SetPoint("LEFT", COUNCIL_COLS.ilvl, 0)
+    r.won = W.Text(r, 12, C.dim)
+    r.won:SetPoint("LEFT", COUNCIL_COLS.won, 0)
+    r.votes = W.Text(r, 12, C.text)
+    r.votes:SetPoint("LEFT", COUNCIL_COLS.votes, 0)
+    r.voteBtn = W.Button(r, "Vote", 50, function() M.Vote(ld.sel, r.key) end)
+    r.voteBtn:SetPoint("LEFT", COUNCIL_COLS.vote, 0)
+    r.voteBtn:SetHeight(22)
+    r.hit = CreateFrame("Frame", nil, r)
+    r.hit:SetPoint("LEFT", COUNCIL_COLS.answer, 0)
+    r.hit:SetSize(300, L_ROW)
+    r.hit:EnableMouse(true)
+    r.hit:SetScript("OnEnter", function(self)
+        if not GameTooltip or not r.cand then return end
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:AddLine(r.cand.name, 1, 1, 1)
+        if r.cand.note and r.cand.note ~= "" then GameTooltip:AddLine(r.cand.note, 1, 0.82, 0.2, true) end
+        for _, l in ipairs(r.cand.eq or {}) do GameTooltip:AddLine("Wears: " .. l, 0.8, 0.8, 0.8) end
+        GameTooltip:AddLine("Won " .. r.cand.wins .. " item(s) in the last 28 days", 0.55, 0.57, 0.61)
+        GameTooltip:Show()
+    end)
+    r.hit:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+    ld.rows[i] = r
+    return r
+end
+
+local function setHeaders(cols, labels)
+    local f = ld.frame
+    for _, h in ipairs(f.headers) do h:Hide() end
+    local n = 0
+    for key, x in pairs(cols) do
+        n = n + 1
+        local h = f.headers[n]
+        if not h then h = W.Text(f, 10, C.dim) f.headers[n] = h end
+        h:ClearAllPoints()
+        h:SetPoint("TOPLEFT", 232 + x, -96)
+        h:SetText(labels[key] or "")
+        h:Show()
+    end
+end
+
+function UI.RefreshLeader()
+    local s = M.session
+    if not ld.frame then buildLeader() end
+    local f = ld.frame
+    if not s or not (s.isLM or s.isCouncil) then f:Hide() return end
+    f.title:SetText(string.format("%s: %s  |cff8c919c%s%s|r", s.isLM and "Loot master" or "Loot council", s.boss ~= "" and s.boss or "Drops", M.ModeLabel(s.mode),
+        s.solo and ", solo test" or (s.test and ", test awards" or "")))
+    local list = {}
+    for _, item in pairs(s.items) do list[#list + 1] = item end
+    table.sort(list, function(a, b) return a.idx < b.idx end)
+    if not s.items[ld.sel] then ld.sel = list[1] and list[1].idx or 1 end
+    for i, item in ipairs(list) do
+        local r = ld.itemRows[i] or makeItemRow(i)
+        r.idx = item.idx
+        r:Show()
+        r.icon:SetTexture(iconOf(item.link))
+        local mark = (item.state == "awarded") and "|cff4cd964done|r " or ""
+        r.text:SetText(mark .. item.link)
+        r.bg:SetColorTexture(item.idx == ld.sel and 0.2 or 0.11, item.idx == ld.sel and 0.17 or 0.09, item.idx == ld.sel and 0.14 or 0.07, 1)
+    end
+    for i = #list + 1, #ld.itemRows do ld.itemRows[i]:Hide() end
+
+    local item = s.items[ld.sel]
+    if not item then f:Show() return end
+    f.iconFrame.link = item.link
+    f.icon:SetTexture(iconOf(item.link))
+    f.itemName:SetText(item.link)
+    local council = s.mode == "council"
+    local rows = {}
+    if council then
+        rows = M.Candidates(item.idx)
+        setHeaders(COUNCIL_COLS, { name = "RAIDER", answer = "ANSWER", note = "NOTE", ilvl = "ILVL", won = "WON", votes = "VOTES", vote = "" })
+        f.itemState:SetText(stateText(item) ~= "" and stateText(item) or string.format("%d answer(s). Tick a raider and press Award. Vote with the Vote button.", #rows))
+    else
+        rows = M.RankedRolls(item.idx)
+        setHeaders(ROLL_COLS, { name = "RAIDER", roll = "ROLL", tier = "FOR", dupes = "NOTE" })
+        local st = stateText(item)
+        f.itemState:SetText(st ~= "" and st or (item.state == "rolling" and "Rolling now. Rolls appear as raiders roll." or "Press Start roll."))
+    end
+    local shown = 0
+    for i, cand in ipairs(rows) do
+        local r = ld.rows[i] or makeCandRow(i)
+        r.key = cand.key
+        r.cand = cand
+        r:Show()
+        shown = shown + 1
+        r.check:SetOn(ld.picks[cand.key] == true)
+        r.bg:SetColorTexture(0.2, 0.17, 0.14, ld.picks[cand.key] and 0.9 or (i % 2 == 0 and 0.35 or 0.0))
+        r.name:SetText(classHex(cand.class) .. cand.name .. "|r")
+        if council then
+            r.a:SetText(M.RESP[cand.resp].label) r.a:Show()
+            r.noteFs:SetText(cand.note or "") r.noteFs:Show()
+            local d = cand.ilvl or 0
+            r.ilvl:SetText(d ~= 0 and string.format("%+d", d) or "0") r.ilvl:Show()
+            r.won:SetText(tostring(cand.wins)) r.won:Show()
+            r.votes:SetText(tostring(cand.votes)) r.votes:Show()
+            r.voteBtn:Show()
+            local myK = M.KeyOf(UnitName("player") or "")
+            r.voteBtn:SetActive(myK ~= nil and s.votes[item.idx][myK] == cand.key)
+            r.hit:Show()
+        else
+            r.a:SetText(tostring(cand.roll)) r.a:Show()
+            r.noteFs:SetText(cand.tier == "M" and "Main spec" or "Off spec") r.noteFs:Show()
+            r.ilvl:SetText(cand.dupes > 0 and ("rolled " .. (cand.dupes + 1) .. "x, first counts") or "") r.ilvl:Show()
+            r.won:Hide() r.votes:Hide() r.voteBtn:Hide()
+            r.hit:Hide()
+        end
+    end
+    -- in roll mode the columns sit differently: reuse the same widgets with their own x
+    for i = 1, shown do
+        local r = ld.rows[i]
+        r.a:ClearAllPoints() r.noteFs:ClearAllPoints() r.ilvl:ClearAllPoints()
+        if council then
+            r.a:SetPoint("LEFT", COUNCIL_COLS.answer, 0) r.noteFs:SetPoint("LEFT", COUNCIL_COLS.note, 0) r.ilvl:SetPoint("LEFT", COUNCIL_COLS.ilvl, 0)
+        else
+            r.a:SetPoint("LEFT", ROLL_COLS.roll, 0) r.noteFs:SetPoint("LEFT", ROLL_COLS.tier, 0) r.ilvl:SetPoint("LEFT", ROLL_COLS.dupes, 0)
+            r.ilvl:SetWidth(220)
+        end
+    end
+    for i = shown + 1, #ld.rows do ld.rows[i]:Hide() end
+    f.list:SetContentHeight(math.max(shown * L_ROW, 10))
+    if shown == 0 then
+        f.empty:SetText(council and "No answers yet." or "No rolls yet.")
+    else
+        f.empty:SetText("")
+    end
+
+    -- buttons: the loot master sees the award buttons, council members only vote
+    local lm = s.isLM
+    local isOpen = item.state ~= "awarded" and item.state ~= "gone"
+    local x, y = 10, 440
+    local function place(b, show)
+        b:SetShown(show and true or false)
+        if show then
+            b:ClearAllPoints()
+            b:SetPoint("TOPLEFT", x, -y)
+            x = x + b:GetWidth() + 8
+        end
+    end
+    place(f.bAward, lm and isOpen)
+    place(f.bRollOff, lm and isOpen and not council)
+    place(f.bStart, lm and isOpen and not council and item.state ~= "rolling")
+    place(f.bStop, lm and not council and item.state == "rolling")
+    place(f.bDE, lm and isOpen)
+    place(f.bDrop, lm and isOpen)
+    place(f.bExtend, lm)
+    place(f.bReopen, lm and council and item.state == "open")      -- "Re-open" also restarts the timer
+    place(f.bEnd, lm)
+    f.bReopen.text:SetText("Restart timer")
+    f.msg:SetText(lm and "Awards go through master loot when this corpse is open and you are the master looter; otherwise trade the item to the winner. Every award is saved in the history."
+        or "You are on the loot council: vote with the Vote button. The loot master awards the item.")
+    f:Show()
+end
+
+-- ------------------------------------------------------------------ offer popup (master looter opened a corpse)
+local op = {}
+local function buildOffer()
+    local f = W.Box(UIParent, C.bg, C.border)
+    f:SetSize(360, 78)
+    f:SetPoint("TOP", UIParent, "TOP", 0, -140)
+    f:SetFrameStrata("DIALOG")
+    f:Hide()
+    f.text = W.Text(f, 12, C.text)
+    f.text:SetPoint("TOPLEFT", 12, -10)
+    f.text:SetWidth(336)
+    f.send = W.Button(f, "Send to raid", 120, function()
+        f:Hide()
+        M.Start(M.pending, {})
+    end, true)
+    f.send:SetPoint("BOTTOMLEFT", 12, 10)
+    f.no = W.Button(f, "Not now", 80, function() f:Hide() end)
+    f.no:SetPoint("LEFT", f.send, "RIGHT", 8, 0)
+    op.frame = f
+end
+
+function UI.OfferLoot(items)
+    if not M.Config().autoOffer then return end
+    if M.session and M.session.isLM then return end
+    if not op.frame then buildOffer() end
+    op.frame.text:SetText("Loot Master: " .. #items .. " item(s) worth handing out in this corpse. Send them to the raid?")
+    op.frame:Show()
+end
+function UI.HideOffer() if op.frame then op.frame:Hide() end end
+
+-- ------------------------------------------------------------------ glue
+function UI.Refresh()
+    local s = M.session
+    if not s then UI.HideAll() return end
+    UI.RefreshResponse()
+    UI.RefreshLeader()
+end
+
+function UI.OnSession()
+    local s = M.session
+    if not s then return end
+    UI.HideOffer()
+    if rp.frame then rp.frame:Show() end
+    ld.sel, ld.picks = 1, {}
+    UI.Refresh()
+    if not s.isLM and ns.PlaySound then pcall(ns.PlaySound, "alert") end
+end
+
+function UI.OnEnd() UI.HideAll() end
+
+function UI.HideAll()
+    if rp.frame then rp.frame:Hide() end
+    if ld.frame then ld.frame:Hide() end
+    UI.HideOffer()
+end
+
+function UI.ShowResponse()
+    if M.session then UI.RefreshResponse() else ns.Print("No loot session is running.") end
+end
+function UI.ShowLeader()
+    if M.session and (M.session.isLM or M.session.isCouncil) then UI.RefreshLeader() else ns.Print("No loot session to show (or you are not on the council).") end
+end
+function UI.OpenLeader() UI.RefreshLeader() end

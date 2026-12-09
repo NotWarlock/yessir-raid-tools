@@ -1,0 +1,1245 @@
+-- LootMaster.lua: the "Loot Master" addon, sideloaded into Yessir Raid Tools.
+--
+-- Two ways to hand out loot, picked by raid size (10-man = rolls, 20 and 40-man = loot council, changeable):
+--   Council: every raider answers with a button (+ note); the council sees all answers next to gear and past wins,
+--            votes, and the loot master awards.
+--   Rolls:   raiders roll (1-100 main spec, 1-99 off spec); rolls are ranked for the loot master. A "roll-off" lets the
+--            loot master pick raiders and the addon rolls for them in raid chat.
+-- Every award is written to a loot history that is kept per day and shared between guild ranks 0 and 1.
+--
+-- Wire kinds (see Comms.lua), all fields escaped with ns.Esc, fields joined by ";":
+--   l  session start (loot master -> group)      id;boss;mode;timer;council;items
+--   r  a raider's answer (-> group)              sid;idx;resp;ilvl;equipped;note
+--   v  a council vote (-> group)                 sid;idx;candidate
+--   e  session event (loot master -> group)      sid;type;idx;a;b      types: A awarded, S roll started, R re-opened, G gone, X extend, E end
+--   w  one history entry (-> guild, ranks 0/1)   see encodeEntry
+--   q  history sync request (-> guild)           token;day:count:removed,...
+--   y  history sync reply (-> guild)             entries joined by "|"
+local addonName, ns = ...
+
+local M = {}
+ns.LM = M
+
+M.RESP = {
+    M = { label = "Main spec", rank = 1 },
+    U = { label = "Upgrade",   rank = 2 },
+    O = { label = "Off spec",  rank = 3 },
+    T = { label = "Transmog",  rank = 4 },
+    P = { label = "Pass",      rank = 9 },
+}
+M.COUNCIL_BUTTONS = { "M", "U", "O", "T", "P" }
+M.ROLL_BUTTONS = { "M", "O", "P" }
+
+local DEFAULTS = { mode = "auto", timer = 45, announce = true, announceStart = true, autoOffer = true, de = "" }
+local MAX_ITEMS = 12
+local MAX_HIST = 20000
+
+local function safe(v)
+    if type(issecretvalue) == "function" and issecretvalue(v) then return nil end
+    return v
+end
+local function nowT() return (time and time()) or 0 end
+local function clock() return (GetTime and GetTime()) or 0 end
+local function after(t, f)
+    if C_Timer and C_Timer.After then C_Timer.After(t, f) else f() end
+end
+
+local function cfg()
+    if not ns.db then return {} end
+    local c = ns.db.lm
+    if type(c) ~= "table" then c = {} ns.db.lm = c end
+    for k, v in pairs(DEFAULTS) do if c[k] == nil then c[k] = v end end
+    if type(c.council) ~= "table" then c.council = {} end
+    return c
+end
+M.Config = cfg
+
+local function keyOf(name)
+    name = safe(name)
+    if type(name) ~= "string" or name == "" then return nil end
+    local b = (ns.BaseName and ns.BaseName(name)) or string.match(name, "^[^-]+") or name
+    return string.lower(b), b
+end
+M.KeyOf = keyOf
+
+local function me()
+    local n = UnitName and safe(UnitName("player"))
+    return keyOf(n or "")
+end
+
+local function linkName(link) return string.match(tostring(link or ""), "%[(.-)%]") or "?" end
+local function linkId(link) return tonumber(string.match(tostring(link or ""), "item:(%d+)")) end
+M.LinkName = linkName
+
+local function refresh()
+    if ns.LMUI and ns.LMUI.Refresh then pcall(ns.LMUI.Refresh) end
+    if ns.RefreshLootMaster then pcall(ns.RefreshLootMaster) end
+end
+
+function M.On()
+    if not ns.Sideload then return true end
+    return ns.Sideload.IsOn("lootmaster")
+end
+
+-- ------------------------------------------------------------------ who is who
+local function classOfKey(key)
+    for _, c in ipairs(ns.ReadGroup and ns.ReadGroup() or {}) do
+        if c.name == key then return c.class end
+    end
+    local S = ns.Specs
+    if S then for _, m in ipairs(S.roster or {}) do if m.key == key then return m.class end end end
+    return nil
+end
+M.ClassOf = classOfKey
+
+local function senderRank(sender)
+    local S = ns.Specs
+    if not S then return nil end
+    local key = keyOf(sender)
+    for pass = 1, 2 do
+        for _, m in ipairs(S.roster or {}) do
+            if m.key == key then return tonumber(m.rankIndex) end
+        end
+        if pass == 1 and S.ReadRoster then S.ReadRoster() end
+    end
+    return nil
+end
+
+function M.SenderIsLeader(sender)
+    local r = senderRank(sender)
+    return r ~= nil and r <= 1
+end
+
+function M.Leader() return ns.IsLeadershipRank() end
+
+local function canMasterLoot()
+    if not (GetMasterLootCandidate and GetNumLootItems) then return false end
+    if (tonumber(GetNumLootItems()) or 0) == 0 then return false end
+    local ok, name = pcall(GetMasterLootCandidate, 1, 1)
+    return ok and type(safe(name)) == "string"
+end
+
+-- Who may start a loot session: guild ranks 0/1, the raid leader or an assistant, or the master looter. Alone (no group) is allowed
+-- so the test works on one character.
+function M.CanRun()
+    if M.Leader() then return true end
+    if not (IsInGroup and IsInGroup()) then return true end
+    if UnitIsGroupLeader and safe(UnitIsGroupLeader("player")) == true then return true end
+    if UnitIsGroupAssistant and safe(UnitIsGroupAssistant("player")) == true then return true end
+    return canMasterLoot()
+end
+
+local function senderMayRun(sender)
+    if M.SenderIsLeader(sender) then return true end
+    return ns.SenderTier and ns.SenderTier(sender, "RAID") == "leader"
+end
+
+-- ------------------------------------------------------------------ mode
+function M.RaidSize()
+    if GetInstanceInfo then
+        local ok, _, _, _, _, maxPlayers = pcall(GetInstanceInfo)
+        maxPlayers = ok and tonumber(safe(maxPlayers)) or nil
+        if maxPlayers and maxPlayers > 5 then return maxPlayers end
+    end
+    return (GetNumGroupMembers and tonumber(GetNumGroupMembers())) or 1
+end
+
+function M.Mode()
+    local m = cfg().mode
+    if m == "council" or m == "rolls" then return m end
+    return M.RaidSize() <= 10 and "rolls" or "council"
+end
+
+function M.ModeLabel(m)
+    m = m or M.Mode()
+    return m == "rolls" and "Rolls" or "Loot council"
+end
+
+function M.SetMode(m)
+    if m == "auto" or m == "council" or m == "rolls" then cfg().mode = m refresh() end
+end
+
+-- ------------------------------------------------------------------ council
+function M.CouncilList()
+    local out = {}
+    for k, v in pairs(cfg().council) do out[#out + 1] = { key = k, name = v } end
+    table.sort(out, function(a, b) return a.key < b.key end)
+    return out
+end
+
+function M.IsCouncil(key) return cfg().council[key] ~= nil end
+
+function M.SetCouncil(name, on)
+    local key, shown = keyOf(name)
+    if not key then return false end
+    local c = cfg().council
+    if on then c[key] = shown else c[key] = nil end
+    refresh()
+    return true
+end
+
+-- ------------------------------------------------------------------ items: slots and levels
+local EQUIP_SLOTS = {
+    INVTYPE_HEAD = { 1 }, INVTYPE_NECK = { 2 }, INVTYPE_SHOULDER = { 3 }, INVTYPE_CHEST = { 5 }, INVTYPE_ROBE = { 5 },
+    INVTYPE_WAIST = { 6 }, INVTYPE_LEGS = { 7 }, INVTYPE_FEET = { 8 }, INVTYPE_WRIST = { 9 }, INVTYPE_HAND = { 10 },
+    INVTYPE_FINGER = { 11, 12 }, INVTYPE_TRINKET = { 13, 14 }, INVTYPE_CLOAK = { 15 },
+    INVTYPE_WEAPON = { 16, 17 }, INVTYPE_2HWEAPON = { 16 }, INVTYPE_WEAPONMAINHAND = { 16 }, INVTYPE_WEAPONOFFHAND = { 17 },
+    INVTYPE_SHIELD = { 17 }, INVTYPE_HOLDABLE = { 17 },
+    INVTYPE_RANGED = { 18 }, INVTYPE_RANGEDRIGHT = { 18 }, INVTYPE_THROWN = { 18 }, INVTYPE_RELIC = { 18 },
+}
+M.SLOT_NAMES = {
+    [1] = "Head", [2] = "Neck", [3] = "Shoulder", [5] = "Chest", [6] = "Waist", [7] = "Legs", [8] = "Feet", [9] = "Wrist",
+    [10] = "Hands", [11] = "Ring 1", [12] = "Ring 2", [13] = "Trinket 1", [14] = "Trinket 2", [15] = "Back",
+    [16] = "Main hand", [17] = "Off hand", [18] = "Ranged",
+}
+
+function M.SlotsFor(link)
+    local f = (C_Item and C_Item.GetItemInfoInstant) or GetItemInfoInstant
+    if type(f) ~= "function" then return {} end
+    local ok, _, _, _, loc = pcall(f, link)
+    if not ok or type(loc) ~= "string" then return {} end
+    return EQUIP_SLOTS[loc] or {}
+end
+
+local function itemLevel(link)
+    if not link then return 0 end
+    if C_Item and C_Item.GetDetailedItemLevelInfo then
+        local ok, v = pcall(C_Item.GetDetailedItemLevelInfo, link)
+        if ok and tonumber(v) and tonumber(v) > 0 then return tonumber(v) end
+    end
+    if GetItemInfo then
+        local ok, _, _, _, lvl = pcall(GetItemInfo, link)
+        if ok and tonumber(lvl) then return tonumber(lvl) end
+    end
+    return 0
+end
+M.ItemLevel = itemLevel
+
+-- What I wear in the slot(s) an item would replace: links and the level to compare against.
+function M.MyEquipped(link)
+    local links, lowest = {}, nil
+    for _, id in ipairs(M.SlotsFor(link)) do
+        local l = GetInventoryItemLink and safe(GetInventoryItemLink("player", id))
+        if type(l) == "string" then
+            links[#links + 1] = l
+            local lv = itemLevel(l)
+            if not lowest or lv < lowest then lowest = lv end
+        else
+            lowest = 0
+        end
+    end
+    return links, lowest or 0
+end
+
+-- ------------------------------------------------------------------ history (per day, shared by ranks 0 and 1)
+local solo = {}            -- awards made in the solo test: shown, never saved or sent
+M.soloEntries = solo
+local byId, byIdFor
+
+local function hist()
+    if not ns.db then return {} end
+    if type(ns.db.lmHist) ~= "table" then ns.db.lmHist = {} end
+    return ns.db.lmHist
+end
+local function index()
+    local h = hist()
+    if byIdFor ~= h then
+        byId = {}
+        for _, e in ipairs(h) do byId[e.id] = e end
+        byIdFor = h
+    end
+    return byId
+end
+
+local function dayOf(t) return (date and date("%Y-%m-%d", t)) or "0000-00-00" end
+M.DayOf = dayOf
+
+local function newId()
+    return string.format("%x%06x", nowT(), math.random(0, 0xFFFFFF))
+end
+
+function M.AddEntry(e)
+    if type(e) ~= "table" or not e.id or not e.link then return false end
+    local idx = index()
+    local old = idx[e.id]
+    if old then
+        if e.removed and not old.removed then old.removed = true return true end
+        return false
+    end
+    local h = hist()
+    h[#h + 1] = e
+    idx[e.id] = e
+    while #h > MAX_HIST do
+        local x = table.remove(h, 1)
+        idx[x.id] = nil
+    end
+    return true
+end
+
+-- every visible entry: saved ones (not undone) and the solo test's
+local function visible()
+    local out = {}
+    for _, e in ipairs(hist()) do if not e.removed then out[#out + 1] = e end end
+    for _, e in ipairs(solo) do if not e.removed then out[#out + 1] = e end end
+    return out
+end
+
+-- days newest first: { day, n }
+function M.Days()
+    local counts, out = {}, {}
+    for _, e in ipairs(visible()) do counts[e.day] = (counts[e.day] or 0) + 1 end
+    for d, n in pairs(counts) do out[#out + 1] = { day = d, n = n } end
+    table.sort(out, function(a, b) return a.day > b.day end)
+    return out
+end
+
+-- Entries of one day (day given, no text) or every day that matches the text (text given). Newest first.
+function M.Query(day, text)
+    local out = {}
+    text = string.lower(tostring(text or ""))
+    text = string.gsub(text, "^%s+", "")
+    text = string.gsub(text, "%s+$", "")
+    for _, e in ipairs(visible()) do
+        local ok
+        if text ~= "" then
+            local hay = string.lower(table.concat({ linkName(e.link), e.who or "", e.how or "", e.boss or "", e.by or "", e.day or "" }, " "))
+            ok = string.find(hay, text, 1, true) ~= nil
+        else
+            ok = (day == nil) or e.day == day
+        end
+        if ok then out[#out + 1] = e end
+    end
+    table.sort(out, function(a, b) return (a.t or 0) > (b.t or 0) end)
+    return out
+end
+
+-- awards won by a player in the last `days` days (default 28), test awards excluded
+function M.Wins(key, days)
+    local since = nowT() - (days or 28) * 86400
+    local n = 0
+    for _, e in ipairs(visible()) do
+        if not e.test and (e.t or 0) >= since and string.lower(e.who or "") == key then n = n + 1 end
+    end
+    return n
+end
+
+-- all awards (newest first) to one player
+function M.AwardsOf(key, days)
+    local since = days and (nowT() - days * 86400) or 0
+    local out = {}
+    for _, e in ipairs(visible()) do
+        if string.lower(e.who or "") == key and (e.t or 0) >= since then out[#out + 1] = e end
+    end
+    table.sort(out, function(a, b) return (a.t or 0) > (b.t or 0) end)
+    return out
+end
+
+local function encodeEntry(e)
+    return table.concat({
+        e.id, tostring(e.t or 0), e.day or "", tostring(e.item or 0), ns.Esc(e.link), ns.Esc(e.who), ns.Esc(e.how or ""),
+        ns.Esc(e.boss or ""), ns.Esc(e.by or ""), e.mode or "", (e.removed and "r" or "") .. (e.test and "t" or ""),
+    }, ";")
+end
+
+local function decodeEntry(s)
+    local f = {}
+    for part in string.gmatch(tostring(s) .. ";", "([^;]*);") do f[#f + 1] = part end
+    if #f < 11 then return nil end
+    local id = f[1]
+    if not string.match(id, "^%x+$") or #id > 24 then return nil end
+    local link = ns.Unesc(f[5])
+    local day = f[3]
+    if not string.find(link, "|Hitem:", 1, true) or #link > 300 then return nil end
+    if not string.match(day, "^%d%d%d%d%-%d%d%-%d%d$") then return nil end
+    local who = ns.Unesc(f[6])
+    if who == "" or #who > 60 then return nil end
+    local flags = f[11]
+    return {
+        id = id, t = tonumber(f[2]) or 0, day = day, item = tonumber(f[4]) or 0, link = link, who = who,
+        how = string.sub(ns.Unesc(f[7]), 1, 120), boss = string.sub(ns.Unesc(f[8]), 1, 60), by = string.sub(ns.Unesc(f[9]), 1, 40),
+        mode = (f[10] == "rolls" or f[10] == "council") and f[10] or "",
+        removed = string.find(flags, "r", 1, true) ~= nil or nil, test = string.find(flags, "t", 1, true) ~= nil or nil,
+    }
+end
+
+-- online guild members of rank 0 and 1 exist on the guild channel; everyone else ignores these messages
+local function sendGuild(kind, payload)
+    if not (IsInGuild and IsInGuild()) then return false end
+    return ns.SendPayload(kind, payload, "GUILD", nil, false)
+end
+
+function M.Undo(id)
+    local e = index()[id]
+    if not e then
+        for _, s in ipairs(solo) do if s.id == id then e = s end end
+    end
+    if not e or e.removed then return false end
+    e.removed = true
+    if not e.solo then sendGuild("w", encodeEntry(e)) end
+    refresh()
+    return true
+end
+
+-- Remove every test award (saved ones are undone for all leaders too)
+function M.PurgeTest()
+    local n = 0
+    for _, e in ipairs(hist()) do
+        if e.test and not e.removed then
+            e.removed = true
+            sendGuild("w", encodeEntry(e))
+            n = n + 1
+        end
+    end
+    for i = #solo, 1, -1 do solo[i] = nil end
+    refresh()
+    return n
+end
+
+-- ------------------------------------------------------------------ history sync between leaders
+local function digest()
+    local per = {}
+    for _, e in ipairs(hist()) do
+        local d = per[e.day]
+        if not d then d = { n = 0, r = 0 } per[e.day] = d end
+        d.n = d.n + 1
+        if e.removed then d.r = d.r + 1 end
+    end
+    return per
+end
+
+function M.Sync()
+    if not M.On() or not M.Leader() then return false end
+    if not (IsInGuild and IsInGuild()) then return false end
+    local per = digest()
+    local days = {}
+    for d in pairs(per) do days[#days + 1] = d end
+    table.sort(days, function(a, b) return a > b end)
+    local parts = {}
+    for i = 1, math.min(#days, 120) do parts[#parts + 1] = days[i] .. ":" .. per[days[i]].n .. ":" .. per[days[i]].r end
+    local token = string.format("%06x", math.random(0, 0xFFFFFF))
+    sendGuild("q", token .. ";" .. table.concat(parts, ","))
+    return true
+end
+
+local answered = {}
+
+ns.OnPayload.q = function(sender, channel, payload)
+    if channel ~= "GUILD" or not M.On() or not M.Leader() or not M.SenderIsLeader(sender) then return end
+    local token, list = string.match(payload or "", "^(%x+);(.*)$")
+    if not token or answered[token] then return end
+    answered[token] = true
+    local theirs = {}
+    for d, n, r in string.gmatch(list, "(%d%d%d%d%-%d%d%-%d%d):(%d+):(%d+)") do theirs[d] = { n = tonumber(n), r = tonumber(r) } end
+    local mine = digest()
+    local send = {}
+    for d, m in pairs(mine) do
+        local t = theirs[d]
+        if not t or t.n ~= m.n or t.r ~= m.r then send[#send + 1] = d end
+    end
+    table.sort(send, function(a, b) return a > b end)
+    if #send == 0 then return end
+    local delay = 0.5 + math.random() * 5
+    for i = 1, math.min(#send, 14) do
+        local day = send[i]
+        after(delay + (i - 1) * 2, function()
+            local parts = {}
+            for _, e in ipairs(hist()) do
+                if e.day == day and #parts < 150 then parts[#parts + 1] = encodeEntry(e) end
+            end
+            if #parts > 0 then sendGuild("y", table.concat(parts, "|")) end
+        end)
+    end
+end
+
+ns.OnPayload.y = function(sender, channel, payload)
+    if channel ~= "GUILD" or not M.On() or not M.Leader() or not M.SenderIsLeader(sender) then return end
+    local added = 0
+    for part in string.gmatch(tostring(payload) .. "|", "([^|]*)|") do
+        local e = decodeEntry(part)
+        if e and M.AddEntry(e) then added = added + 1 end
+    end
+    if added > 0 then refresh() end
+end
+
+ns.OnPayload.w = function(sender, channel, payload)
+    if channel ~= "GUILD" or not M.On() or not M.Leader() or not M.SenderIsLeader(sender) then return end
+    local e = decodeEntry(payload)
+    if e and M.AddEntry(e) then refresh() end
+end
+
+-- ------------------------------------------------------------------ the session
+M.session = nil
+M.pending = {}            -- items waiting to be sent: { link =, slot = }
+
+local function newSession(id, lmKey, lmName, boss, mode, timer, councilSet, items, isLM, soloMode, testFlag)
+    local s = {
+        id = id, lmKey = lmKey, lm = lmName, boss = boss or "", mode = mode, timer = timer, endsAt = clock() + timer,
+        council = councilSet, items = items, isLM = isLM, solo = soloMode or false, test = testFlag or false,
+        resp = {}, votes = {}, rolls = {}, mine = {}, pick = {}, rollOff = {},
+    }
+    local myK = me()
+    s.isCouncil = myK ~= nil and (councilSet[myK] ~= nil or lmKey == myK)
+    for idx in pairs(items) do s.resp[idx] = {} s.votes[idx] = {} s.rolls[idx] = {} end
+    return s
+end
+
+local function say(lines)
+    if ns.Loot and ns.Loot.PostLines then ns.Loot.PostLines(lines, "GROUP") end
+end
+
+local function chatOrPrint(s, lines)
+    if s and s.solo then
+        for _, l in ipairs(lines) do ns.Print("|cff9fd3ff[raid chat]|r " .. l) end
+    else
+        say(lines)
+    end
+end
+
+function M.Active() return M.session end
+
+-- items: { {link=, slot=}, ... }. opts: { boss =, test = true (live test: awards are tagged test), solo = true (nothing is sent) }
+function M.Start(items, opts)
+    opts = opts or {}
+    if not M.On() then ns.Print("Loot Master is switched off (Addons page).") return false end
+    if not M.CanRun() then ns.Print("Only guild ranks 0 and 1, the raid leader, an assistant or the master looter can start a loot session.") return false end
+    if M.session and M.session.isLM and not opts.replace then ns.Print("A loot session is already running. End it first (/yrt loot end).") return false end
+    items = items or {}
+    local list, byIdx = {}, {}
+    for _, it in ipairs(items) do
+        if #list < MAX_ITEMS and type(it.link) == "string" and string.find(it.link, "|Hitem:", 1, true) then
+            local idx = #list + 1
+            list[idx] = it
+            byIdx[idx] = { idx = idx, link = it.link, slot = it.slot, state = "queued" }
+        end
+    end
+    if #list == 0 then ns.Print("There are no items to send. Open a corpse as master looter, or add items with /yrt loot add [item link].") return false end
+    local mode = M.Mode()
+    local myK, myN = me()
+    myK = myK or "me"
+    myN = myN or "Me"
+    local c = cfg()
+    local councilSet = {}
+    for k, v in pairs(c.council) do councilSet[k] = v end
+    councilSet[myK] = myN
+    for _, it in pairs(byIdx) do it.state = (mode == "council") and "open" or "queued" end
+    local id = string.format("%06x", math.random(0, 0xFFFFFF))
+    local boss = opts.boss or (ns.Encounters and ns.Encounters.LastBoss and ns.Encounters.LastBoss()) or (GetZoneText and GetZoneText()) or ""
+    local s = newSession(id, myK, myN, boss, mode, c.timer, councilSet, byIdx, true, opts.solo, opts.test)
+    if not opts.solo then
+        local parts, council = {}, {}
+        for i = 1, #list do parts[#parts + 1] = i .. ":" .. ns.Esc(list[i].link) end
+        for k, v in pairs(councilSet) do council[#council + 1] = ns.Esc(v) end
+        local payload = table.concat({ id, ns.Esc(boss), mode, tostring(c.timer), table.concat(council, ","), table.concat(parts, ",") }, ";")
+        if not ns.SendPayload("l", payload, "GROUP", nil, true) then return false end
+    end
+    M.session = s
+    M.pending = {}
+    if c.announceStart and mode == "council" then
+        local links = {}
+        for i = 1, #list do links[#links + 1] = list[i].link end
+        local lines, cur = {}, "Loot council for " .. s.boss .. ": "
+        for i, l in ipairs(links) do
+            if #cur + #l > 220 then lines[#lines + 1] = cur cur = "" end
+            cur = cur .. (i > 1 and cur ~= "" and " " or "") .. l
+        end
+        lines[#lines + 1] = cur
+        lines[#lines + 1] = "Answer in the Yessir Raid Tools window (" .. c.timer .. "s)."
+        chatOrPrint(s, lines)
+    end
+    if ns.LMUI then pcall(ns.LMUI.OnSession) end
+    refresh()
+    return true
+end
+
+ns.OnPayload.l = function(sender, channel, payload)
+    if not M.On() or channel == "GUILD" or not senderMayRun(sender) then return end
+    local id, boss, mode, timer, council, items = string.match(payload or "", "^(%x+);([^;]*);(%a+);(%d+);([^;]*);(.*)$")
+    if not id or (mode ~= "council" and mode ~= "rolls") then return end
+    local lmKey, lmName = keyOf(sender)
+    if not lmKey then return end
+    if M.session and M.session.isLM then return end
+    local set = {}
+    for name in string.gmatch(council, "([^,]+)") do
+        local k, d = keyOf(ns.Unesc(name))
+        if k then set[k] = d end
+    end
+    set[lmKey] = lmName
+    local byIdx, n = {}, 0
+    for idx, link in string.gmatch(items, "(%d+):([^,]+)") do
+        link = ns.Unesc(link)
+        idx = tonumber(idx)
+        if idx and idx <= MAX_ITEMS and string.find(link, "|Hitem:", 1, true) and not byIdx[idx] then
+            byIdx[idx] = { idx = idx, link = link, state = (mode == "council") and "open" or "queued" }
+            n = n + 1
+        end
+    end
+    if n == 0 then return end
+    M.session = newSession(id, lmKey, lmName, ns.Unesc(boss), mode, tonumber(timer) or 45, set, byIdx, false)
+    if ns.LMUI then pcall(ns.LMUI.OnSession) end
+    refresh()
+end
+
+local function addResponse(s, idx, name, resp, ilvl, eq, note)
+    local key, shown = keyOf(name)
+    if not key or not s.items[idx] or not M.RESP[resp] then return end
+    s.resp[idx] = s.resp[idx] or {}
+    s.resp[idx][key] = {
+        name = shown, resp = resp, ilvl = tonumber(ilvl) or 0, eq = eq or {}, note = string.sub(note or "", 1, 100),
+        class = classOfKey(key), t = clock(),
+    }
+end
+
+-- The raider presses a button. In rolls mode the same press rolls.
+function M.Respond(idx, code, note)
+    local s = M.session
+    if not s then return false end
+    local item = s.items[idx]
+    if not item or not M.RESP[code] then return false end
+    if item.state == "awarded" or item.state == "gone" then return false end
+    if s.mode == "council" and item.state ~= "open" then return false end
+    if s.mode == "rolls" and (item.state ~= "rolling" or code == "T" or code == "U") then return false end
+    if clock() > s.endsAt and not s.solo then
+        ns.Print("Time is up for this item.")
+        return false
+    end
+    note = string.sub(tostring(note or ""), 1, 100)
+    local eq, lvl = M.MyEquipped(item.link)
+    local gain = itemLevel(item.link) - lvl
+    s.mine[idx] = { resp = code, note = note }
+    local myK, myN = me()
+    if s.mode == "council" then
+        if not s.solo then
+            local eqs = {}
+            for _, l in ipairs(eq) do eqs[#eqs + 1] = ns.Esc(l) end
+            ns.SendPayload("r", table.concat({ s.id, idx, code, tostring(gain), table.concat(eqs, ","), ns.Esc(note) }, ";"), "GROUP", nil, true)
+        end
+        if (s.isLM or s.isCouncil) and myK then addResponse(s, idx, myN, code, gain, eq, note) end
+    elseif code ~= "P" then
+        local hi = (code == "M") and 100 or 99
+        if s.solo then
+            M.AddRoll(idx, myN, math.random(1, hi), hi)
+        elseif RandomRoll then
+            RandomRoll(1, hi)
+        end
+    end
+    refresh()
+    return true
+end
+
+ns.OnPayload.r = function(sender, channel, payload)
+    local s = M.session
+    if not s or not M.On() or channel == "GUILD" or not (s.isLM or s.isCouncil) or s.mode ~= "council" then return end
+    local sid, idx, code, gain, eqs, note = string.match(payload or "", "^(%x+);(%d+);(%a);(%-?%d+);([^;]*);(.*)$")
+    if sid ~= s.id then return end
+    idx = tonumber(idx)
+    local item = s.items[idx]
+    if not item or item.state ~= "open" then return end
+    local eq = {}
+    for l in string.gmatch(eqs, "([^,]+)") do
+        l = ns.Unesc(l)
+        if string.find(l, "|Hitem:", 1, true) then eq[#eq + 1] = l end
+    end
+    addResponse(s, idx, sender, code, gain, eq, ns.Unesc(note))
+    refresh()
+end
+
+function M.Vote(idx, candKey)
+    local s = M.session
+    if not s or s.mode ~= "council" or not s.items[idx] then return false end
+    if not (s.isLM or s.isCouncil) then return false end
+    local myK = me()
+    if not myK then return false end
+    local cur = s.votes[idx][myK]
+    if cur == candKey then candKey = "" end                  -- pressing the same vote again takes it back
+    s.votes[idx][myK] = candKey ~= "" and candKey or nil
+    if not s.solo then ns.SendPayload("v", table.concat({ s.id, idx, ns.Esc(candKey) }, ";"), "GROUP", nil, true) end
+    refresh()
+    return true
+end
+
+ns.OnPayload.v = function(sender, channel, payload)
+    local s = M.session
+    if not s or not M.On() or channel == "GUILD" or not (s.isLM or s.isCouncil) then return end
+    local sid, idx, cand = string.match(payload or "", "^(%x+);(%d+);(.*)$")
+    if sid ~= s.id then return end
+    idx = tonumber(idx)
+    local voter = keyOf(sender)
+    if not voter or not s.items[idx] or not (s.council[voter] or voter == s.lmKey) then return end
+    cand = ns.Unesc(cand)
+    if cand == "" then s.votes[idx][voter] = nil else s.votes[idx][voter] = string.lower(cand) end
+    refresh()
+end
+
+function M.VoteCount(idx, candKey)
+    local s = M.session
+    if not s or not s.votes[idx] then return 0 end
+    local n = 0
+    for _, c in pairs(s.votes[idx]) do if c == candKey then n = n + 1 end end
+    return n
+end
+
+-- candidates of one item, best first: answer priority, then votes, then name. Passes last.
+function M.Candidates(idx)
+    local s = M.session
+    local out = {}
+    if not s or not s.resp[idx] then return out end
+    for key, r in pairs(s.resp[idx]) do
+        out[#out + 1] = {
+            key = key, name = r.name, resp = r.resp, ilvl = r.ilvl, eq = r.eq, note = r.note, class = r.class,
+            votes = M.VoteCount(idx, key), wins = M.Wins(key, 28),
+        }
+    end
+    table.sort(out, function(a, b)
+        local ra, rb = M.RESP[a.resp].rank, M.RESP[b.resp].rank
+        if ra ~= rb then return ra < rb end
+        if a.votes ~= b.votes then return a.votes > b.votes end
+        if a.ilvl ~= b.ilvl then return a.ilvl > b.ilvl end
+        return a.key < b.key
+    end)
+    return out
+end
+
+-- ------------------------------------------------------------------ rolls
+local ROLL_PATTERN
+local function rollPattern()
+    if ROLL_PATTERN ~= nil then return ROLL_PATTERN or nil end
+    local fmt = _G and _G.RANDOM_ROLL_RESULT
+    if type(fmt) ~= "string" then ROLL_PATTERN = false return nil end
+    local esc = string.gsub(fmt, "([%^%$%(%)%.%[%]%*%+%-%?])", "%%%1")
+    local pat = string.gsub(esc, "%%([sd])", function(t) return t == "s" and "(.-)" or "(%d+)" end)
+    ROLL_PATTERN = "^" .. pat .. "$"
+    return ROLL_PATTERN
+end
+
+-- one roll of a player for item idx (first roll counts). hi = 100 main spec, 99 off spec.
+function M.AddRoll(idx, name, value, hi)
+    local s = M.session
+    if not s or not s.isLM then return false end
+    local item = s.items[idx]
+    if not item or item.state ~= "rolling" then return false end
+    local key, shown = keyOf(name)
+    if not key then return false end
+    local tier
+    if hi == 100 then tier = "M" elseif hi == 99 then tier = "O" else return false end
+    local r = s.rolls[idx]
+    if r[key] then r[key].dupes = (r[key].dupes or 0) + 1 refresh() return false end
+    r[key] = { name = shown, roll = value, tier = tier, class = classOfKey(key), dupes = 0 }
+    refresh()
+    return true
+end
+
+function M.OnSystemMessage(msg)
+    local s = M.session
+    if not s or not s.isLM or s.mode ~= "rolls" or not s.rollIdx then return end
+    msg = safe(msg)
+    if type(msg) ~= "string" then return end
+    local pat = rollPattern()
+    if not pat then return end
+    local who, value, lo, hi = string.match(msg, pat)
+    if not who then return end
+    if tonumber(lo) ~= 1 then return end
+    M.AddRoll(s.rollIdx, who, tonumber(value), tonumber(hi))
+end
+
+-- ranked rolls of an item: main spec rolls first, then off spec; roll-off results (if any) lead the list
+function M.RankedRolls(idx)
+    local s = M.session
+    local out = {}
+    if not s or not s.rolls[idx] then return out end
+    for key, r in pairs(s.rolls[idx]) do
+        out[#out + 1] = { key = key, name = r.name, roll = r.roll, tier = r.tier, class = r.class, dupes = r.dupes or 0, off = r.off }
+    end
+    table.sort(out, function(a, b)
+        if a.tier ~= b.tier then return a.tier == "M" end
+        if a.roll ~= b.roll then return a.roll > b.roll end
+        return a.key < b.key
+    end)
+    return out
+end
+
+function M.StartRoll(idx)
+    local s = M.session
+    if not s or not s.isLM or s.mode ~= "rolls" then return false end
+    local item = s.items[idx]
+    if not item or item.state == "awarded" or item.state == "gone" then return false end
+    for i, other in pairs(s.items) do if other.state == "rolling" then other.state = "queued" end end
+    item.state = "rolling"
+    s.rollIdx = idx
+    s.rolls[idx] = {}
+    s.pick[idx] = nil
+    s.endsAt = clock() + cfg().timer
+    if not s.solo then ns.SendPayload("e", table.concat({ s.id, "S", idx, "", "" }, ";"), "GROUP", nil, true) end
+    chatOrPrint(s, { "Rolling for " .. item.link .. ": /roll = main spec, /roll 99 = off spec (" .. cfg().timer .. "s). YRT users press the button." })
+    if s.solo then M.FakeRolls(idx) end
+    refresh()
+    return true
+end
+
+function M.StopRolls(idx)
+    local s = M.session
+    if not s or not s.isLM then return false end
+    local item = s.items[idx]
+    if not item or item.state ~= "rolling" then return false end
+    item.state = "rolled"
+    s.rollIdx = nil
+    local ranked = M.RankedRolls(idx)
+    local top = ranked[1]
+    chatOrPrint(s, { "Rolls closed for " .. item.link .. (top and (". Highest: " .. top.name .. " " .. top.roll .. (top.tier == "O" and " (off spec)" or "")) or ". Nobody rolled.") })
+    refresh()
+    return true
+end
+
+-- The roll-off: the loot master picks raiders (keys) and the addon rolls 1-100 for each in raid chat. Ties are rolled again.
+function M.RollOff(idx, keys)
+    local s = M.session
+    if not s or not s.isLM then return false end
+    local item = s.items[idx]
+    if not item or item.state == "awarded" or item.state == "gone" then return false end
+    if not keys or #keys < 2 then ns.Print("Pick at least two raiders for a roll-off.") return false end
+    local names = {}
+    local function nameOf(k)
+        local c = s.resp[idx] and s.resp[idx][k]
+        if c then return c.name end
+        local r = s.rolls[idx] and s.rolls[idx][k]
+        if r then return r.name end
+        local _, d = keyOf(k)
+        for _, g in ipairs(ns.ReadGroup and ns.ReadGroup() or {}) do if g.name == k then d = g.display end end
+        return d or k
+    end
+    local lines = {}
+    local contenders = {}
+    for _, k in ipairs(keys) do contenders[#contenders + 1] = k names[#names + 1] = nameOf(k) end
+    lines[#lines + 1] = "Rolling off " .. item.link .. ": " .. table.concat(names, ", ")
+    local winner
+    for round = 1, 6 do
+        local best, tied = -1, {}
+        for _, k in ipairs(contenders) do
+            local v = math.random(1, 100)
+            lines[#lines + 1] = nameOf(k) .. " rolls " .. v .. " (1-100)"
+            if v > best then best, tied = v, { k } elseif v == best then tied[#tied + 1] = k end
+        end
+        if #tied == 1 then winner = tied[1] break end
+        local tn = {}
+        for _, k in ipairs(tied) do tn[#tn + 1] = nameOf(k) end
+        lines[#lines + 1] = "Tie between " .. table.concat(tn, " and ") .. ", rolling again."
+        contenders = tied
+    end
+    if not winner then winner = contenders[math.random(1, #contenders)] end
+    lines[#lines + 1] = nameOf(winner) .. " wins the roll-off for " .. item.link
+    s.pick[idx] = winner
+    s.rollOff[idx] = { winner = winner, t = clock() }
+    chatOrPrint(s, lines)
+    refresh()
+    return true
+end
+
+-- ------------------------------------------------------------------ awarding
+local function giveMasterLoot(item, winnerKey)
+    if not (item.slot and GiveMasterLoot and GetMasterLootCandidate and GetLootSlotLink) then return false end
+    local link = safe(GetLootSlotLink(item.slot))
+    if type(link) ~= "string" or linkId(link) ~= linkId(item.link) then return false end
+    for i = 1, 40 do
+        local ok, name = pcall(GetMasterLootCandidate, item.slot, i)
+        if ok and type(safe(name)) == "string" and keyOf(name) == winnerKey then
+            return (pcall(GiveMasterLoot, item.slot, i))
+        end
+    end
+    return false
+end
+
+-- key: winner's lowercase key; display: shown name; how: text for the history ("Council: Main spec, 3 votes")
+function M.Award(idx, key, display, how)
+    local s = M.session
+    if not s or not s.isLM then return false end
+    local item = s.items[idx]
+    if not item or item.state == "awarded" or item.state == "gone" then return false end
+    if not key then return false end
+    display = display or key
+    local given = (not s.solo) and giveMasterLoot(item, key)
+    item.state = "awarded"
+    item.winner = display
+    item.how = how or ""
+    if s.rollIdx == idx then s.rollIdx = nil end
+    local t = nowT()
+    local entry = {
+        id = newId(), t = t, day = dayOf(t), item = linkId(item.link) or 0, link = item.link, who = display, how = how or "",
+        boss = s.boss, by = s.lm, mode = s.mode, test = (s.test or s.solo) or nil,
+    }
+    if s.solo then
+        entry.solo = true
+        solo[#solo + 1] = entry
+    else
+        M.AddEntry(entry)
+        sendGuild("w", encodeEntry(entry))
+    end
+    if not s.solo then
+        ns.SendPayload("e", table.concat({ s.id, "A", idx, ns.Esc(display), ns.Esc(how or "") }, ";"), "GROUP", nil, true)
+    end
+    local line = display .. " wins " .. item.link .. ((how and how ~= "") and (" (" .. how .. ")") or "")
+    if cfg().announce or s.solo then chatOrPrint(s, { line }) end
+    if not given and not s.solo then ns.Print("Trade " .. item.link .. " to " .. display .. " (master loot was not available for this item).") end
+    -- everything handed out? close the session
+    local open = false
+    for _, it in pairs(s.items) do if it.state ~= "awarded" and it.state ~= "gone" then open = true end end
+    if not open then ns.Print("All items handed out. Press End session to close the windows.") end
+    refresh()
+    return true
+end
+
+function M.AwardCandidate(idx, key)
+    local s = M.session
+    if not s then return false end
+    local c = s.resp[idx] and s.resp[idx][key]
+    local r = s.rolls[idx] and s.rolls[idx][key]
+    local display = (c and c.name) or (r and r.name)
+    if not display then
+        for _, g in ipairs(ns.ReadGroup and ns.ReadGroup() or {}) do if g.name == key then display = g.display end end
+    end
+    if not display then ns.Print("That raider is not in the list for this item.") return false end
+    local how
+    if s.mode == "council" and c then
+        local v = M.VoteCount(idx, key)
+        how = "Council: " .. M.RESP[c.resp].label .. ", " .. v .. (v == 1 and " vote" or " votes")
+    elseif s.rollOff[idx] and s.rollOff[idx].winner == key then
+        how = "Roll-off"
+    elseif r then
+        how = "Rolled " .. r.roll .. (r.tier == "O" and " (off spec)" or "")
+    else
+        how = "Awarded by " .. (s.lm or "the loot master")
+    end
+    return M.Award(idx, key, display, how)
+end
+
+-- gives the item to the configured disenchanter / guild bank character
+function M.AwardDE(idx)
+    local name = cfg().de
+    local key, shown = keyOf(name or "")
+    if not key then ns.Print("Set the disenchanter's name first (Loot Master page, Session tab).") return false end
+    return M.Award(idx, key, shown, "Disenchant")
+end
+
+function M.Extend(sec)
+    local s = M.session
+    if not s or not s.isLM then return false end
+    sec = tonumber(sec) or 30
+    s.endsAt = clock() + sec
+    if not s.solo then ns.SendPayload("e", table.concat({ s.id, "X", 0, tostring(sec), "" }, ";"), "GROUP", nil, true) end
+    refresh()
+    return true
+end
+
+function M.Reopen(idx)
+    local s = M.session
+    if not s or not s.isLM or s.mode ~= "council" then return false end
+    local item = s.items[idx]
+    if not item or item.state == "awarded" then return false end
+    item.state = "open"
+    s.endsAt = clock() + cfg().timer
+    if not s.solo then ns.SendPayload("e", table.concat({ s.id, "R", idx, "", "" }, ";"), "GROUP", nil, true) end
+    refresh()
+    return true
+end
+
+function M.Drop(idx)
+    local s = M.session
+    if not s or not s.isLM then return false end
+    local item = s.items[idx]
+    if not item or item.state == "awarded" then return false end
+    item.state = "gone"
+    if s.rollIdx == idx then s.rollIdx = nil end
+    if not s.solo then ns.SendPayload("e", table.concat({ s.id, "G", idx, "", "" }, ";"), "GROUP", nil, true) end
+    refresh()
+    return true
+end
+
+function M.End()
+    local s = M.session
+    if not s then return false end
+    if s.isLM and not s.solo then ns.SendPayload("e", table.concat({ s.id, "E", 0, "", "" }, ";"), "GROUP", nil, true) end
+    M.session = nil
+    if ns.LMUI and ns.LMUI.OnEnd then pcall(ns.LMUI.OnEnd) end
+    refresh()
+    return true
+end
+
+ns.OnPayload.e = function(sender, channel, payload)
+    local s = M.session
+    if not s or not M.On() or channel == "GUILD" or s.isLM then return end
+    local sid, typ, idx, a, b = string.match(payload or "", "^(%x+);(%a);(%d+);([^;]*);(.*)$")
+    if sid ~= s.id or keyOf(sender) ~= s.lmKey then return end
+    idx = tonumber(idx)
+    local item = s.items[idx]
+    if typ == "E" then
+        M.session = nil
+        if ns.LMUI and ns.LMUI.OnEnd then pcall(ns.LMUI.OnEnd) end
+    elseif typ == "X" then
+        s.endsAt = clock() + (tonumber(ns.Unesc(a)) or 30)
+    elseif item then
+        if typ == "A" then
+            item.state, item.winner, item.how = "awarded", ns.Unesc(a), ns.Unesc(b)
+        elseif typ == "S" then
+            for _, other in pairs(s.items) do if other.state == "rolling" then other.state = "queued" end end
+            item.state = "rolling"
+            s.endsAt = clock() + s.timer
+        elseif typ == "R" then
+            item.state = "open"
+            s.endsAt = clock() + s.timer
+        elseif typ == "G" then
+            item.state = "gone"
+        end
+    end
+    refresh()
+end
+
+-- ------------------------------------------------------------------ the loot window (master loot)
+-- items in the open loot window that are worth handing out: { link =, slot = }
+function M.ReadLootWindow()
+    local out = {}
+    if not (GetNumLootItems and GetLootSlotLink) then return out end
+    local minQ = (ns.Loot and ns.Loot.MinQuality and ns.Loot.MinQuality()) or 4
+    for slot = 1, (tonumber(GetNumLootItems()) or 0) do
+        local link = safe(GetLootSlotLink(slot))
+        if type(link) == "string" and string.find(link, "|Hitem:", 1, true) then
+            local q = ns.Loot and ns.Loot.QualityOf and ns.Loot.QualityOf(link)
+            if q and q >= minQ then out[#out + 1] = { link = link, slot = slot } end
+        end
+    end
+    return out
+end
+
+function M.OnLootOpened()
+    if not M.On() or not canMasterLoot() or not M.CanRun() then return end
+    local items = M.ReadLootWindow()
+    if #items == 0 then return end
+    M.pending = items
+    if ns.LMUI and ns.LMUI.OfferLoot then pcall(ns.LMUI.OfferLoot, items) end
+    refresh()
+end
+
+function M.OnLootClosed()
+    if ns.LMUI and ns.LMUI.HideOffer then pcall(ns.LMUI.HideOffer) end
+    local s = M.session
+    if s then for _, it in pairs(s.items) do it.slot = nil end end
+end
+
+-- items typed in with /yrt loot add [link] ...
+function M.AddPending(text)
+    local n = 0
+    for link in string.gmatch(tostring(text or ""), "(|c%x+|Hitem:.-|h%[.-%]|h|r)") do
+        if #M.pending < MAX_ITEMS then M.pending[#M.pending + 1] = { link = link } n = n + 1 end
+    end
+    refresh()
+    return n
+end
+
+function M.ClearPending() M.pending = {} refresh() end
+
+-- ------------------------------------------------------------------ test helpers
+local FAKES = {
+    { "Arrowbark", "PRIEST" }, { "Moonmaul", "DRUID" }, { "Stonepaw", "ROGUE" }, { "Hexwhisper", "WARLOCK" },
+    { "Ironvale", "WARRIOR" }, { "Sunblade", "PALADIN" }, { "Frostwick", "MAGE" }, { "Thornback", "HUNTER" },
+}
+local SAMPLE_ITEMS = {
+    { 18816, "Perdition's Blade" }, { 17076, "Bonereaver's Edge" }, { 17063, "Band of Accuria" },
+    { 18814, "Choker of the Firelord" }, { 19140, "Cauterizing Band" },
+}
+
+local function sampleLink(id, name)
+    if GetItemInfo then
+        local ok, _, link = pcall(GetItemInfo, id)
+        if ok and type(link) == "string" and string.find(link, "|Hitem:", 1, true) then return link end
+    end
+    return string.format("|cffa335ee|Hitem:%d::::::::60:::::|h[%s]|h|r", id, name)
+end
+
+local function fakeRespond(s, idx, fake)
+    local roll = math.random()
+    local code
+    if s.mode == "council" then
+        code = roll < 0.45 and "M" or roll < 0.65 and "U" or roll < 0.8 and "O" or roll < 0.9 and "T" or "P"
+        if code ~= "P" then
+            local notes = { "", "", "No 1H yet", "Alt gear", "Needed for my set", "" }
+            addResponse(s, idx, fake[1], code, math.random(-4, 28), {}, notes[math.random(1, #notes)])
+            s.resp[idx][string.lower(fake[1])].class = fake[2]
+        end
+    end
+end
+
+-- fake raiders answer the current items (council) or are ready to roll (rolls); local only
+function M.FakeRaiders(n)
+    local s = M.session
+    if not s or not s.isLM then ns.Print("Start a session first (/yrt loot test, or /yrt loot start).") return false end
+    n = math.max(1, math.min(tonumber(n) or 5, #FAKES))
+    s.fakes = s.fakes or {}
+    local picked = {}
+    for i = 1, n do
+        local f = FAKES[i]
+        picked[#picked + 1] = f
+        s.fakes[string.lower(f[1])] = f
+    end
+    if s.mode == "council" then
+        for idx, item in pairs(s.items) do
+            if item.state == "open" then
+                for _, f in ipairs(picked) do
+                    after(0.5 + math.random() * 6, function()
+                        if M.session == s and s.items[idx].state == "open" then fakeRespond(s, idx, f) refresh() end
+                    end)
+                end
+            end
+        end
+    else
+        ns.Print("Fake raiders will roll when you press Start roll.")
+    end
+    ns.Print(n .. " fake raiders added (local to you, nothing is sent).")
+    return true
+end
+
+function M.FakeRolls(idx)
+    local s = M.session
+    if not s or not s.fakes then return end
+    for _, f in pairs(s.fakes) do
+        after(0.5 + math.random() * 5, function()
+            if M.session == s and s.items[idx] and s.items[idx].state == "rolling" then
+                local hi = math.random() < 0.8 and 100 or 99
+                M.AddRoll(idx, f[1], math.random(1, hi), hi)
+                s.rolls[idx][string.lower(f[1])].class = f[2]
+            end
+        end)
+    end
+end
+
+-- Solo test: a pretend raid on one character. Nothing is sent and the awards are not saved.
+function M.TestSolo(mode)
+    if not M.On() then ns.Print("Loot Master is switched off (Addons page).") return false end
+    if M.session then M.End() end
+    if mode == "council" or mode == "rolls" then
+        local old = cfg().mode
+        cfg().mode = mode
+        local items = {}
+        for i = 1, 3 do items[i] = { link = sampleLink(SAMPLE_ITEMS[i][1], SAMPLE_ITEMS[i][2]) } end
+        local ok = M.Start(items, { solo = true, boss = "Ragnaros (test)", replace = true })
+        cfg().mode = old
+        if ok then
+            local s = M.session
+            M.FakeRaiders(6)
+            if ns.LMUI and ns.LMUI.OpenLeader then pcall(ns.LMUI.OpenLeader) end
+            ns.Print("Solo test started in " .. M.ModeLabel(s.mode) .. " mode. You are the loot master, a council member and a raider at once.")
+        end
+        return ok
+    end
+    return M.TestSolo(M.Mode())
+end
+
+-- Live test: real group, real messages. Add items by hand (the loot master needs no corpse); awards are tagged "test".
+function M.TestLive()
+    local items = {}
+    for i = 1, 3 do items[i] = { link = sampleLink(SAMPLE_ITEMS[i][1], SAMPLE_ITEMS[i][2]) } end
+    return M.Start(items, { test = true, boss = "Test boss", replace = true })
+end
+
+-- ------------------------------------------------------------------ gear mock-up: what a player has been awarded lately
+-- { [slotId] = entry } the newest award that fits each slot of the player (what they most likely wear now)
+function M.AwardedBySlot(key, days)
+    local out = {}
+    local list = M.AwardsOf(key, days or 28)
+    for i = #list, 1, -1 do                         -- oldest first so the newest wins
+        local e = list[i]
+        if not e.test then
+            local slots = M.SlotsFor(e.link)
+            local used = false
+            if #slots == 2 and slots[1] ~= 16 then          -- rings / trinkets: fill a free slot first, else replace the older
+                for _, sl in ipairs(slots) do if not out[sl] and not used then out[sl] = e used = true end end
+                if not used then out[slots[1]] = out[slots[2]] out[slots[2]] = e end
+            elseif #slots == 2 then
+                out[slots[1]] = e
+            elseif #slots == 1 then
+                out[slots[1]] = e
+            end
+        end
+    end
+    return out
+end
+
+-- ------------------------------------------------------------------ events and slash
+local ev = CreateFrame("Frame")
+for _, e in ipairs({ "LOOT_OPENED", "LOOT_CLOSED", "CHAT_MSG_SYSTEM", "PLAYER_ENTERING_WORLD" }) do pcall(ev.RegisterEvent, ev, e) end
+ev:SetScript("OnEvent", function(_, event, msg)
+    if event == "LOOT_OPENED" then M.OnLootOpened()
+    elseif event == "LOOT_CLOSED" then M.OnLootClosed()
+    elseif event == "CHAT_MSG_SYSTEM" then M.OnSystemMessage(msg)
+    elseif event == "PLAYER_ENTERING_WORLD" then
+        after(25, function() M.Sync() end)
+    end
+end)
+if C_Timer and C_Timer.NewTicker then C_Timer.NewTicker(900, function() M.Sync() end) end
+
+function M.Status()
+    local s = M.session
+    ns.Print("Loot Master: " .. (M.On() and "on" or "off") .. ", mode " .. M.ModeLabel() .. " (setting: " .. tostring(cfg().mode) .. "), raid size " .. M.RaidSize() .. ".")
+    local n = 0
+    for _ in pairs(cfg().council) do n = n + 1 end
+    ns.Print("Council: " .. n .. " member(s). History: " .. #hist() .. " entries. " .. (s and ("Session " .. s.id .. " by " .. s.lm .. ".") or "No session."))
+end
+
+function M.Slash(rest)
+    local cmd, arg = string.match(rest or "", "^(%S*)%s*(.*)$")
+    cmd = string.lower(cmd or "")
+    if cmd == "" or cmd == "open" then ns.ShowUI("lootmaster")
+    elseif cmd == "test" then
+        local a = string.lower(arg or "")
+        if a == "live" then M.TestLive() elseif a == "rolls" or a == "council" then M.TestSolo(a) else M.TestSolo() end
+    elseif cmd == "start" then
+        local test = false
+        local a = string.lower(arg or "")
+        if string.sub(a, 1, 4) == "test" then test = true end
+        local items = M.pending
+        if #items == 0 then items = M.ReadLootWindow() end
+        M.Start(items, { test = test })
+    elseif cmd == "add" then
+        local n = M.AddPending(arg)
+        ns.Print(n .. " item(s) added. " .. #M.pending .. " waiting. /yrt loot start sends them.")
+    elseif cmd == "clear" then M.ClearPending() ns.Print("Cleared the waiting items.")
+    elseif cmd == "end" then if not M.End() then ns.Print("No loot session.") end
+    elseif cmd == "fake" then M.FakeRaiders(tonumber(arg) or 5)
+    elseif cmd == "sync" then
+        if M.Sync() then ns.Print("Asked the other leaders for their loot history.") else ns.Print("Only guild ranks 0 and 1 share the loot history.") end
+    elseif cmd == "purge" then ns.Print("Removed " .. M.PurgeTest() .. " test award(s).")
+    elseif cmd == "mode" then
+        local m = string.lower(arg or "")
+        if m == "auto" or m == "council" or m == "rolls" then M.SetMode(m) ns.Print("Mode: " .. m .. " (now " .. M.ModeLabel() .. ").")
+        else ns.Print("Mode is " .. tostring(cfg().mode) .. ". Use /yrt loot mode auto|council|rolls.") end
+    elseif cmd == "council" then
+        local what, name = string.match(arg or "", "^(%S*)%s*(.*)$")
+        what = string.lower(what or "")
+        if what == "add" and name ~= "" then M.SetCouncil(name, true) ns.Print("Added " .. name .. " to the council.")
+        elseif what == "remove" and name ~= "" then M.SetCouncil(name, false) ns.Print("Removed " .. name .. " from the council.")
+        else
+            local names = {}
+            for _, c in ipairs(M.CouncilList()) do names[#names + 1] = c.name end
+            ns.Print("Council: " .. (#names > 0 and table.concat(names, ", ") or "nobody yet") .. ". /yrt loot council add|remove Name")
+        end
+    elseif cmd == "status" then M.Status()
+    elseif cmd == "history" then ns.ShowUI("lootmaster") if ns.LootMasterTab then ns.LootMasterTab("history") end
+    else
+        ns.Print("Loot Master: /yrt loot [open|test [council|rolls|live]|start [test]|add [links]|clear|end|fake [n]|mode auto|council|rolls|council add|remove Name|sync|purge|status|history]")
+    end
+end
+
+-- ------------------------------------------------------------------ sideload registration
+local function apply(on)
+    M.enabled = on and true or false
+    if not on then
+        if M.session then M.End() end
+        if ns.LMUI and ns.LMUI.HideAll then pcall(ns.LMUI.HideAll) end
+    end
+end
+
+ns.Sideload.Register({
+    key = "lootmaster",
+    name = "Loot Master",
+    notes = "Loot council (20 and 40-man) or rolls (10-man) for raid loot: raiders answer in a window, the council votes, awards go through master loot and are saved in a loot history by day that guild ranks 0 and 1 share.",
+    credit = "Inspired by RCLootCouncil and Gargul.",
+    default = true,
+    apply = apply,
+    test = function() M.TestSolo() end,
+})

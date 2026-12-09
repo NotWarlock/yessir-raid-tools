@@ -24,6 +24,7 @@ Features\Attunes.lua
 Features\Groups.lua
 Features\Encounters.lua
 Features\Loot.lua
+Features\LootMaster.lua
 Features\Timers.lua
 Features\BRez.lua
 Features\Notes.lua
@@ -32,6 +33,7 @@ Features\Maps.lua
 Features\Invites.lua
 Features\CombatLog.lua
 Core\Widgets.lua
+Features\LootMasterUI.lua
 Core\UI.lua
 Pages\PageInvites.lua
 Pages\PageNotes.lua
@@ -44,6 +46,7 @@ Pages\PageBuffs.lua
 Pages\PageMeme.lua
 Pages\PageSpecs.lua
 Pages\PageAttune.lua
+Pages\PageLootMaster.lua
 Pages\PageDongBonus.lua
 Pages\PageGroups.lua
 Pages\PageLoot.lua

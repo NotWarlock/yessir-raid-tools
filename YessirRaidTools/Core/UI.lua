@@ -12,7 +12,7 @@ ns.PAGE_W, ns.BODY_H = PAGE_W, BODY_H
 local frame, pageFrames, navButtons = nil, {}, {}
 local current
 local relayoutSidebar, leadState
-local LEADER_PAGES = { specs = true, attune = true, dongbonus = true }   -- the Leadership group: guild rank 0 and 1 only
+local LEADER_PAGES = { specs = true, attune = true, dongbonus = true, lootmaster = true }   -- the Leadership group: guild rank 0 and 1 only
 local headerTitle, headerSub
 local plan, imp, exp, set = {}, {}, {}, {}
 ns.ui = { plan = plan, imp = imp, exp = exp, set = set }   -- exposed for tests and debugging
@@ -772,7 +772,7 @@ local function createFrame()
 
     local ver = W.Text(f, 10, C.dim)
     ver:SetPoint("BOTTOMLEFT", 18, 34)
-    ver:SetText("v" .. tostring(ns.version or "1.6.0"))
+    ver:SetText("v" .. tostring(ns.version or "1.6.0") .. " test-loot-1")
     local cmds = W.Text(f, 10, C.dim)
     cmds:SetPoint("BOTTOMLEFT", 18, 18)
     cmds:SetText("/yrt   /yessir")

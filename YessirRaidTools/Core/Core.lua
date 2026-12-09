@@ -332,7 +332,7 @@ SlashCmdList["YESSIRRAIDTOOLS"] = function(msg)
     elseif cmd == "break" then
         local arg = string.lower(rest)
         if arg == "cancel" then ns.Timers.Cancel(true) else ns.Timers.StartBreak(tonumber(arg)) end
-    elseif cmd == "loot" then
+    elseif cmd == "loot" and (rest == "" or string.lower(rest) == "post") then
         if string.lower(rest) == "post" then ns.Loot.PostBoss() else ns.ShowUI("loot") end
     elseif cmd == "fights" or cmd == "enc" then
         if string.lower(rest) == "report" then ns.Encounters.Report() else ns.ShowUI("fights") end
@@ -366,6 +366,11 @@ SlashCmdList["YESSIRRAIDTOOLS"] = function(msg)
                 end
             end
         else ns.ShowUI("specs") end
+    elseif cmd == "loot" or cmd == "lootmaster" or cmd == "lm" then
+        local a = string.lower(string.match(rest, "^(%S*)") or "")
+        if a == "respond" or a == "answer" then ns.LMUI.ShowResponse()
+        elseif a == "council" and (string.match(rest, "^%S*%s*(.*)$") or "") == "" then ns.LMUI.ShowLeader()
+        else ns.LM.Slash(rest) end
     elseif cmd == "attune" or cmd == "attunes" or cmd == "attunements" then
         local a = string.lower(string.match(rest, "^(%S*)") or "")
         if a == "ask" then ns.Attunes.AskGuild()
