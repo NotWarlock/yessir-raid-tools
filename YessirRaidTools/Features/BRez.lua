@@ -6,7 +6,7 @@ local B = {}
 ns.BRez = B
 
 local SPELLS = {
-    [20484] = { class = "DRUID", name = "Rebirth", cd = 600 },
+    [20484] = { class = "DRUID", name = "Rebirth", cd = 1800 },
 }
 B.SPELLS = SPELLS
 local CLASS_SPELL = { DRUID = 20484 }
@@ -63,13 +63,9 @@ function B.OnCast(name, spellId, unit)
     B.Repaint()
 end
 
-local resetAt = -1e9   -- when the last boss fight ended: any cooldown that started before it is over
+-- Rebirth keeps its full 30 minute cooldown after it is used: nothing resets it, not even the end of a boss fight.
 function B.OnEncounterStart() end
-function B.OnEncounterEnd()
-    used = {}          -- every boss gives the druids their Rebirth back
-    resetAt = now()
-    B.Repaint()
-end
+function B.OnEncounterEnd() end
 
 local function selfLeft(sid)
     local start, dur
@@ -81,7 +77,6 @@ local function selfLeft(sid)
         if ok then start, dur = a, b end
     end
     if secret(start) or secret(dur) or type(start) ~= "number" or type(dur) ~= "number" or dur <= 2 then return nil end
-    if start <= resetAt then return 0 end       -- started before the last boss ended: it came back with the encounter
     return math.max(0, start + dur - now())
 end
 

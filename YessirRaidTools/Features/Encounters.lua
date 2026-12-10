@@ -51,8 +51,6 @@ function E.Start(name, diff, size, src)
 end
 
 function E.Finish(success, name)
-    -- every boss fight gives the druids their Rebirth back, even one that is not recorded below (missed start, tag-and-leave)
-    if ns.BRez and ns.BRez.OnEncounterEnd then ns.BRez.OnEncounterEnd() end
     if not cur then return end
     local f = cur
     cur = nil
@@ -76,6 +74,7 @@ function E.Finish(success, name)
     s.history[#s.history + 1] = { name = f.name, diff = f.diff, t = stamp(), dur = dur, kill = success and true or false }
     while #s.history > MAX_HISTORY do table.remove(s.history, 1) end
     last = { name = f.name, t = now() }
+    if ns.BRez and ns.BRez.OnEncounterEnd then ns.BRez.OnEncounterEnd() end
     if ns.RefreshEncounters then pcall(ns.RefreshEncounters) end
 end
 
