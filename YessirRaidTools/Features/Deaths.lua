@@ -790,7 +790,9 @@ local announce_total
 local function announce(payload, tries)
     if not (IsInGuild and IsInGuild()) then return end
     if inLockdown() then
-        -- encounters block addon messages; try again until the fight is over
+        -- encounters block addon messages. With raid wipe silence on, a death during a boss fight is never sent later (it
+        -- used to be held and sent in a burst when the fight ended); otherwise try again until the fight is over
+        if D.WipeSilenceOn() then dlog("death during an encounter: not sent to the guild afterwards (raid wipe silence)") return end
         if (tries or 0) < 60 and C_Timer and C_Timer.After then C_Timer.After(5, function() announce(payload, (tries or 0) + 1) end) end
         return
     end
