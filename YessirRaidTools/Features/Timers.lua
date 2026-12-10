@@ -163,12 +163,22 @@ end
 -- w and h are the used part of the image (the rest is padding); aspect is the shape on screen.
 T.PICS = {
     { key = "break", label = "Conductive Seal", file = "break.tga",        w = 57,  h = 53,  tw = 64 },
-    { key = "break1", label = "Kohler...", file = "break1.tga", w = 393, h = 58, tw = 512, th = 64, sz = 300, weight = 0.16 },
-    { key = "break2", label = "Guild Idiot", file = "break2.tga", w = 152, h = 256, tw = 256 },
-    { key = "break3", label = "BUG", file = "break3.tga", w = 193, h = 256, tw = 256 },
-    { key = "break4", label = "Tibet", file = "break4.tga", w = 256, h = 243, tw = 256 },
-    { key = "break5", label = "Ben?", file = "break5.tga", w = 130, h = 256, tw = 256 },
+    { key = "break1", label = "Guild Idiot", file = "break1.tga", w = 152, h = 256, tw = 256 },
+    { key = "break2", label = "BUG", file = "break2.tga", w = 193, h = 256, tw = 256 },
+    { key = "break3", label = "Tibet", file = "break3.tga", w = 256, h = 243, tw = 256 },
+    { key = "break4", label = "Ben?", file = "break4.tga", w = 130, h = 256, tw = 256 },
 }
+-- pictures were renumbered when break1 was removed: an old saved choice of breakN (N 2-5) becomes break(N-1), once
+local migrate = CreateFrame("Frame")
+migrate:RegisterEvent("PLAYER_LOGIN")
+migrate:SetScript("OnEvent", function(self)
+    self:UnregisterAllEvents()
+    local d = ns.db
+    if not d or d.breakRenumbered then return end
+    d.breakRenumbered = true
+    local n = type(d.breakPicture) == "string" and tonumber(string.match(d.breakPicture, "^break(%d)$"))
+    if n then d.breakPicture = (n == 1) and "break" or ("break" .. (n - 1)) end
+end)
 local function picByKey(k) for _, p in ipairs(T.PICS) do if p.key == k then return p end end end
 
 -- Saved choice: a picture key, "random", or "off" (older versions saved true / false).

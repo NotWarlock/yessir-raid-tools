@@ -6,6 +6,8 @@ Newest first. Versions 0.5.7 and earlier were the first public builds.
 
 New Loot Master (Addons page, on by default): loot council for 20 and 40-man raids, rolls for 10-mans, set by raid size. Raiders answer in a window, the council votes, awards go through master loot, and a roll-off can roll for picked raiders in raid chat. Items in your bags can be handed out too: the winner is traded the item and it is placed in the trade window for you. The loot history is kept per day, searchable, and shared between guild ranks 0 and 1. New Leadership page, Loot Master, with a solo test and a live test. /yrt loot for the commands.
 
+break picture Media/break1.tga removed; break2 to break5 renamed break1 to break4.
+
 ## v1.6.0
 
 New Leadership page, Attunements: see how far each guild member has got on the Onyxia and Molten Core attunements, and send a reminder banner to anyone who is behind.
