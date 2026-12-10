@@ -187,7 +187,7 @@ function UI.RefreshResponse()
     if not s then f:Hide() return end
     if not windowActive(s) and not rp.forced then f:Hide() return end
     if rp.closed and not rp.forced then f:Hide() return end
-    f.title:SetText(string.format("Loot: %s  |cff8c919c%s|r", s.boss ~= "" and s.boss or "Drops", M.ModeLabel(s.mode)))
+    f.title:SetText(string.format("YCLC: %s  |cff8c919c%s|r", s.boss ~= "" and s.boss or "Drops", M.ModeLabel(s.mode)))
     local list = {}
     for idx, item in pairs(s.items) do list[#list + 1] = item end
     table.sort(list, function(a, b) return a.idx < b.idx end)
@@ -274,28 +274,68 @@ local ld = { rows = {}, itemRows = {}, picks = {}, sel = 1 }
 
 -- Keep the answer window (right) and the council window (left) from covering each other: shrink both to fit
 -- side by side. A window you dragged yourself stays where you put it until the next session.
-function UI.Layout()
-    local w, h = UIParent:GetWidth(), UIParent:GetHeight()
+local function pxRect(f)
+    local l, r = f:GetLeft(), f:GetRight()
+    local sc = f:GetEffectiveScale()
+    if type(l) ~= "number" or type(r) ~= "number" or type(sc) ~= "number" then return nil end
+    return l * sc, r * sc
+end
+
+function UI.Layout(again)
+    local w = UIParent:GetRight() or UIParent:GetWidth() or 1024
+    local h = UIParent:GetTop() or UIParent:GetHeight() or 768
     local resp, led = rp.frame, ld.frame
-    local sr = 1
     local respUp = resp and resp:IsShown()
+    local ledUp = led and led:IsShown()
+    local sr, sl = 1, 1
     if respUp then
-        sr = math.max(0.55, math.min(1, (h - 130) / resp:GetHeight(), (w * 0.45) / 540))
+        sr = math.max(0.5, math.min(1, (h - 130) / math.max(1, resp:GetHeight()), (w * 0.45) / 540))
         resp:SetScale(sr)
         if not resp.moved then
             resp:ClearAllPoints()
             resp:SetPoint("TOPRIGHT", UIParent, "TOPRIGHT", -20, -80)
         end
     end
-    if led and led:IsShown() then
+    if ledUp then
         local used = (respUp and not resp.moved) and (540 * sr + 20) or 0
-        local sl = math.max(0.55, math.min(1, (w - 40 - used - 20) / 820, (h - 130) / 540))
+        sl = math.max(0.5, math.min(1, (w - 40 - used - 20) / 820, (h - 130) / 540))
         led:SetScale(sl)
         if not led.moved then
             led:ClearAllPoints()
             led:SetPoint("TOPLEFT", UIParent, "TOPLEFT", 20, -80)
         end
     end
+    -- check what is really on screen and shrink the council window until the two no longer touch
+    if respUp and ledUp then
+        for _ = 1, 4 do
+            local ll, lr = pxRect(led)
+            local rl = pxRect(resp)
+            if not (ll and lr and rl) or lr <= rl - 8 then break end
+            local want = (rl - 8 - ll) / (lr - ll)
+            if want <= 0 then break end
+            sl = math.max(0.4, sl * want)
+            led:SetScale(sl)
+        end
+        local ll, lr = pxRect(led)
+        local rl = pxRect(resp)
+        if ll and lr and rl and lr > rl - 8 then
+            -- still no room: put the answer window under the council window's right edge instead of beside it
+            resp:SetScale(math.max(0.5, math.min(sr, 0.6)))
+        end
+    end
+    -- frame edges settle a moment after anchoring: check once more
+    if not again and C_Timer and C_Timer.After then C_Timer.After(0.1, function() UI.Layout(true) end) end
+end
+
+function UI.LayoutInfo()
+    local function line(n, f)
+        if not f then return n .. ": not built" end
+        local l, r = f:GetLeft(), f:GetRight()
+        return string.format("%s: shown=%s scale=%.2f left=%s right=%s moved=%s", n, tostring(f:IsShown()), f:GetScale(), tostring(l and math.floor(l)), tostring(r and math.floor(r)), tostring(f.moved))
+    end
+    ns.Print(string.format("screen %s x %s (UIParent scale %.2f)", tostring(UIParent:GetWidth()), tostring(UIParent:GetHeight()), UIParent:GetEffectiveScale()))
+    ns.Print(line("answer window", rp.frame))
+    ns.Print(line("council window", ld.frame))
 end
 
 local function check(parent)
@@ -497,7 +537,7 @@ function UI.RefreshLeader()
     if not ld.frame then buildLeader() end
     local f = ld.frame
     if not s or not (s.isLM or s.isCouncil) then f:Hide() return end
-    f.title:SetText(string.format("%s: %s  |cff8c919c%s%s|r", s.isLM and "Loot master" or "Loot council", s.boss ~= "" and s.boss or "Drops", M.ModeLabel(s.mode),
+    f.title:SetText(string.format("%s: %s  |cff8c919c%s%s|r", s.isLM and "YCLC loot master" or "YCLC", s.boss ~= "" and s.boss or "Drops", M.ModeLabel(s.mode),
         s.solo and ", solo test" or (s.test and ", test awards" or "")))
     local list = {}
     for _, item in pairs(s.items) do list[#list + 1] = item end
@@ -633,9 +673,9 @@ function UI.OfferLoot(items, where)
     if M.session and M.session.isLM then return end
     if not op.frame then buildOffer() end
     if where == "bags" then
-        op.frame.text:SetText("Loot Master: " .. #items .. " item(s) from your bags are waiting to be handed out. Send them to the raid? You will trade them to the winners.")
+        op.frame.text:SetText("YCLC: " .. #items .. " item(s) from your bags are waiting to be handed out. Send them to the raid? You will trade them to the winners.")
     else
-        op.frame.text:SetText("Loot Master: " .. #items .. " item(s) worth handing out in this corpse. Send them to the raid?")
+        op.frame.text:SetText("YCLC: " .. #items .. " item(s) worth handing out in this corpse. Send them to the raid?")
     end
     op.frame:Show()
 end

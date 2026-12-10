@@ -554,7 +554,7 @@ function M.Active() return M.session end
 -- items: { {link=, slot=}, ... }. opts: { boss =, test = true (live test: awards are tagged test), solo = true (nothing is sent) }
 function M.Start(items, opts)
     opts = opts or {}
-    if not M.On() then ns.Print("Loot Master is switched off (Addons page).") return false end
+    if not M.On() then ns.Print("YCLC is switched off (Addons page).") return false end
     if not M.CanRun() then ns.Print("Only guild ranks 0 and 1, the raid leader, an assistant or the master looter can start a loot session.") return false end
     if M.session and M.session.isLM and not opts.replace then ns.Print("A loot session is already running. End it first (/yrt loot end).") return false end
     items = items or {}
@@ -975,7 +975,7 @@ end
 function M.AwardDE(idx)
     local name = cfg().de
     local key, shown = keyOf(name or "")
-    if not key then ns.Print("Set the disenchanter's name first (Loot Master page, Session tab).") return false end
+    if not key then ns.Print("Set the disenchanter's name first (YCLC page, Session tab).") return false end
     return M.Award(idx, key, shown, "Disenchant")
 end
 
@@ -1365,7 +1365,7 @@ end
 
 -- Solo test: a pretend raid on one character. Nothing is sent and the awards are not saved.
 function M.TestSolo(mode)
-    if not M.On() then ns.Print("Loot Master is switched off (Addons page).") return false end
+    if not M.On() then ns.Print("YCLC is switched off (Addons page).") return false end
     if M.session then M.End() end
     if mode == "council" or mode == "rolls" then
         local old = cfg().mode
@@ -1432,7 +1432,7 @@ if C_Timer and C_Timer.NewTicker then C_Timer.NewTicker(900, function() M.Sync()
 
 function M.Status()
     local s = M.session
-    ns.Print("Loot Master: " .. (M.On() and "on" or "off") .. ", mode " .. M.ModeLabel() .. " (setting: " .. tostring(cfg().mode) .. "), raid size " .. M.RaidSize() .. ".")
+    ns.Print("YCLC: " .. (M.On() and "on" or "off") .. ", mode " .. M.ModeLabel() .. " (setting: " .. tostring(cfg().mode) .. "), raid size " .. M.RaidSize() .. ".")
     local n = 0
     for _ in pairs(cfg().council) do n = n + 1 end
     ns.Print("Council: " .. n .. " member(s). History: " .. #hist() .. " entries. " .. (s and ("Session " .. s.id .. " by " .. s.lm .. ".") or "No session."))
@@ -1456,7 +1456,7 @@ function M.Slash(rest)
         local n = M.AddPending(arg)
         ns.Print(n .. " item(s) added. " .. #M.pending .. " waiting. /yrt loot start sends them.")
     elseif cmd == "bags" then
-        if not M.Config().bags then ns.Print("Turn on \"Hand out items from my bags\" first (Loot Master page, Session tab).") else
+        if not M.Config().bags then ns.Print("Turn on \"Hand out items from my bags\" first (YCLC page, Session tab).") else
             ns.Print(M.AddFromBags() .. " item(s) from your bags added. " .. #M.pending .. " waiting.") end
     elseif cmd == "clear" then M.ClearPending() ns.Print("Cleared the waiting items.")
     elseif cmd == "end" then if not M.End() then ns.Print("No loot session.") end
@@ -1479,6 +1479,7 @@ function M.Slash(rest)
             ns.Print("Council: " .. (#names > 0 and table.concat(names, ", ") or "nobody yet") .. ". /yrt loot council add|remove Name")
         end
     elseif cmd == "status" then M.Status()
+    elseif cmd == "layout" then if ns.LMUI and ns.LMUI.LayoutInfo then ns.LMUI.LayoutInfo() end
     elseif cmd == "history" then ns.ShowUI("lootmaster") if ns.LootMasterTab then ns.LootMasterTab("history") end
     else
         ns.Print("Loot Master: /yrt loot [open|test [council|rolls|live]|start [test]|add [links]|bags|clear|end|fake [n]|mode auto|council|rolls|council add|remove Name|sync|purge|status|history]")
@@ -1496,7 +1497,7 @@ end
 
 ns.Sideload.Register({
     key = "lootmaster",
-    name = "Loot Master",
+    name = "YCLC: Yessir Corrupt Loot Council",
     notes = "Loot council (20 and 40-man) or rolls (10-man) for raid loot: raiders answer in a window, the council votes, awards go through master loot and are saved in a loot history by day that guild ranks 0 and 1 share.",
     credit = "Inspired by RCLootCouncil and Gargul.",
     default = true,

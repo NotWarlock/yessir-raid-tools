@@ -515,6 +515,6 @@ function ns.RefreshLootMaster()
     elseif lp.tab == "gear" then refreshGear() end
 end
 
-ns.RegisterPage({ key = "lootmaster", label = "Loot Master", title = "Loot Master",
+ns.RegisterPage({ key = "lootmaster", label = "YCLC", title = "YCLC: Yessir Corrupt Loot Council",
     sub = "Loot council or rolls for raid loot, with a loot history by day shared by ranks 0 and 1.", order = 87,
     build = build, refresh = function() ns.RefreshLootMaster() end })
