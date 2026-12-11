@@ -281,6 +281,19 @@ local function benchList()
     ns.Print("Not placed: " .. table.concat(names, ", "))
 end
 
+-- /yclc: the Yessir Corrupt Loot Council. Same commands as /yrt loot.
+function ns.YCLCCommand(rest)
+    rest = rest or ""
+    local a = string.lower(string.match(rest, "^(%S*)") or "")
+    if a == "" then
+        if ns.IsLeadershipRank and ns.IsLeadershipRank() then ns.ShowUI("lootmaster") else ns.LMUI.ShowResponse() end
+    elseif a == "respond" or a == "answer" then ns.LMUI.ShowResponse()
+    elseif a == "council" and (string.match(rest, "^%S*%s*(.*)$") or "") == "" then ns.LMUI.ShowLeader()
+    else ns.LM.Slash(rest) end
+end
+SLASH_YCLC1 = "/yclc"
+SlashCmdList["YCLC"] = function(msg) ns.YCLCCommand(msg) end
+
 SLASH_YESSIRRAIDTOOLS1 = "/yrt"
 SLASH_YESSIRRAIDTOOLS2 = "/yessir"
 SlashCmdList["YESSIRRAIDTOOLS"] = function(msg)
@@ -367,10 +380,7 @@ SlashCmdList["YESSIRRAIDTOOLS"] = function(msg)
             end
         else ns.ShowUI("specs") end
     elseif cmd == "loot" or cmd == "lootmaster" or cmd == "lm" then
-        local a = string.lower(string.match(rest, "^(%S*)") or "")
-        if a == "respond" or a == "answer" then ns.LMUI.ShowResponse()
-        elseif a == "council" and (string.match(rest, "^%S*%s*(.*)$") or "") == "" then ns.LMUI.ShowLeader()
-        else ns.LM.Slash(rest) end
+        ns.YCLCCommand(rest)
     elseif cmd == "attune" or cmd == "attunes" or cmd == "attunements" then
         local a = string.lower(string.match(rest, "^(%S*)") or "")
         if a == "ask" then ns.Attunes.AskGuild()

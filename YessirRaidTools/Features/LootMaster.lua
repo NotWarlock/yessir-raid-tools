@@ -556,7 +556,7 @@ function M.Start(items, opts)
     opts = opts or {}
     if not M.On() then ns.Print("YCLC is switched off (Addons page).") return false end
     if not M.CanRun() then ns.Print("Only guild ranks 0 and 1, the raid leader, an assistant or the master looter can start a loot session.") return false end
-    if M.session and M.session.isLM and not opts.replace then ns.Print("A loot session is already running. End it first (/yrt loot end).") return false end
+    if M.session and M.session.isLM and not opts.replace then ns.Print("A loot session is already running. End it first (/yclc end).") return false end
     items = items or {}
     local list, byIdx = {}, {}
     for _, it in ipairs(items) do
@@ -566,7 +566,7 @@ function M.Start(items, opts)
             byIdx[idx] = { idx = idx, link = it.link, slot = it.slot, state = "queued" }
         end
     end
-    if #list == 0 then ns.Print("There are no items to send. Open a corpse as master looter, or add items with /yrt loot add [item link].") return false end
+    if #list == 0 then ns.Print("There are no items to send. Open a corpse as master looter, or add items with /yclc add [item link].") return false end
     local mode = M.Mode()
     local myK, myN = me()
     myK = myK or "me"
@@ -972,11 +972,25 @@ function M.AwardCandidate(idx, key)
 end
 
 -- gives the item to the configured disenchanter / guild bank character
+-- Several names can be listed, separated by commas. The first one who is in the group right now gets it
+-- (so an alt that is not logged in is skipped); if none of them is in the group, the first name is used.
 function M.AwardDE(idx)
-    local name = cfg().de
-    local key, shown = keyOf(name or "")
-    if not key then ns.Print("Set the disenchanter's name first (YCLC page, Session tab).") return false end
-    return M.Award(idx, key, shown, "Disenchant")
+    local first, pick
+    local inGroup = {}
+    for _, c in ipairs(ns.ReadGroup and ns.ReadGroup() or {}) do
+        local k = keyOf(c.name)
+        if k then inGroup[k] = true end
+    end
+    for part in string.gmatch((cfg().de or "") .. ",", "([^,;]*)[,;]") do
+        local key, shown = keyOf((string.gsub(string.gsub(part, "^%s+", ""), "%s+$", "")))
+        if key and key ~= "" then
+            if not first then first = { key, shown } end
+            if inGroup[key] and not pick then pick = { key, shown } end
+        end
+    end
+    pick = pick or first
+    if not pick then ns.Print("Set the disenchanter's name first (YCLC page, Session tab).") return false end
+    return M.Award(idx, pick[1], pick[2], "Disenchant")
 end
 
 function M.Extend(sec)
@@ -1105,7 +1119,7 @@ function M.OnLootClosed()
     if s then for _, it in pairs(s.items) do it.slot = nil end end
 end
 
--- items typed in with /yrt loot add [link] ...
+-- items typed in with /yclc add [link] ...
 function M.AddPending(text)
     local n = 0
     for link in string.gmatch(tostring(text or ""), "(|c%x+|Hitem:.-|h%[.-%]|h|r)") do
@@ -1323,7 +1337,7 @@ end
 -- fake raiders answer the current items (council) or are ready to roll (rolls); local only
 function M.FakeRaiders(n)
     local s = M.session
-    if not s or not s.isLM then ns.Print("Start a session first (/yrt loot test, or /yrt loot start).") return false end
+    if not s or not s.isLM then ns.Print("Start a session first (/yclc test, or /yclc start).") return false end
     n = math.max(1, math.min(tonumber(n) or 5, #FAKES))
     s.fakes = s.fakes or {}
     local picked = {}
@@ -1454,7 +1468,7 @@ function M.Slash(rest)
         M.Start(items, { test = test })
     elseif cmd == "add" then
         local n = M.AddPending(arg)
-        ns.Print(n .. " item(s) added. " .. #M.pending .. " waiting. /yrt loot start sends them.")
+        ns.Print(n .. " item(s) added. " .. #M.pending .. " waiting. /yclc start sends them.")
     elseif cmd == "bags" then
         if not M.Config().bags then ns.Print("Turn on \"Hand out items from my bags\" first (YCLC page, Session tab).") else
             ns.Print(M.AddFromBags() .. " item(s) from your bags added. " .. #M.pending .. " waiting.") end
@@ -1467,7 +1481,7 @@ function M.Slash(rest)
     elseif cmd == "mode" then
         local m = string.lower(arg or "")
         if m == "auto" or m == "council" or m == "rolls" then M.SetMode(m) ns.Print("Mode: " .. m .. " (now " .. M.ModeLabel() .. ").")
-        else ns.Print("Mode is " .. tostring(cfg().mode) .. ". Use /yrt loot mode auto|council|rolls.") end
+        else ns.Print("Mode is " .. tostring(cfg().mode) .. ". Use /yclc mode auto|council|rolls.") end
     elseif cmd == "council" then
         local what, name = string.match(arg or "", "^(%S*)%s*(.*)$")
         what = string.lower(what or "")
@@ -1476,13 +1490,13 @@ function M.Slash(rest)
         else
             local names = {}
             for _, c in ipairs(M.CouncilList()) do names[#names + 1] = c.name end
-            ns.Print("Council: " .. (#names > 0 and table.concat(names, ", ") or "nobody yet") .. ". /yrt loot council add|remove Name")
+            ns.Print("Council: " .. (#names > 0 and table.concat(names, ", ") or "nobody yet") .. ". /yclc council add|remove Name")
         end
     elseif cmd == "status" then M.Status()
     elseif cmd == "layout" then if ns.LMUI and ns.LMUI.LayoutInfo then ns.LMUI.LayoutInfo() end
     elseif cmd == "history" then ns.ShowUI("lootmaster") if ns.LootMasterTab then ns.LootMasterTab("history") end
     else
-        ns.Print("Loot Master: /yrt loot [open|test [council|rolls|live]|start [test]|add [links]|bags|clear|end|fake [n]|mode auto|council|rolls|council add|remove Name|sync|purge|status|history]")
+        ns.Print("YCLC: /yclc [open|test [council|rolls|live]|start [test]|add [links]|bags|clear|end|fake [n]|mode auto|council|rolls|council add|remove Name|sync|purge|status|history]")
     end
 end
 

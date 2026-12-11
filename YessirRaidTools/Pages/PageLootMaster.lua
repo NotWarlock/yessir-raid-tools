@@ -72,10 +72,14 @@ local function buildSession(pane)
 
     local deLbl = W.Text(pane, 12, C.text)
     deLbl:SetPoint("TOPLEFT", 0, -392)
-    deLbl:SetText("Disenchanter / bank character (for the Disenchant button)")
-    lp.de = W.Input(pane, 240)
+    deLbl:SetText("Disenchanter characters (separate with commas)")
+    lp.de = W.Input(pane, 340)
     lp.de:SetPoint("TOPLEFT", 0, -410)
-    lp.de.edit:SetMaxLetters(40)
+    lp.de.edit:SetMaxLetters(120)
+    local deHint = W.Text(pane, 10, C.dim)
+    deHint:SetPoint("TOPLEFT", 0, -442)
+    deHint:SetWidth(380)
+    deHint:SetText("The Disenchant button gives the item to the first one on this list who is in the raid.")
     lp.de.edit:SetScript("OnEditFocusLost", function(self)
         M.Config().de = self:GetText() or ""
     end)
@@ -113,7 +117,7 @@ local function buildSession(pane)
     lp.how = W.Text(pane, 11, C.dim)
     lp.how:SetPoint("TOPLEFT", x, -198)
     lp.how:SetWidth(PAGE_W - x - 4)
-    lp.how:SetText("Open a corpse as master looter and press Send items to raid, or add items by hand: type /yrt loot add and shift-click the items into the chat line, then /yrt loot start.\n\nThe winner gets the item through master loot while the corpse is open. Items in your bags are traded: the trade opens and the item is placed for you. Every award goes into the History tab.")
+    lp.how:SetText("Open a corpse as master looter and press Send items to raid, or add items by hand: type /yclc add and shift-click the items into the chat line, then /yclc start.\n\nThe winner gets the item through master loot while the corpse is open. Items in your bags are traded: the trade opens and the item is placed for you. Every award goes into the History tab.")
 end
 
 local function refreshSession()
@@ -484,8 +488,8 @@ local function buildTest(pane)
         "|cffffd24aSolo test|r  One character, nothing is sent. Three sample items, six fake raiders answer or roll, and you are the loot master, a council member and a raider at once: answer in the first window, vote and award in the second. Awards show in History marked as test and are not saved.\n\n" ..
         "|cffffd24aLive test|r  Needs a group (you plus another account or a friend). Sends the sample items to the group for real: the other player gets the answer window, you get the council window. Awards are saved and shared with the other leaders, but tagged [test] and removable with Remove test awards.\n\n" ..
         "|cffffd24aWith two accounts|r  1) Put both in a group, both with this addon. 2) Council tab: tick the other account. 3) On the first account press Live test. 4) Answer on the second account, vote on both, award on the first. 5) Check History on both leader accounts, then try Undo. If both are guild rank 0 or 1 the history syncs; otherwise only the person who awarded sees it.\n\n" ..
-        "|cffffd24aReal loot|r  Set the loot method to Master Looter, open a corpse, press Send items to raid in the popup. Or add items by hand: /yrt loot add [item link], then /yrt loot start.\n\n" ..
-        "|cffffd24aCommands|r  /yrt loot test, /yrt loot test rolls, /yrt loot test live, /yrt loot fake, /yrt loot mode auto|council|rolls, /yrt loot council add|remove Name, /yrt loot sync, /yrt loot purge, /yrt loot status")
+        "|cffffd24aReal loot|r  Set the loot method to Master Looter, open a corpse, press Send items to raid in the popup. Or add items by hand: /yclc add [item link], then /yclc start.\n\n" ..
+        "|cffffd24aCommands|r  /yclc test, /yclc test rolls, /yclc test live, /yclc fake, /yclc mode auto|council|rolls, /yclc council add|remove Name, /yclc sync, /yclc purge, /yclc status")
 end
 
 -- ------------------------------------------------------------------ page
