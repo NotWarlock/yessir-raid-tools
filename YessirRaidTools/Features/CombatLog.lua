@@ -120,7 +120,11 @@ function ns.WantLogging()
     local db = ns.db
     if not db then return false end
     local inInstance, instanceType = IsInInstance()
-    local name = GetInstanceInfo and select(1, GetInstanceInfo()) or nil
+    local name, infoType = nil, nil
+    if GetInstanceInfo then name, infoType = GetInstanceInfo() end
+    -- IsInInstance can lag behind GetInstanceInfo right after a loading screen: trust either one
+    if not inInstance and (infoType == "raid" or infoType == "party") then inInstance, instanceType = true, infoType end
+    if inInstance and (instanceType == nil or instanceType == "none") and infoType then instanceType = infoType end
     if not inInstance then return false, name, instanceType end
     if instanceType == "raid" and db.logRaids then return true, name, instanceType end
     if instanceType == "party" and db.logDungeons then return true, name, instanceType end
@@ -140,7 +144,7 @@ function ns.UpdateCombatLog()
             refresh()
             return                                    -- flipped by hand in this instance: leave it
         end
-        if not readLogging() then
+        if known ~= true and wanted ~= true then
             db.startedByUs = true
             setLogging(true, db.logNotify and ("Combat log |cff40d973ON|r" .. where .. ".") or nil)
         end

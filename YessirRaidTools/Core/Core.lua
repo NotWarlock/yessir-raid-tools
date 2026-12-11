@@ -189,13 +189,23 @@ end
 
 local function overlayRules() if ns.UpdateOverlayVisibility then ns.UpdateOverlayVisibility() end end
 
-function handlers.PLAYER_ENTERING_WORLD()
+-- Instance info is not always settled the moment a loading screen ends, so the combat log rules are checked again a
+-- little later (they only act when the log is in the wrong state, so the extra checks do nothing when it is right).
+local function logChecks()
     ns.UpdateCombatLog()
+    if C_Timer and C_Timer.After then
+        C_Timer.After(2, function() ns.UpdateCombatLog() end)
+        C_Timer.After(7, function() ns.UpdateCombatLog() end)
+    end
+end
+
+function handlers.PLAYER_ENTERING_WORLD()
+    logChecks()
     overlayRules()
 end
 
 function handlers.ZONE_CHANGED_NEW_AREA()
-    ns.UpdateCombatLog()
+    logChecks()
     overlayRules()
 end
 
