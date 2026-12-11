@@ -8,6 +8,8 @@ New YCLC: Yessir Corrupt Loot Council (Addons page, on by default): loot council
 
 break picture Media/break1.tga removed; break2 to break5 renamed break1 to break4.
 
+Attunement reminder banner: cleaner layout (Dismiss no longer overlaps, objectives listed one per line), and a way to send yourself the reminder any time.
+
 ## v1.6.0
 
 New Leadership page, Attunements: see how far each guild member has got on the Onyxia and Molten Core attunements, and send a reminder banner to anyone who is behind.
