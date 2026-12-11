@@ -45,11 +45,21 @@ local function tip(frame, link)
     frame:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
 end
 
+-- Windows overlap cleanly only when each sits in its own frame strata: inside one strata the parts of two windows
+-- (their buttons, rows and text) interleave. The window in front gets FULLSCREEN, the others DIALOG.
+local windows = {}
+local function front(f)
+    for _, w in ipairs(windows) do w:SetFrameStrata("DIALOG") end
+    f:SetFrameStrata("FULLSCREEN")
+end
+UI.Front = front
+
 local function movable(f)
+    windows[#windows + 1] = f
     f:SetMovable(true)
     f:EnableMouse(true)
     f:RegisterForDrag("LeftButton")
-    f:SetScript("OnMouseDown", function(self) self:Raise() end)      -- the window you click is the one on top
+    f:SetScript("OnMouseDown", function(self) front(self) end)      -- the window you click is the one on top
     f:SetScript("OnDragStart", function(self) self:StartMoving() self.moved = true end)
     f:SetScript("OnDragStop", function(self) self:StopMovingOrSizing() end)
     f:SetClampedToScreen(true)
@@ -270,7 +280,7 @@ function UI.RefreshResponse()
     local fresh = (not f:IsShown()) or rp.laidH ~= y
     rp.laidH = y
     f:Show()
-    if fresh then UI.Layout() end
+    if fresh then UI.Layout() front(f) end
 end
 
 -- ------------------------------------------------------------------ leader window (loot master and council)
@@ -551,7 +561,7 @@ function UI.RefreshLeader()
     for i = #list + 1, #ld.itemRows do ld.itemRows[i]:Hide() end
 
     local item = s.items[ld.sel]
-    if not item then local fresh = not f:IsShown() f:Show() if fresh then UI.Layout() end return end
+    if not item then local fresh = not f:IsShown() f:Show() if fresh then UI.Layout() front(f) end return end
     f.iconFrame.link = item.link
     f.icon:SetTexture(iconOf(item.link))
     f.itemName:SetText(item.link)
@@ -641,7 +651,7 @@ function UI.RefreshLeader()
         or "You are on the loot council: vote with the Vote button. The loot master awards the item.")
     local fresh = not f:IsShown()
     f:Show()
-    if fresh then UI.Layout() end
+    if fresh then UI.Layout() front(f) end
 end
 
 -- ------------------------------------------------------------------ offer popup (master looter opened a corpse)
