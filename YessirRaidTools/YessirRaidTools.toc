@@ -33,6 +33,7 @@ Features\Maps.lua
 Features\Invites.lua
 Features\CombatLog.lua
 Core\Widgets.lua
+Core\Fonts.lua
 Features\LootMasterUI.lua
 Core\UI.lua
 Pages\PageInvites.lua

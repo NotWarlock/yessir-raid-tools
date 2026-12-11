@@ -80,9 +80,14 @@ function W.Rect(parent, layer, color)
     return t
 end
 
+-- every font string and edit box made here is remembered (weakly), so the font can be changed live (Core\\Fonts.lua)
+local tracked = setmetatable({}, { __mode = "k" })
+W.tracked = tracked
+
 function W.Text(parent, size, color, flags)
     local fs = parent:CreateFontString(nil, "OVERLAY")
     fs:SetFont(W.FONT, size or 12, flags or "")
+    tracked[fs] = { size = size or 12, flags = flags or "" }
     local c = color or C.text
     fs:SetTextColor(c[1], c[2], c[3], c[4] or 1)
     fs:SetJustifyH("LEFT")
@@ -93,6 +98,7 @@ end
 function W.Heading(parent, size, color, flags)
     local fs = W.Text(parent, size, color, flags)
     if W.HEAD_FONT then pcall(fs.SetFont, fs, W.HEAD_FONT, size or 16, flags or "") end
+    tracked[fs].head = true
     return fs
 end
 
@@ -393,6 +399,7 @@ function W.Input(parent, width, numeric)
     eb:SetPoint("TOPLEFT", 8, -2)
     eb:SetPoint("BOTTOMRIGHT", -8, 2)
     eb:SetFont(W.FONT, 12, "")
+    tracked[eb] = { size = 12, flags = "" }
     eb:SetTextColor(C.text[1], C.text[2], C.text[3], 1)
     eb:SetAutoFocus(false)
     if numeric then eb:SetNumeric(true) end
@@ -420,6 +427,7 @@ function W.ScrollEdit(parent, width, height)
     eb:SetMultiLine(true)
     eb:SetAutoFocus(false)
     eb:SetFont(W.FONT, 12, "")
+    tracked[eb] = { size = 12, flags = "" }
     eb:SetTextColor(C.text[1], C.text[2], C.text[3], 1)
     eb:SetWidth(width - 36)
     eb:SetHeight(height)

@@ -574,9 +574,9 @@ local function buildSettings(page)
     reset:SetPoint("TOPLEFT", 14, -558)
 
     -- appearance
-    local look = W.Card(set.areas.look.content, "Appearance", CW, 196)
+    local look = W.Card(set.areas.look.content, "Appearance", CW, 380)
     look:SetPoint("TOPLEFT", 0, 0)
-    set.areas.look:SetContentHeight(208)
+    set.areas.look:SetContentHeight(392)
     set.swatches = W.Swatches(look, inner,
         function() return ns.db and ns.db.accent or "rust" end,
         function(k) if ns.db then ns.db.accent = k end end)
@@ -595,6 +595,41 @@ local function buildSettings(page)
         set.scale:Refresh()
     end)
     rs:SetPoint("TOPLEFT", 14, -150)
+
+    -- font
+    local fl = W.Text(look, 12, C.text)
+    fl:SetPoint("TOPLEFT", 14, -204)
+    fl:SetText("Font")
+    set.font = W.Dropdown(look, 320, function() return ns.Fonts and ns.Fonts.Label() or "" end, function()
+        local items = {}
+        for _, f in ipairs(ns.Fonts and ns.Fonts.List() or {}) do items[#items + 1] = { key = f.key, label = f.label } end
+        return { items = items, onPick = function(it)
+            ns.Fonts.Pick(it.key)
+            set.font:Refresh()
+            if set.fontPath then set.fontPath.edit:SetText("") end
+        end }
+    end)
+    set.font:SetPoint("TOPLEFT", 14, -224)
+    set.fontTitles = W.Toggle(look, "Use it for titles too", "Off keeps the fancy Morpheus font on page titles and the logo.", inner,
+        function() return ns.Fonts and ns.Fonts.TitlesToo() end, function(v) if ns.Fonts then ns.Fonts.SetTitlesToo(v) end end)
+    set.fontTitles:SetPoint("TOPLEFT", 14, -262)
+    local cl = W.Text(look, 12, C.text)
+    cl:SetPoint("TOPLEFT", 14, -314)
+    cl:SetText("Custom font file (optional)")
+    set.fontPath = W.Input(look, 420)
+    set.fontPath:SetPoint("TOPLEFT", 14, -334)
+    set.fontPath.edit:SetMaxLetters(200)
+    set.fontPath.edit:SetScript("OnEnterPressed", function(self)
+        self:ClearFocus()
+        if ns.Fonts then ns.Fonts.SetCustom(self:GetText()) set.font:Refresh() end
+    end)
+    set.fontPath.edit:SetScript("OnEditFocusLost", function(self)
+        if ns.Fonts and self:GetText() ~= ns.Fonts.CustomPath() then ns.Fonts.SetCustom(self:GetText()) set.font:Refresh() end
+    end)
+    local ch = W.Text(look, 10, C.dim)
+    ch:SetPoint("LEFT", set.fontPath, "RIGHT", 10, 0)
+    ch:SetWidth(inner - 440)
+    ch:SetText("Press Enter. e.g. Interface\\AddOns\\MyFonts\\Roboto.ttf")
 
     showTab((ns.db and ns.db.settingsTab) or "log")
 end
@@ -616,6 +651,7 @@ function ns.RefreshSettings()
     for _, row in pairs(set.ruleRows) do row.accept:Refresh() row.open:Refresh() row.pin:Refresh() end
     set.swatches:Refresh()
     set.scale:Refresh()
+    if set.font then set.font:Refresh() set.fontTitles:Refresh() set.fontPath.edit:SetText(ns.Fonts and ns.Fonts.CustomPath() or "") end
 end
 
 ns.RegisterPage({ key = "plan",     label = "Plan",     title = "Raid plan",     sub = "Browse the imported plan and arrange your raid groups.", order = 10, build = buildPlan,     refresh = refreshPlan })
@@ -772,7 +808,7 @@ local function createFrame()
 
     local ver = W.Text(f, 10, C.dim)
     ver:SetPoint("BOTTOMLEFT", 18, 34)
-    ver:SetText("v" .. tostring(ns.version or "1.7.0"))
+    ver:SetText("v" .. tostring(ns.version or "1.7.0") .. " test-font-1")
     local cmds = W.Text(f, 10, C.dim)
     cmds:SetPoint("BOTTOMLEFT", 18, 18)
     cmds:SetText("/yrt   /yessir")

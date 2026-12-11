@@ -95,6 +95,7 @@ function ns.NoteRule(tier)
         if db.noteStrata == "MEDIUM" then db.noteStrata = "BACKGROUND" end
         db.noteStrataV = 2
     end
+    if ns.Fonts then ns.Fonts.Apply() end
     ns.EnsureNoteRules()
     return (ns.db and ns.db.noteRules and ns.db.noteRules[tier]) or { accept = false, open = false, pin = false }
 end

@@ -7,3 +7,8 @@ sound and pulses the image over the screen. Switch it on or off on the Addons pa
 67 clip (67_01.tga to 67_24.tga and 67.ogg, shown by Flash67 in Features/Meme.lua)
 A 3 second excerpt (10s to 13s) of the "67 kid" meme video, https://www.youtube.com/watch?v=XEFZ30Cvdnc, cut into stills and audio.
 The clip belongs to its original creators and is used here only as a joke for a guild addon.
+
+Fonts (Media/Fonts, chosen in Settings > Appearance)
+Liberation Sans (LiberationSans-Regular.ttf), SIL Open Font License 1.1, Red Hat / Liberation fonts project.
+Poppins (Poppins-Regular.ttf), SIL Open Font License 1.1, Indian Type Foundry.
+DejaVu Sans Mono (DejaVuSansMono.ttf), Bitstream Vera / DejaVu free license, DejaVu fonts project.
