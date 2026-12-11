@@ -49,6 +49,7 @@ local function movable(f)
     f:SetMovable(true)
     f:EnableMouse(true)
     f:RegisterForDrag("LeftButton")
+    f:SetScript("OnMouseDown", function(self) self:Raise() end)      -- the window you click is the one on top
     f:SetScript("OnDragStart", function(self) self:StartMoving() self.moved = true end)
     f:SetScript("OnDragStop", function(self) self:StopMovingOrSizing() end)
     f:SetClampedToScreen(true)
@@ -265,8 +266,11 @@ function UI.RefreshResponse()
     f:SetHeight(y + 40)
     f.close:ClearAllPoints()
     f.close:SetPoint("TOPRIGHT", f, "TOPLEFT", 528, -(y + 6))
+    -- arrange the windows only when this one appears or changes height, never on every refresh
+    local fresh = (not f:IsShown()) or rp.laidH ~= y
+    rp.laidH = y
     f:Show()
-    UI.Layout()
+    if fresh then UI.Layout() end
 end
 
 -- ------------------------------------------------------------------ leader window (loot master and council)
@@ -285,28 +289,26 @@ function UI.Layout(again)
     local w = UIParent:GetRight() or UIParent:GetWidth() or 1024
     local h = UIParent:GetTop() or UIParent:GetHeight() or 768
     local resp, led = rp.frame, ld.frame
-    local respUp = resp and resp:IsShown()
-    local ledUp = led and led:IsShown()
-    local sr, sl = 1, 1
-    if respUp then
+    -- a window you dragged is never moved or resized again until the next session
+    local respAuto = resp and resp:IsShown() and not resp.moved
+    local ledAuto = led and led:IsShown() and not led.moved
+    local sr = respAuto and 1 or (resp and resp:GetScale()) or 1
+    if respAuto then
         sr = math.max(0.5, math.min(1, (h - 130) / math.max(1, resp:GetHeight()), (w * 0.45) / 540))
         resp:SetScale(sr)
-        if not resp.moved then
-            resp:ClearAllPoints()
-            resp:SetPoint("TOPRIGHT", UIParent, "TOPRIGHT", -20, -80)
-        end
+        resp:ClearAllPoints()
+        resp:SetPoint("TOPRIGHT", UIParent, "TOPRIGHT", -20, -80)
     end
-    if ledUp then
-        local used = (respUp and not resp.moved) and (540 * sr + 20) or 0
+    local sl = 1
+    if ledAuto then
+        local used = respAuto and (540 * sr + 20) or 0
         sl = math.max(0.5, math.min(1, (w - 40 - used - 20) / 820, (h - 130) / 540))
         led:SetScale(sl)
-        if not led.moved then
-            led:ClearAllPoints()
-            led:SetPoint("TOPLEFT", UIParent, "TOPLEFT", 20, -80)
-        end
+        led:ClearAllPoints()
+        led:SetPoint("TOPLEFT", UIParent, "TOPLEFT", 20, -80)
     end
-    -- check what is really on screen and shrink the council window until the two no longer touch
-    if respUp and ledUp then
+    -- both placed by me: check what is really on screen and shrink the council window until they no longer touch
+    if respAuto and ledAuto then
         for _ = 1, 4 do
             local ll, lr = pxRect(led)
             local rl = pxRect(resp)
@@ -316,15 +318,9 @@ function UI.Layout(again)
             sl = math.max(0.4, sl * want)
             led:SetScale(sl)
         end
-        local ll, lr = pxRect(led)
-        local rl = pxRect(resp)
-        if ll and lr and rl and lr > rl - 8 then
-            -- still no room: put the answer window under the council window's right edge instead of beside it
-            resp:SetScale(math.max(0.5, math.min(sr, 0.6)))
-        end
+        -- edges can settle a moment after anchoring: check once more
+        if not again and C_Timer and C_Timer.After then C_Timer.After(0.1, function() UI.Layout(true) end) end
     end
-    -- frame edges settle a moment after anchoring: check once more
-    if not again and C_Timer and C_Timer.After then C_Timer.After(0.1, function() UI.Layout(true) end) end
 end
 
 function UI.LayoutInfo()
@@ -555,7 +551,7 @@ function UI.RefreshLeader()
     for i = #list + 1, #ld.itemRows do ld.itemRows[i]:Hide() end
 
     local item = s.items[ld.sel]
-    if not item then f:Show() UI.Layout() return end
+    if not item then local fresh = not f:IsShown() f:Show() if fresh then UI.Layout() end return end
     f.iconFrame.link = item.link
     f.icon:SetTexture(iconOf(item.link))
     f.itemName:SetText(item.link)
@@ -643,8 +639,9 @@ function UI.RefreshLeader()
     f.bReopen.text:SetText("Restart timer")
     f.msg:SetText(lm and "Awards go through master loot when this corpse is open and you are the master looter; otherwise trade the item to the winner. Every award is saved in the history."
         or "You are on the loot council: vote with the Vote button. The loot master awards the item.")
+    local fresh = not f:IsShown()
     f:Show()
-    UI.Layout()
+    if fresh then UI.Layout() end
 end
 
 -- ------------------------------------------------------------------ offer popup (master looter opened a corpse)
