@@ -2,13 +2,19 @@
 
 Newest first. Versions 0.5.7 and earlier were the first public builds.
 
-## Unreleased
+## v1.7.0
 
-New YCLC: Yessir Corrupt Loot Council (Addons page, on by default): loot council for 20 and 40-man raids, rolls for 10-mans, set by raid size. Raiders answer in a window with a note per item, the council votes, and awards go through master loot. A roll-off can roll for picked raiders in raid chat, and items from your bags can be handed out by trade. The loot history is kept per day, searchable, and shared between guild ranks 0 and 1.
+New YCLC: Yessir Corrupt Loot Council (Addons page, on by default): loot council for 20 and 40-man raids, rolls for 10-mans, set by raid size. Raiders answer in a window with a note per item, the council votes, and awards go through master loot. A roll-off can roll for picked raiders in raid chat, and items from your bags can be handed out by trade. The loot history is kept per day, searchable, and shared between guild ranks 0 and 1. More than one disenchanter can be listed. Commands start with /yclc.
 
-break picture Media/break1.tga removed; break2 to break5 renamed break1 to break4.
+Raid Groups: new live raid view. Click a player, then another player to swap or a group to move them.
+
+Battle res tracker: Rebirth now counts its full 30 minute cooldown, and casts are matched to the right druid.
+
+Raids are now fully silent: deaths in a raid group or during a boss fight are no longer announced to the guild, and none are sent when the fight ends.
 
 Attunement reminder banner: cleaner layout (Dismiss no longer overlaps, objectives listed one per line), and a way to send yourself the reminder any time.
+
+Fixes: names shown as first name or first and last name are now treated as the same player.
 
 ## v1.6.0
 
