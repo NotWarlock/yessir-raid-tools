@@ -156,14 +156,15 @@ function ns.ApplyGroups(idx)
 end
 
 -- targets: { [lowercase name] = subgroup }. Moves players one step at a time until the raid matches.
-function ns.ApplyTargets(targets)
-    if inCombat() then ns.Print("You are in combat. Try again after the fight.") return end
+function ns.ApplyTargets(targets, silent)
+    local Print = silent and function() end or ns.Print
+    if inCombat() then Print("You are in combat. Try again after the fight.") return end
     if not IsInRaid() then
-        ns.Print("You are not in a raid group yet. Invite the players first (Invite missing), then Apply.")
+        Print("You are not in a raid group yet. Invite the players first (Invite missing), then Apply.")
         return
     end
     if not ns.CanManage() then
-        ns.Print("You need to be raid leader or assistant to move players between groups.")
+        Print("You need to be raid leader or assistant to move players between groups.")
         return
     end
     local setSub = SetRaidSubgroup or (C_PartyInfo and C_PartyInfo.SetRaidSubgroup)
@@ -179,14 +180,14 @@ function ns.ApplyTargets(targets)
         steps = steps + 1
         if steps > 120 or inCombat() then
             ticker:Cancel() applyTicker = nil
-            ns.Print("Stopped after " .. moved .. " move(s). Run Apply again to continue.")
+            Print("Stopped after " .. moved .. " move(s). Run Apply again to continue.")
             if ns.RefreshUI then ns.RefreshUI() end
             return
         end
         local mv = ns.NextMove(targets, ns.ReadGroup())
         if not mv then
             ticker:Cancel() applyTicker = nil
-            ns.Print("Raid groups match the plan (" .. moved .. " move(s)).")
+            Print("Raid groups match the plan (" .. moved .. " move(s)).")
             if ns.RefreshUI then ns.RefreshUI() end
             return
         end
@@ -195,7 +196,7 @@ function ns.ApplyTargets(targets)
         lastSig = sig
         if repeats >= 4 then
             ticker:Cancel() applyTicker = nil
-            ns.Print("The game is not applying group changes (blocked or lagging). Use 'Print moves' instead.")
+            Print("The game is not applying group changes (blocked or lagging). Use 'Print moves' instead.")
             return
         end
         if mv.kind == "set" then setSub(mv.index, mv.group) else swapSub(mv.a, mv.b) end
