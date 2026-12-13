@@ -236,14 +236,19 @@ function ns.GroupsEditSlot(g, member)
         return
     end
     if member and member.name == gp.pick then gp.pick = nil ns.RefreshGroups() return end
+    local pm = layout.members and layout.members[gp.pick]
+    local pname = (pm and pm.d) or gp.pick
     if member then
         G.SwapMembers(layout, gp.pick, member.name)
+        ns.Print("Layout \"" .. layout.name .. "\": " .. pname .. " and " .. (member.display or member.name) .. " swapped.")
     else
         local ok, why = G.MoveMember(layout, gp.pick, g)
         if not ok then ns.Print(why or "Could not move them.") return end
+        ns.Print("Layout \"" .. layout.name .. "\": " .. pname .. " moved to group " .. g .. ".")
     end
     gp.pick = nil
-    if G.IsAuto(layout) then G.AutoTick(true) end
+    if G.IsAuto(layout) then G.AutoTick(true)
+    else ns.Print("Only the saved layout changed. Press \"Apply to raid\" to move the real raid, or turn on \"Keep the raid arranged like this layout\".") end
     ns.RefreshGroups()
 end
 
