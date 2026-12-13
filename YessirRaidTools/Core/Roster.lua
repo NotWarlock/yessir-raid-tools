@@ -160,11 +160,12 @@ end
 
 -- /yrt groups move <name> <group>: the same call MRT makes, then checks what the game did; falls back to C_PartyInfo.
 function ns.GroupsMoveTest(arg)
-    local name, g = string.match(arg or "", "^(%S+)%s+(%d)$")
+    local name, g = string.match(arg or "", "^%s*(.-)%s+(%d)%s*$")
+    if name then name = string.gsub(name, "^[\"']+", ""); name = string.gsub(name, "[\"']+$", "") end
     g = tonumber(g)
     if not name or not g or g < 1 or g > 8 then ns.Print("Use: /yrt groups move <name> <group 1-8>") return end
     local target
-    for _, c in ipairs(ns.ReadGroup()) do if c.name == string.lower(name) then target = c end end
+    for _, c in ipairs(ns.ReadGroup()) do if c.name == string.lower(name) or string.lower(c.display) == string.lower(name) then target = c end end
     if not target then ns.Print("No raid member called " .. name .. ".") return end
     local function now()
         for _, c in ipairs(ns.ReadGroup()) do if c.name == target.name then return c.subgroup end end

@@ -90,7 +90,7 @@ local function build(page)
         -- live view: five slots per group; click a player, then another player (swap) or a group slot (move)
         box.hit = CreateFrame("Button", nil, box)
         box.hit:SetAllPoints()
-        box.hit:SetScript("OnClick", function() ns.GroupsClickSlot(g, nil) end)
+        box.hit:SetScript("OnClick", function() ns.GroupsClick(g, nil) end)
         gp.cells[g] = {}
         for k = 1, 5 do
             local c = CreateFrame("Button", nil, box)
@@ -102,7 +102,10 @@ local function build(page)
             c.text:SetPoint("LEFT", 4, 0)
             c.text:SetWidth(CW - 16)
             c.text:SetJustifyH("LEFT")
-            c:SetScript("OnClick", function(self) ns.GroupsClickSlot(g, self.member) end)
+            c:EnableMouse(true)
+            c:SetFrameLevel(box:GetFrameLevel() + 3)
+            c:RegisterForClicks("LeftButtonUp")
+            c:SetScript("OnClick", function(self) ns.GroupsClick(g, self.member) end)
             c:RegisterForDrag("LeftButton")
             c:SetScript("OnDragStart", function(self)
                 if not self.member then return end
@@ -178,6 +181,13 @@ local function build(page)
     local ev = CreateFrame("Frame")
     ev:RegisterEvent("GROUP_ROSTER_UPDATE")
     ev:SetScript("OnEvent", function() if gp.name and gp.name:IsVisible() then ns.RefreshGroups() end end)
+end
+
+-- Click entry point: shows what was clicked and any Lua error instead of failing silently.
+function ns.GroupsClick(g, member)
+    ns.Print("[groups] click: view=" .. tostring(gp.view) .. ", group " .. tostring(g) .. ", player " .. tostring(member and member.display or "none"))
+    local ok, err = pcall(ns.GroupsClickSlot, g, member)
+    if not ok then ns.Print("Groups click error: " .. tostring(err)) end
 end
 
 -- Move people in the live raid: pick a player, then click another player (they swap) or a group (a free slot).
