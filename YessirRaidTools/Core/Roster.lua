@@ -192,6 +192,62 @@ function ns.GroupsMoveTest(arg)
     end)
 end
 
+-- Reorder two players inside the SAME group. The game has no "swap places" call for that, so everyone from the first
+-- changed position onward is moved out and back in, in the wanted order (a player moving into a group lands last).
+function ns.ReorderSwap(nameA, nameB)
+    if inCombat() then ns.Print("You are in combat. Try again after the fight.") return end
+    local cur = ns.ReadGroup()
+    local a, b
+    for _, c in ipairs(cur) do if c.name == nameA then a = c elseif c.name == nameB then b = c end end
+    if not a or not b or a.subgroup ~= b.subgroup then return end
+    if a.index == 1 or b.index == 1 then ns.Print("The raid leader always stays first in their group.") return end
+    local g = a.subgroup
+    local list = {}
+    for _, c in ipairs(cur) do if c.subgroup == g then list[#list + 1] = c end end
+    table.sort(list, function(x, y) return x.index < y.index end)
+    local pa, pb
+    for i, c in ipairs(list) do if c.name == a.name then pa = i elseif c.name == b.name then pb = i end end
+    list[pa], list[pb] = list[pb], list[pa]
+    local seq = {}
+    for i = math.min(pa, pb), #list do seq[#seq + 1] = list[i].name end
+    ns.StopApply()
+    local step, phase, mode, waits = 1, "out", nil, 0
+    local function find(name) for _, c in ipairs(ns.ReadGroup()) do if c.name == name then return c end end end
+    local function stop(msg) if applyTicker then applyTicker:Cancel() applyTicker = nil end if msg then ns.Print(msg) end if ns.RefreshUI then ns.RefreshUI() end end
+    applyTicker = C_Timer.NewTicker(0.5, function()
+        if inCombat() then stop("Combat started. Stopped re-ordering.") return end
+        if step > #seq then
+            stop("Group " .. g .. " order changed: " .. a.display .. " and " .. b.display .. " swapped places.")
+            return
+        end
+        local p = find(seq[step])
+        if not p then stop("A player left the raid. Stopped re-ordering.") return end
+        if phase == "out" then
+            local count = {}
+            for i = 1, 8 do count[i] = 0 end
+            for _, c in ipairs(ns.ReadGroup()) do count[c.subgroup] = (count[c.subgroup] or 0) + 1 end
+            local og
+            for i = 1, 8 do if i ~= g and count[i] < 5 then og = i break end end
+            if og then
+                mode = "set"
+                if not ns.RaidMove("set", p.index, og) then stop() return end
+            else
+                stop("Re-ordering inside a group needs one free slot in another group. The raid is full, so move someone out first.")
+                return
+            end
+            phase, waits = "back", 0
+        else
+            if p.subgroup == g then
+                waits = waits + 1
+                if waits > 6 then stop("The game did not move " .. p.display .. ". Stopped re-ordering.") end
+                return
+            end
+            if not ns.RaidMove("set", p.index, g) then stop() return end
+            phase, step = "out", step + 1
+        end
+    end, 140)
+end
+
 -- Who could move people back after a manual move: YRT's own auto-arrange or a running apply, or another addon (MRT).
 function ns.WhoMovesBack()
     local who = {}

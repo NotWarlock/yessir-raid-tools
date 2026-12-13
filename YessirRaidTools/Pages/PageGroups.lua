@@ -212,7 +212,12 @@ function ns.GroupsClickSlot(g, member)
     if member and member.name == pick.name then gp.pick = nil ns.RefreshGroups() return end
     local expectName, expectGroup
     if member then
-        if member.subgroup == pick.subgroup then gp.pick = nil ns.RefreshGroups() return end
+        if member.subgroup == pick.subgroup then
+            gp.pick = nil
+            ns.ReorderSwap(pick.name, member.name)
+            ns.RefreshGroups()
+            return
+        end
         if not ns.RaidMove("swap", pick.index, member.index) then gp.pick = nil return end
         expectName, expectGroup = pick.name, member.subgroup
     elseif pick.subgroup ~= g then
@@ -310,7 +315,7 @@ function ns.RefreshGroups()
     gp.apply:SetShown(not live)
     gp.del:SetShown(not live)
     gp.hint:SetShown(live)
-    gp.auto:SetShown(not live and s ~= nil)
+    gp.auto:SetShown(s ~= nil)
     if gp.auto:IsShown() then gp.auto:Refresh() end
     if live then
         gp.title:SetText("")
@@ -320,9 +325,9 @@ function ns.RefreshGroups()
         elseif gp.pick then
             gp.status:SetText("Now click another player to swap with, or a group to move into.")
         else
-            gp.status:SetText("Click a player to pick them up.")
+            gp.status:SetText("Click a player to pick them up." .. ((ns.db and ns.db.groupAuto) and ("|cffffaa33 Auto-arrange is ON for \"" .. ns.db.groupAuto .. "\": moves made here are undone. Edit the layout or turn it off below.|r") or ""))
         end
-        gp.hint:SetText("Moves happen in the game straight away. Raid leader or assistant only. Use Save current groups to keep the result as a layout.")
+        gp.hint:SetText("Moves happen in the game straight away: click or drag a player onto another group, or onto a player (a player in another group swaps; in the same group they trade places). Raid leader or assistant only. Use Save current groups to keep the result as a layout.")
         local by = {}
         for gi = 1, 8 do by[gi] = {} end
         for _, c in ipairs(grp) do
