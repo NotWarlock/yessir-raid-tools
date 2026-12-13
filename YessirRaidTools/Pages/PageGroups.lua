@@ -214,7 +214,7 @@ function ns.GroupsClickSlot(g, member)
     if member then
         if member.subgroup == pick.subgroup then
             gp.pick = nil
-            ns.ReorderSwap(pick.name, member.name)
+            ns.Print("They are already in the same group. The game does not report a player's slot inside a group to addons, so YRT can't re-order within one.")
             ns.RefreshGroups()
             return
         end
@@ -327,7 +327,7 @@ function ns.RefreshGroups()
         else
             gp.status:SetText("Click a player to pick them up." .. ((ns.db and ns.db.groupAuto) and ("|cffffaa33 Auto-arrange is ON for \"" .. ns.db.groupAuto .. "\": moves made here are undone. Edit the layout or turn it off below.|r") or ""))
         end
-        gp.hint:SetText("Moves happen in the game straight away: click or drag a player onto another group, or onto a player (a player in another group swaps; in the same group they trade places). Raid leader or assistant only. Use Save current groups to keep the result as a layout.")
+        gp.hint:SetText("Moves happen in the game straight away: click or drag a player onto another group, or onto a player in another group (they swap). Raid leader or assistant only. Use Save current groups to keep the result as a layout.")
         local by = {}
         for gi = 1, 8 do by[gi] = {} end
         for _, c in ipairs(grp) do
