@@ -170,6 +170,11 @@ function ns.GroupsMoveTest(arg)
     local function now()
         for _, c in ipairs(ns.ReadGroup()) do if c.name == target.name then return c.subgroup end end
     end
+    ns.StopApply()
+    for _, m in ipairs(ns.WhoMovesBack()) do ns.Print("Note: " .. m) end
+    C_Timer.After(4, function()
+        if now() ~= g then ns.Print(target.display .. " was moved back to group " .. tostring(now()) .. " by something else. If YRT auto-arrange is off, it is another addon (MRT Raid Groups? disable it and test again).") end
+    end)
     ns.Print(target.display .. " is in group " .. target.subgroup .. " (raid index " .. target.index .. "). Asking the game for group " .. g .. "...")
     local okG, errG = pcall(SetRaidSubgroup, target.index, g)
     if not okG then ns.Print("SetRaidSubgroup error: " .. tostring(errG)) end
@@ -187,7 +192,17 @@ function ns.GroupsMoveTest(arg)
     end)
 end
 
+-- Who could move people back after a manual move: YRT's own auto-arrange or a running apply, or another addon (MRT).
+function ns.WhoMovesBack()
+    local who = {}
+    if ns.db and ns.db.groupAuto then who[#who + 1] = "YRT auto-arrange is ON for layout \"" .. ns.db.groupAuto .. "\" (Groups page > Saved layout > untick it)" end
+    if ns.ApplyRunning and ns.ApplyRunning() then who[#who + 1] = "a YRT Apply is still running" end
+    return who
+end
+
 function ns.GroupsDebug()
+    local w = ns.WhoMovesBack()
+    ns.Print("YRT could move people back: " .. (#w > 0 and table.concat(w, "; ") or "no (auto-arrange off, no apply running)"))
     ns.Print("Raid groups check: IsInRaid=" .. tostring(IsInRaid()) .. ", members=" .. tostring(GetNumGroupMembers())
         .. ", leader=" .. tostring(UnitIsGroupLeader("player")) .. ", assistant=" .. tostring(UnitIsGroupAssistant("player"))
         .. ", can manage=" .. tostring(ns.CanManage()) .. ", combat=" .. tostring(inCombat()))
@@ -210,6 +225,8 @@ end
 
 -- ---------------------------------------------------------------- group moves
 local applyTicker
+function ns.StopApply() if applyTicker then applyTicker:Cancel() applyTicker = nil end end
+function ns.ApplyRunning() return applyTicker ~= nil end
 
 function ns.ApplyGroups(idx)
     local raid = currentRaid(idx)

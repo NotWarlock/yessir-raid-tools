@@ -197,6 +197,7 @@ function ns.GroupsClickSlot(g, member)
     if not IsInRaid() then ns.Print("You are not in a raid group.") return end
     if InCombatLockdown and InCombatLockdown() then ns.Print("You are in combat. Try again after the fight.") return end
     if not ns.CanManage() then ns.Print("You need to be raid leader or assistant to move players between groups.") return end
+    if ns.StopApply then ns.StopApply() end
     local pick
     if gp.pick then
         for _, c in ipairs(ns.ReadGroup()) do if c.name == gp.pick then pick = c end end
@@ -220,6 +221,16 @@ function ns.GroupsClickSlot(g, member)
         if n >= 5 then ns.Print("Group " .. g .. " is full. Click a player in it to swap instead.") return end
         if not ns.RaidMove("set", pick.index, g) then gp.pick = nil return end
         expectName, expectGroup = pick.name, g
+    end
+    if expectName and C_Timer and C_Timer.After then
+        C_Timer.After(4, function()
+            for _, c in ipairs(ns.ReadGroup()) do
+                if c.name == expectName and c.subgroup ~= expectGroup then
+                    local w = ns.WhoMovesBack()
+                    ns.Print(c.display .. " was moved back to group " .. c.subgroup .. " by something else. " .. (#w > 0 and table.concat(w, "; ") or "YRT is not doing it, so it is another addon (MRT Raid Groups?)."))
+                end
+            end
+        end)
     end
     -- check that the game really did it
     if expectName and C_Timer and C_Timer.After then
