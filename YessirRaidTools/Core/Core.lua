@@ -350,7 +350,8 @@ SlashCmdList["YESSIRRAIDTOOLS"] = function(msg)
     elseif cmd == "fights" or cmd == "enc" then
         if string.lower(rest) == "report" then ns.Encounters.Report() else ns.ShowUI("fights") end
     elseif cmd == "groups" then
-        if string.lower(rest or "") == "debug" then ns.GroupsDebug() else ns.ShowUI("groups") end
+        local gl = string.lower(rest or "")
+        if gl == "debug" then ns.GroupsDebug() elseif string.sub(gl, 1, 5) == "move " then ns.GroupsMoveTest(string.sub(rest, 6)) else ns.ShowUI("groups") end
     elseif cmd == "specs" then
         local a = string.lower(string.match(rest, "^(%S*)") or "")
         if a == "ask" then ns.Specs.AskGuild()

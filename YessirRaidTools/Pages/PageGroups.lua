@@ -194,6 +194,7 @@ function ns.GroupsClickSlot(g, member)
     if not pick then
         -- nothing picked yet: pick this player up
         gp.pick = member and member.name or nil
+        if member then ns.Print("Picked up " .. (member.display or member.name) .. ". Click another player to swap, or a group to move there.") end
         ns.RefreshGroups()
         return
     end

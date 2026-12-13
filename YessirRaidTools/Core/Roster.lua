@@ -158,6 +158,34 @@ function ns.RaidMove(kind, a, b)
     return true
 end
 
+-- /yrt groups move <name> <group>: the same call MRT makes, then checks what the game did; falls back to C_PartyInfo.
+function ns.GroupsMoveTest(arg)
+    local name, g = string.match(arg or "", "^(%S+)%s+(%d)$")
+    g = tonumber(g)
+    if not name or not g or g < 1 or g > 8 then ns.Print("Use: /yrt groups move <name> <group 1-8>") return end
+    local target
+    for _, c in ipairs(ns.ReadGroup()) do if c.name == string.lower(name) then target = c end end
+    if not target then ns.Print("No raid member called " .. name .. ".") return end
+    local function now()
+        for _, c in ipairs(ns.ReadGroup()) do if c.name == target.name then return c.subgroup end end
+    end
+    ns.Print(target.display .. " is in group " .. target.subgroup .. " (raid index " .. target.index .. "). Asking the game for group " .. g .. "...")
+    local okG, errG = pcall(SetRaidSubgroup, target.index, g)
+    if not okG then ns.Print("SetRaidSubgroup error: " .. tostring(errG)) end
+    C_Timer.After(1.2, function()
+        if now() == g then ns.Print("Worked with SetRaidSubgroup. Group is now " .. g .. ".") return end
+        ns.Print("SetRaidSubgroup did nothing (group " .. tostring(now()) .. ").")
+        local alt = C_PartyInfo and C_PartyInfo.SetRaidSubgroup
+        if not alt then ns.Print("No C_PartyInfo.SetRaidSubgroup to try.") return end
+        local okA, errA = pcall(alt, target.index, g)
+        if not okA then ns.Print("C_PartyInfo.SetRaidSubgroup error: " .. tostring(errA)) end
+        C_Timer.After(1.2, function()
+            if now() == g then ns.Print("Worked with C_PartyInfo.SetRaidSubgroup. Group is now " .. g .. ".")
+            else ns.Print("Neither call moved them (group " .. tostring(now()) .. "). The game is refusing it.") end
+        end)
+    end)
+end
+
 function ns.GroupsDebug()
     ns.Print("Raid groups check: IsInRaid=" .. tostring(IsInRaid()) .. ", members=" .. tostring(GetNumGroupMembers())
         .. ", leader=" .. tostring(UnitIsGroupLeader("player")) .. ", assistant=" .. tostring(UnitIsGroupAssistant("player"))
