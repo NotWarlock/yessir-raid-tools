@@ -131,6 +131,12 @@ function ns.PlayerKey()
     return n and string.lower(n) or nil
 end
 
+-- The running group-move ticker. Declared up here so every function below shares it (a later declaration left the
+-- earlier functions writing a global the stop code never saw, so a finished re-order kept printing forever).
+local applyTicker
+function ns.StopApply() if applyTicker then applyTicker:Cancel() applyTicker = nil end end
+function ns.ApplyRunning() return applyTicker ~= nil end
+
 function ns.CanManage()
     if not IsInGroup() then return true end
     if (safe(UnitIsGroupLeader("player")) == true) or (safe(UnitIsGroupAssistant("player")) == true) then return true end
@@ -286,10 +292,6 @@ local function currentRaid(idx)
 end
 
 -- ---------------------------------------------------------------- group moves
-local applyTicker
-function ns.StopApply() if applyTicker then applyTicker:Cancel() applyTicker = nil end end
-function ns.ApplyRunning() return applyTicker ~= nil end
-
 function ns.ApplyGroups(idx)
     local raid = currentRaid(idx)
     if not raid then return end
