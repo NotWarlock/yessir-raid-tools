@@ -201,7 +201,7 @@ end
 -- Put the players of ONE group in a wanted order. The game has no "swap places inside a group" call, but a player who is
 -- moved into a group lands last, so: move everybody out of the group, then back in one by one in the wanted order.
 -- Needs enough free slots in the other groups for the whole group to wait there.
-function ns.ReorderGroup(g, wanted)
+function ns.ReorderGroup(g, wanted, done)
     if inCombat() then ns.Print("You are in combat. Try again after the fight.") return end
     if not IsInRaid() or not ns.CanManage() then ns.Print("You need to be in a raid as leader or assistant.") return end
     if ns.db and ns.db.groupAuto then
@@ -222,6 +222,12 @@ function ns.ReorderGroup(g, wanted)
         return
     end
     ns.StopApply()
+    local listed = {}
+    for _, n in ipairs(wanted) do listed[n] = true end
+    local full = {}
+    for _, n in ipairs(wanted) do full[#full + 1] = n end
+    for _, n in ipairs(mine) do if not listed[n] then full[#full + 1] = n end end
+    wanted = full
     -- plan: out moves, then in moves
     local ops, free = {}, {}
     for i = 1, 8 do free[i] = (i ~= g) and (5 - count[i]) or 0 end
@@ -244,6 +250,7 @@ function ns.ReorderGroup(g, wanted)
             local names = {}
             for _, c in ipairs(order) do names[#names + 1] = c.display end
             stop("Group " .. g .. " now reads: " .. table.concat(names, ", "))
+            if done then done(true) end
             return
         end
         local p = find(op.name)
@@ -299,8 +306,9 @@ function ns.ApplyGroups(idx)
 end
 
 -- targets: { [lowercase name] = subgroup }. Moves players one step at a time until the raid matches.
-function ns.ApplyTargets(targets, silent)
+function ns.ApplyTargets(targets, silent, done)
     local Print = silent and function() end or ns.Print
+    local function finish(ok) if done then done(ok) end end
     if inCombat() then Print("You are in combat. Try again after the fight.") return end
     if not IsInRaid() then
         Print("You are not in a raid group yet. Invite the players first (Invite missing), then Apply.")
@@ -325,6 +333,7 @@ function ns.ApplyTargets(targets, silent)
             ticker:Cancel() applyTicker = nil
             Print("Stopped after " .. moved .. " move(s). Run Apply again to continue.")
             if ns.RefreshUI then ns.RefreshUI() end
+            finish(false)
             return
         end
         local mv = ns.NextMove(targets, ns.ReadGroup())
@@ -332,6 +341,7 @@ function ns.ApplyTargets(targets, silent)
             ticker:Cancel() applyTicker = nil
             Print("Raid groups match the plan (" .. moved .. " move(s)).")
             if ns.RefreshUI then ns.RefreshUI() end
+            finish(true)
             return
         end
         local sig = mv.kind .. ":" .. tostring(mv.index or mv.a) .. ":" .. tostring(mv.group or mv.b)
@@ -340,6 +350,7 @@ function ns.ApplyTargets(targets, silent)
         if repeats >= 4 then
             ticker:Cancel() applyTicker = nil
             Print("The game is not applying group changes (blocked or lagging). Use 'Print moves' instead.")
+            finish(false)
             return
         end
         local okMove
