@@ -214,7 +214,18 @@ function ns.GroupsClickSlot(g, member)
     if member then
         if member.subgroup == pick.subgroup then
             gp.pick = nil
-            ns.Print("They are already in the same group. The game does not report a player's slot inside a group to addons, so YRT can't re-order within one.")
+            local list = {}
+            for _, c in ipairs(ns.ReadGroup()) do if c.subgroup == pick.subgroup then list[#list + 1] = c end end
+            table.sort(list, function(x, y) return x.index < y.index end)
+            local ia, ib
+            for i, c in ipairs(list) do if c.name == pick.name then ia = i elseif c.name == member.name then ib = i end end
+            if ia and ib then
+                list[ia], list[ib] = list[ib], list[ia]
+                local wanted = {}
+                for _, c in ipairs(list) do wanted[#wanted + 1] = c.name end
+                ns.Print("Re-ordering group " .. pick.subgroup .. ": " .. pick.display .. " and " .. member.display .. " trade places (everyone steps out and back in).")
+                ns.ReorderGroup(pick.subgroup, wanted)
+            end
             ns.RefreshGroups()
             return
         end
@@ -327,7 +338,7 @@ function ns.RefreshGroups()
         else
             gp.status:SetText("Click a player to pick them up." .. ((ns.db and ns.db.groupAuto) and ("|cffffaa33 Auto-arrange is ON for \"" .. ns.db.groupAuto .. "\": moves made here are undone. Edit the layout or turn it off below.|r") or ""))
         end
-        gp.hint:SetText("Moves happen in the game straight away: click or drag a player onto another group, or onto a player in another group (they swap). Raid leader or assistant only. Use Save current groups to keep the result as a layout.")
+        gp.hint:SetText("Moves happen in the game straight away: click or drag a player onto another group, or onto a player in another group (they swap); onto a player in the same group they trade places inside the group (needs free slots elsewhere). Raid leader or assistant only. Use Save current groups to keep the result as a layout.")
         local by = {}
         for gi = 1, 8 do by[gi] = {} end
         for _, c in ipairs(grp) do

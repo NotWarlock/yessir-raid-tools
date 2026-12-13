@@ -192,6 +192,68 @@ function ns.GroupsMoveTest(arg)
     end)
 end
 
+-- Put the players of ONE group in a wanted order. The game has no "swap places inside a group" call, but a player who is
+-- moved into a group lands last, so: move everybody out of the group, then back in one by one in the wanted order.
+-- Needs enough free slots in the other groups for the whole group to wait there.
+function ns.ReorderGroup(g, wanted)
+    if inCombat() then ns.Print("You are in combat. Try again after the fight.") return end
+    if not IsInRaid() or not ns.CanManage() then ns.Print("You need to be in a raid as leader or assistant.") return end
+    if ns.db and ns.db.groupAuto then
+        ns.Print("Turn off \"Keep the raid arranged like this layout\" first, it would undo the re-ordering.")
+        return
+    end
+    local cur = ns.ReadGroup()
+    local count, mine = {}, {}
+    for i = 1, 8 do count[i] = 0 end
+    for _, c in ipairs(cur) do
+        count[c.subgroup] = (count[c.subgroup] or 0) + 1
+        if c.subgroup == g then mine[#mine + 1] = c.name end
+    end
+    local room = 0
+    for i = 1, 8 do if i ~= g then room = room + (5 - count[i]) end end
+    if room < #mine then
+        ns.Print("Not enough free slots in the other groups to re-order group " .. g .. " (" .. #mine .. " players, " .. room .. " free). Free up some slots first.")
+        return
+    end
+    ns.StopApply()
+    -- plan: out moves, then in moves
+    local ops, free = {}, {}
+    for i = 1, 8 do free[i] = (i ~= g) and (5 - count[i]) or 0 end
+    for _, name in ipairs(mine) do
+        for i = 1, 8 do
+            if free[i] > 0 then free[i] = free[i] - 1 ops[#ops + 1] = { name = name, to = i } break end
+        end
+    end
+    for _, name in ipairs(wanted) do ops[#ops + 1] = { name = name, to = g } end
+    local k, waits, fired = 1, 0, false
+    local function find(name) for _, c in ipairs(ns.ReadGroup()) do if c.name == name then return c end end end
+    local function stop(msg) ns.StopApply() if msg then ns.Print(msg) end if ns.RefreshUI then ns.RefreshUI() end end
+    applyTicker = C_Timer.NewTicker(0.6, function()
+        if inCombat() then stop("Combat started. Stopped re-ordering; some players may be waiting in other groups.") return end
+        local op = ops[k]
+        if not op then
+            local order = {}
+            for _, c in ipairs(ns.ReadGroup()) do if c.subgroup == g then order[#order + 1] = c end end
+            table.sort(order, function(x, y) return x.index < y.index end)
+            local names = {}
+            for _, c in ipairs(order) do names[#names + 1] = c.display end
+            stop("Group " .. g .. " now reads: " .. table.concat(names, ", "))
+            return
+        end
+        local p = find(op.name)
+        if not p then stop("A player left the raid. Stopped re-ordering.") return end
+        if fired then
+            if p.subgroup == op.to then k, fired, waits = k + 1, false, 0 return end
+            waits = waits + 1
+            if waits > 6 then stop("The game did not move " .. p.display .. ". Stopped re-ordering.") end
+            return
+        end
+        if p.subgroup == op.to then k = k + 1 return end
+        if not ns.RaidMove("set", p.index, op.to) then stop() return end
+        fired = true
+    end, 200)
+end
+
 -- Who could move people back after a manual move: YRT's own auto-arrange or a running apply, or another addon (MRT).
 function ns.WhoMovesBack()
     local who = {}
