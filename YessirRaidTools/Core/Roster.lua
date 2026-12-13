@@ -133,7 +133,40 @@ end
 
 function ns.CanManage()
     if not IsInGroup() then return true end
-    return (safe(UnitIsGroupLeader("player")) == true) or (safe(UnitIsGroupAssistant("player")) == true)
+    if (safe(UnitIsGroupLeader("player")) == true) or (safe(UnitIsGroupAssistant("player")) == true) then return true end
+    -- fallbacks: the roster rank (2 leader, 1 assistant) and the older global helpers
+    if IsInRaid() and GetRaidRosterInfo then
+        for i = 1, GetNumGroupMembers() do
+            local name, rank = GetRaidRosterInfo(i)
+            if name and UnitIsUnit("raid" .. i, "player") then return (safe(rank) or 0) >= 1 end
+        end
+    end
+    if type(IsRaidLeader) == "function" and safe(IsRaidLeader()) then return true end
+    if type(IsRaidOfficer) == "function" and safe(IsRaidOfficer()) then return true end
+    return false
+end
+
+-- One group move through the game, with the error shown instead of swallowed.
+-- kind "set": a = raid index, b = group.  kind "swap": a, b = raid indexes.
+function ns.RaidMove(kind, a, b)
+    local fn
+    if kind == "set" then fn = SetRaidSubgroup or (C_PartyInfo and C_PartyInfo.SetRaidSubgroup)
+    else fn = SwapRaidSubgroup or (C_PartyInfo and C_PartyInfo.SwapRaidSubgroup) end
+    if type(fn) ~= "function" then ns.Print("This client has no raid-group API for addons.") return false end
+    local ok, err = pcall(fn, a, b)
+    if not ok then ns.Print("The game refused the move: " .. tostring(err)) return false end
+    return true
+end
+
+function ns.GroupsDebug()
+    ns.Print("Raid groups check: IsInRaid=" .. tostring(IsInRaid()) .. ", members=" .. tostring(GetNumGroupMembers())
+        .. ", leader=" .. tostring(UnitIsGroupLeader("player")) .. ", assistant=" .. tostring(UnitIsGroupAssistant("player"))
+        .. ", can manage=" .. tostring(ns.CanManage()) .. ", combat=" .. tostring(inCombat()))
+    ns.Print("API: SetRaidSubgroup=" .. type(SetRaidSubgroup) .. ", SwapRaidSubgroup=" .. type(SwapRaidSubgroup)
+        .. ", C_PartyInfo=" .. type(C_PartyInfo))
+    for _, c in ipairs(ns.ReadGroup()) do
+        ns.Print(c.index .. " " .. c.display .. " group " .. c.subgroup .. " rank " .. tostring(c.rank))
+    end
 end
 
 local function currentRaid(idx)
@@ -199,7 +232,9 @@ function ns.ApplyTargets(targets, silent)
             Print("The game is not applying group changes (blocked or lagging). Use 'Print moves' instead.")
             return
         end
-        if mv.kind == "set" then setSub(mv.index, mv.group) else swapSub(mv.a, mv.b) end
+        local okMove
+        if mv.kind == "set" then okMove = ns.RaidMove("set", mv.index, mv.group) else okMove = ns.RaidMove("swap", mv.a, mv.b) end
+        if not okMove then ticker:Cancel() applyTicker = nil return end
         moved = moved + 1
     end, 140)
 end

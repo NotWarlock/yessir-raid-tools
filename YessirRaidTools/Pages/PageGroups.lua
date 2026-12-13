@@ -103,6 +103,50 @@ local function build(page)
             c.text:SetWidth(CW - 16)
             c.text:SetJustifyH("LEFT")
             c:SetScript("OnClick", function(self) ns.GroupsClickSlot(g, self.member) end)
+            c:RegisterForDrag("LeftButton")
+            c:SetScript("OnDragStart", function(self)
+                if not self.member then return end
+                gp.pick = nil
+                ns.GroupsClickSlot(g, self.member)   -- picks this player up
+                gp.dragging = true
+                if not gp.ghost then
+                    gp.ghost = CreateFrame("Frame", nil, UIParent)
+                    gp.ghost:SetFrameStrata("TOOLTIP")
+                    gp.ghost:SetSize(150, 20)
+                    gp.ghost.bg = W.Rect(gp.ghost, "BACKGROUND", { 0, 0, 0, 0.8 })
+                    gp.ghost.bg:SetAllPoints()
+                    gp.ghost.t = W.Text(gp.ghost, 12, C.text)
+                    gp.ghost.t:SetPoint("LEFT", 6, 0)
+                    gp.ghost:SetScript("OnUpdate", function(f)
+                        local x, y = GetCursorPosition()
+                        local sc = UIParent:GetEffectiveScale()
+                        f:ClearAllPoints()
+                        f:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", x / sc + 10, y / sc - 4)
+                    end)
+                end
+                gp.ghost.t:SetText(self.member.display or "")
+                gp.ghost:Show()
+            end)
+            c:SetScript("OnDragStop", function(self)
+                if gp.ghost then gp.ghost:Hide() end
+                if not gp.dragging then return end
+                gp.dragging = false
+                for tg = 1, 8 do
+                    for k2 = 1, 5 do
+                        local t = gp.cells[tg][k2]
+                        if t ~= self and t:IsShown() and MouseIsOver(t) then
+                            if gp.pick then ns.GroupsClickSlot(tg, t.member) end
+                            return
+                        end
+                    end
+                    if MouseIsOver(gp.cols[tg]:GetParent()) then
+                        if gp.pick then ns.GroupsClickSlot(tg, nil) end
+                        return
+                    end
+                end
+                gp.pick = nil
+                ns.RefreshGroups()
+            end)
             gp.cells[g][k] = c
         end
     end
@@ -143,9 +187,6 @@ function ns.GroupsClickSlot(g, member)
     if not IsInRaid() then ns.Print("You are not in a raid group.") return end
     if InCombatLockdown and InCombatLockdown() then ns.Print("You are in combat. Try again after the fight.") return end
     if not ns.CanManage() then ns.Print("You need to be raid leader or assistant to move players between groups.") return end
-    local setSub = SetRaidSubgroup or (C_PartyInfo and C_PartyInfo.SetRaidSubgroup)
-    local swapSub = SwapRaidSubgroup or (C_PartyInfo and C_PartyInfo.SwapRaidSubgroup)
-    if not setSub or not swapSub then ns.Print("This client has no raid-group API for addons.") return end
     local pick
     if gp.pick then
         for _, c in ipairs(ns.ReadGroup()) do if c.name == gp.pick then pick = c end end
@@ -157,13 +198,27 @@ function ns.GroupsClickSlot(g, member)
         return
     end
     if member and member.name == pick.name then gp.pick = nil ns.RefreshGroups() return end
+    local expectName, expectGroup
     if member then
-        if member.subgroup ~= pick.subgroup then pcall(swapSub, pick.index, member.index) end
+        if member.subgroup == pick.subgroup then gp.pick = nil ns.RefreshGroups() return end
+        if not ns.RaidMove("swap", pick.index, member.index) then gp.pick = nil return end
+        expectName, expectGroup = pick.name, member.subgroup
     elseif pick.subgroup ~= g then
         local n = 0
         for _, c in ipairs(ns.ReadGroup()) do if c.subgroup == g then n = n + 1 end end
         if n >= 5 then ns.Print("Group " .. g .. " is full. Click a player in it to swap instead.") return end
-        pcall(setSub, pick.index, g)
+        if not ns.RaidMove("set", pick.index, g) then gp.pick = nil return end
+        expectName, expectGroup = pick.name, g
+    end
+    -- check that the game really did it
+    if expectName and C_Timer and C_Timer.After then
+        C_Timer.After(0.8, function()
+            for _, c in ipairs(ns.ReadGroup()) do
+                if c.name == expectName and c.subgroup ~= expectGroup then
+                    ns.Print("The game did not move " .. c.display .. " (still in group " .. c.subgroup .. "). Run /yrt groups debug and send me what it prints.")
+                end
+            end
+        end)
     end
     gp.pick = nil
     if C_Timer and C_Timer.After then C_Timer.After(0.4, function() ns.RefreshGroups() end) end
