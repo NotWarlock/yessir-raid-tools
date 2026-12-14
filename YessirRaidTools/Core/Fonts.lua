@@ -62,8 +62,20 @@ local function applyTo(fs, path, size, flags)
 end
 local function usable(path)
     if type(path) ~= "string" or path == "" then return false end
-    if not probe then probe = UIParent:CreateFontString(nil, "OVERLAY") end
-    return applyTo(probe, path, 12, "")
+    -- a bare font string (no font object behind it) can refuse every file, so the probe inherits a normal game font
+    if not probe then probe = UIParent:CreateFontString(nil, "OVERLAY", "GameFontNormal") end
+    if applyTo(probe, path, 12, "") then return true end
+    -- last check on a string the addon already shows: if it takes the font, the font is fine
+    local why = lastWhy
+    for fs, t in pairs(W.tracked) do
+        local was, wsize, wflags = fs:GetFont()
+        local ok = applyTo(fs, path, t.size, t.flags)
+        if was then pcall(fs.SetFont, fs, was, wsize or t.size, wflags or t.flags or "") end
+        if ok then return true end
+        break
+    end
+    lastWhy = why .. "; a text already on screen refused it too"
+    return false
 end
 
 function F.CustomPath() return string.gsub(db().uiFontPath or "", "^%s*(.-)%s*$", "%1") end
