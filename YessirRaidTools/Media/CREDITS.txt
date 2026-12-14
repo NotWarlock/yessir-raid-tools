@@ -11,4 +11,4 @@ The clip belongs to its original creators and is used here only as a joke for a 
 Fonts (Media/Fonts, chosen in Settings > Appearance)
 Liberation Sans (LiberationSans-Regular.ttf), SIL Open Font License 1.1, Red Hat / Liberation fonts project.
 Poppins (Poppins-Regular.ttf), SIL Open Font License 1.1, Indian Type Foundry.
-DejaVu Sans Mono (DejaVuSansMono.ttf), Bitstream Vera / DejaVu free license, DejaVu fonts project.
+DejaVu Sans Mono (DejaVuSansMono.ttf), Bitstream Vera / DejaVu free license, DejaVu fonts project. Reduced to Latin, Greek and Cyrillic characters so it is small and loads reliably.
