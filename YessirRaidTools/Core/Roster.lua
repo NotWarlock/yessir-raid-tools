@@ -131,9 +131,161 @@ function ns.PlayerKey()
     return n and string.lower(n) or nil
 end
 
+-- The running group-move ticker. Declared up here so every function below shares it (a later declaration left the
+-- earlier functions writing a global the stop code never saw, so a finished re-order kept printing forever).
+local applyTicker
+function ns.StopApply() if applyTicker then applyTicker:Cancel() applyTicker = nil end end
+function ns.ApplyRunning() return applyTicker ~= nil end
+
 function ns.CanManage()
     if not IsInGroup() then return true end
-    return (safe(UnitIsGroupLeader("player")) == true) or (safe(UnitIsGroupAssistant("player")) == true)
+    if (safe(UnitIsGroupLeader("player")) == true) or (safe(UnitIsGroupAssistant("player")) == true) then return true end
+    -- fallbacks: the roster rank (2 leader, 1 assistant) and the older global helpers
+    if IsInRaid() and GetRaidRosterInfo then
+        for i = 1, GetNumGroupMembers() do
+            local name, rank = GetRaidRosterInfo(i)
+            if name and UnitIsUnit("raid" .. i, "player") then return (safe(rank) or 0) >= 1 end
+        end
+    end
+    if type(IsRaidLeader) == "function" and safe(IsRaidLeader()) then return true end
+    if type(IsRaidOfficer) == "function" and safe(IsRaidOfficer()) then return true end
+    return false
+end
+
+-- One group move through the game, with the error shown instead of swallowed.
+-- kind "set": a = raid index, b = group.  kind "swap": a, b = raid indexes.
+function ns.RaidMove(kind, a, b)
+    local fn
+    if kind == "set" then fn = SetRaidSubgroup or (C_PartyInfo and C_PartyInfo.SetRaidSubgroup)
+    else fn = SwapRaidSubgroup or (C_PartyInfo and C_PartyInfo.SwapRaidSubgroup) end
+    if type(fn) ~= "function" then ns.Print("This client has no raid-group API for addons.") return false end
+    local ok, err = pcall(fn, a, b)
+    if not ok then ns.Print("The game refused the move: " .. tostring(err)) return false end
+    return true
+end
+
+-- /yrt groups move <name> <group>: the same call MRT makes, then checks what the game did; falls back to C_PartyInfo.
+function ns.GroupsMoveTest(arg)
+    local name, g = string.match(arg or "", "^%s*(.-)%s+(%d)%s*$")
+    if name then name = string.gsub(name, "^[\"']+", ""); name = string.gsub(name, "[\"']+$", "") end
+    g = tonumber(g)
+    if not name or not g or g < 1 or g > 8 then ns.Print("Use: /yrt groups move <name> <group 1-8>") return end
+    local target
+    for _, c in ipairs(ns.ReadGroup()) do if c.name == string.lower(name) or string.lower(c.display) == string.lower(name) then target = c end end
+    if not target then ns.Print("No raid member called " .. name .. ".") return end
+    local function now()
+        for _, c in ipairs(ns.ReadGroup()) do if c.name == target.name then return c.subgroup end end
+    end
+    ns.StopApply()
+    for _, m in ipairs(ns.WhoMovesBack()) do ns.Print("Note: " .. m) end
+    C_Timer.After(4, function()
+        if now() ~= g then ns.Print(target.display .. " was moved back to group " .. tostring(now()) .. " by something else. If YRT auto-arrange is off, it is another addon (MRT Raid Groups? disable it and test again).") end
+    end)
+    ns.Print(target.display .. " is in group " .. target.subgroup .. " (raid index " .. target.index .. "). Asking the game for group " .. g .. "...")
+    local okG, errG = pcall(SetRaidSubgroup, target.index, g)
+    if not okG then ns.Print("SetRaidSubgroup error: " .. tostring(errG)) end
+    C_Timer.After(1.2, function()
+        if now() == g then ns.Print("Worked with SetRaidSubgroup. Group is now " .. g .. ".") return end
+        ns.Print("SetRaidSubgroup did nothing (group " .. tostring(now()) .. ").")
+        local alt = C_PartyInfo and C_PartyInfo.SetRaidSubgroup
+        if not alt then ns.Print("No C_PartyInfo.SetRaidSubgroup to try.") return end
+        local okA, errA = pcall(alt, target.index, g)
+        if not okA then ns.Print("C_PartyInfo.SetRaidSubgroup error: " .. tostring(errA)) end
+        C_Timer.After(1.2, function()
+            if now() == g then ns.Print("Worked with C_PartyInfo.SetRaidSubgroup. Group is now " .. g .. ".")
+            else ns.Print("Neither call moved them (group " .. tostring(now()) .. "). The game is refusing it.") end
+        end)
+    end)
+end
+
+-- Put the players of ONE group in a wanted order. The game has no "swap places inside a group" call, but a player who is
+-- moved into a group lands last, so: move everybody out of the group, then back in one by one in the wanted order.
+-- Needs enough free slots in the other groups for the whole group to wait there.
+function ns.ReorderGroup(g, wanted, done)
+    if inCombat() then ns.Print("You are in combat. Try again after the fight.") return end
+    if not IsInRaid() or not ns.CanManage() then ns.Print("You need to be in a raid as leader or assistant.") return end
+    if ns.db and ns.db.groupAuto then
+        ns.Print("Turn off \"Keep the raid arranged like this layout\" first, it would undo the re-ordering.")
+        return
+    end
+    local cur = ns.ReadGroup()
+    local count, mine = {}, {}
+    for i = 1, 8 do count[i] = 0 end
+    for _, c in ipairs(cur) do
+        count[c.subgroup] = (count[c.subgroup] or 0) + 1
+        if c.subgroup == g then mine[#mine + 1] = c.name end
+    end
+    local room = 0
+    for i = 1, 8 do if i ~= g then room = room + (5 - count[i]) end end
+    if room < #mine then
+        ns.Print("Not enough free slots in the other groups to re-order group " .. g .. " (" .. #mine .. " players, " .. room .. " free). Free up some slots first.")
+        return
+    end
+    ns.StopApply()
+    local listed = {}
+    for _, n in ipairs(wanted) do listed[n] = true end
+    local full = {}
+    for _, n in ipairs(wanted) do full[#full + 1] = n end
+    for _, n in ipairs(mine) do if not listed[n] then full[#full + 1] = n end end
+    wanted = full
+    -- plan: out moves, then in moves
+    local ops, free = {}, {}
+    for i = 1, 8 do free[i] = (i ~= g) and (5 - count[i]) or 0 end
+    for _, name in ipairs(mine) do
+        for i = 1, 8 do
+            if free[i] > 0 then free[i] = free[i] - 1 ops[#ops + 1] = { name = name, to = i } break end
+        end
+    end
+    for _, name in ipairs(wanted) do ops[#ops + 1] = { name = name, to = g } end
+    local k, waits, fired = 1, 0, false
+    local function find(name) for _, c in ipairs(ns.ReadGroup()) do if c.name == name then return c end end end
+    local function stop(msg) ns.StopApply() if msg then ns.Print(msg) end if ns.RefreshUI then ns.RefreshUI() end end
+    applyTicker = C_Timer.NewTicker(0.6, function()
+        if inCombat() then stop("Combat started. Stopped re-ordering; some players may be waiting in other groups.") return end
+        local op = ops[k]
+        if not op then
+            local order = {}
+            for _, c in ipairs(ns.ReadGroup()) do if c.subgroup == g then order[#order + 1] = c end end
+            table.sort(order, function(x, y) return x.index < y.index end)
+            local names = {}
+            for _, c in ipairs(order) do names[#names + 1] = c.display end
+            stop("Group " .. g .. " now reads: " .. table.concat(names, ", "))
+            if done then done(true) end
+            return
+        end
+        local p = find(op.name)
+        if not p then stop("A player left the raid. Stopped re-ordering.") return end
+        if fired then
+            if p.subgroup == op.to then k, fired, waits = k + 1, false, 0 return end
+            waits = waits + 1
+            if waits > 6 then stop("The game did not move " .. p.display .. ". Stopped re-ordering.") end
+            return
+        end
+        if p.subgroup == op.to then k = k + 1 return end
+        if not ns.RaidMove("set", p.index, op.to) then stop() return end
+        fired = true
+    end, 200)
+end
+
+-- Who could move people back after a manual move: YRT's own auto-arrange or a running apply, or another addon (MRT).
+function ns.WhoMovesBack()
+    local who = {}
+    if ns.db and ns.db.groupAuto then who[#who + 1] = "YRT auto-arrange is ON for layout \"" .. ns.db.groupAuto .. "\" (Groups page > Saved layout > untick it)" end
+    if ns.ApplyRunning and ns.ApplyRunning() then who[#who + 1] = "a YRT Apply is still running" end
+    return who
+end
+
+function ns.GroupsDebug()
+    local w = ns.WhoMovesBack()
+    ns.Print("YRT could move people back: " .. (#w > 0 and table.concat(w, "; ") or "no (auto-arrange off, no apply running)"))
+    ns.Print("Raid groups check: IsInRaid=" .. tostring(IsInRaid()) .. ", members=" .. tostring(GetNumGroupMembers())
+        .. ", leader=" .. tostring(UnitIsGroupLeader("player")) .. ", assistant=" .. tostring(UnitIsGroupAssistant("player"))
+        .. ", can manage=" .. tostring(ns.CanManage()) .. ", combat=" .. tostring(inCombat()))
+    ns.Print("API: SetRaidSubgroup=" .. type(SetRaidSubgroup) .. ", SwapRaidSubgroup=" .. type(SwapRaidSubgroup)
+        .. ", C_PartyInfo=" .. type(C_PartyInfo))
+    for _, c in ipairs(ns.ReadGroup()) do
+        ns.Print(c.index .. " " .. c.display .. " group " .. c.subgroup .. " rank " .. tostring(c.rank))
+    end
 end
 
 local function currentRaid(idx)
@@ -147,8 +299,6 @@ local function currentRaid(idx)
 end
 
 -- ---------------------------------------------------------------- group moves
-local applyTicker
-
 function ns.ApplyGroups(idx)
     local raid = currentRaid(idx)
     if not raid then return end
@@ -156,14 +306,16 @@ function ns.ApplyGroups(idx)
 end
 
 -- targets: { [lowercase name] = subgroup }. Moves players one step at a time until the raid matches.
-function ns.ApplyTargets(targets)
-    if inCombat() then ns.Print("You are in combat. Try again after the fight.") return end
+function ns.ApplyTargets(targets, silent, done)
+    local Print = silent and function() end or ns.Print
+    local function finish(ok) if done then done(ok) end end
+    if inCombat() then Print("You are in combat. Try again after the fight.") return end
     if not IsInRaid() then
-        ns.Print("You are not in a raid group yet. Invite the players first (Invite missing), then Apply.")
+        Print("You are not in a raid group yet. Invite the players first (Invite missing), then Apply.")
         return
     end
     if not ns.CanManage() then
-        ns.Print("You need to be raid leader or assistant to move players between groups.")
+        Print("You need to be raid leader or assistant to move players between groups.")
         return
     end
     local setSub = SetRaidSubgroup or (C_PartyInfo and C_PartyInfo.SetRaidSubgroup)
@@ -179,15 +331,17 @@ function ns.ApplyTargets(targets)
         steps = steps + 1
         if steps > 120 or inCombat() then
             ticker:Cancel() applyTicker = nil
-            ns.Print("Stopped after " .. moved .. " move(s). Run Apply again to continue.")
+            Print("Stopped after " .. moved .. " move(s). Run Apply again to continue.")
             if ns.RefreshUI then ns.RefreshUI() end
+            finish(false)
             return
         end
         local mv = ns.NextMove(targets, ns.ReadGroup())
         if not mv then
             ticker:Cancel() applyTicker = nil
-            ns.Print("Raid groups match the plan (" .. moved .. " move(s)).")
+            Print("Raid groups match the plan (" .. moved .. " move(s)).")
             if ns.RefreshUI then ns.RefreshUI() end
+            finish(true)
             return
         end
         local sig = mv.kind .. ":" .. tostring(mv.index or mv.a) .. ":" .. tostring(mv.group or mv.b)
@@ -195,10 +349,13 @@ function ns.ApplyTargets(targets)
         lastSig = sig
         if repeats >= 4 then
             ticker:Cancel() applyTicker = nil
-            ns.Print("The game is not applying group changes (blocked or lagging). Use 'Print moves' instead.")
+            Print("The game is not applying group changes (blocked or lagging). Use 'Print moves' instead.")
+            finish(false)
             return
         end
-        if mv.kind == "set" then setSub(mv.index, mv.group) else swapSub(mv.a, mv.b) end
+        local okMove
+        if mv.kind == "set" then okMove = ns.RaidMove("set", mv.index, mv.group) else okMove = ns.RaidMove("swap", mv.a, mv.b) end
+        if not okMove then ticker:Cancel() applyTicker = nil return end
         moved = moved + 1
     end, 140)
 end

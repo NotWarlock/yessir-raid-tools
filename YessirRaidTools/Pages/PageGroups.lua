@@ -90,7 +90,7 @@ local function build(page)
         -- live view: five slots per group; click a player, then another player (swap) or a group slot (move)
         box.hit = CreateFrame("Button", nil, box)
         box.hit:SetAllPoints()
-        box.hit:SetScript("OnClick", function() ns.GroupsClickSlot(g, nil) end)
+        box.hit:SetScript("OnClick", function() ns.GroupsClick(g, nil) end)
         gp.cells[g] = {}
         for k = 1, 5 do
             local c = CreateFrame("Button", nil, box)
@@ -102,7 +102,54 @@ local function build(page)
             c.text:SetPoint("LEFT", 4, 0)
             c.text:SetWidth(CW - 16)
             c.text:SetJustifyH("LEFT")
-            c:SetScript("OnClick", function(self) ns.GroupsClickSlot(g, self.member) end)
+            c:EnableMouse(true)
+            c:SetFrameLevel(box:GetFrameLevel() + 3)
+            c:RegisterForClicks("LeftButtonUp")
+            c:SetScript("OnClick", function(self) ns.GroupsClick(g, self.member) end)
+            c:RegisterForDrag("LeftButton")
+            c:SetScript("OnDragStart", function(self)
+                if not self.member then return end
+                gp.pick = nil
+                ns.GroupsClickSlot(g, self.member)   -- picks this player up
+                gp.dragging = true
+                if not gp.ghost then
+                    gp.ghost = CreateFrame("Frame", nil, UIParent)
+                    gp.ghost:SetFrameStrata("TOOLTIP")
+                    gp.ghost:SetSize(150, 20)
+                    gp.ghost.bg = W.Rect(gp.ghost, "BACKGROUND", { 0, 0, 0, 0.8 })
+                    gp.ghost.bg:SetAllPoints()
+                    gp.ghost.t = W.Text(gp.ghost, 12, C.text)
+                    gp.ghost.t:SetPoint("LEFT", 6, 0)
+                    gp.ghost:SetScript("OnUpdate", function(f)
+                        local x, y = GetCursorPosition()
+                        local sc = UIParent:GetEffectiveScale()
+                        f:ClearAllPoints()
+                        f:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", x / sc + 10, y / sc - 4)
+                    end)
+                end
+                gp.ghost.t:SetText(self.member.display or "")
+                gp.ghost:Show()
+            end)
+            c:SetScript("OnDragStop", function(self)
+                if gp.ghost then gp.ghost:Hide() end
+                if not gp.dragging then return end
+                gp.dragging = false
+                for tg = 1, 8 do
+                    for k2 = 1, 5 do
+                        local t = gp.cells[tg][k2]
+                        if t ~= self and t:IsShown() and MouseIsOver(t) then
+                            if gp.pick then ns.GroupsClickSlot(tg, t.member) end
+                            return
+                        end
+                    end
+                    if MouseIsOver(gp.cols[tg]:GetParent()) then
+                        if gp.pick then ns.GroupsClickSlot(tg, nil) end
+                        return
+                    end
+                end
+                gp.pick = nil
+                ns.RefreshGroups()
+            end)
             gp.cells[g][k] = c
         end
     end
@@ -121,9 +168,17 @@ local function build(page)
         end)
     end)
     gp.del:SetPoint("LEFT", gp.apply, "RIGHT", 8, 0)
+    gp.applyLive = W.Button(card, "Apply groups to raid", 190, function() ns.GroupsApplyDraft() end, true)
+    gp.applyLive:SetPoint("BOTTOMLEFT", 14, 14)
+    gp.resetLive = W.Button(card, "Reset to current raid", 170, function() ns.GroupsDraftReset() end)
+    gp.resetLive:SetPoint("LEFT", gp.applyLive, "RIGHT", 8, 0)
     gp.note = W.Text(card, 10, C.dim)
     gp.note:SetPoint("BOTTOMLEFT", 14, 52)
     gp.note:SetText("Needs raid leader or assistant. Players who are not in the raid are skipped.")
+    gp.auto = W.Toggle(card, "Keep the raid arranged like this layout", "Moves players into these groups as they join and when you edit the layout. Raid leader or assistant only.", inner,
+        function() local s = sel and G.List()[sel] return G.IsAuto(s) end,
+        function(v) local s = sel and G.List()[sel] if s then G.SetAuto(s, v) end ns.RefreshGroups() end)
+    gp.auto:SetPoint("TOPLEFT", 14, -474)
     gp.hint = W.Text(card, 11, C.dim)
     gp.hint:SetPoint("BOTTOMLEFT", 14, 70)
     gp.hint:SetWidth(inner)
@@ -132,36 +187,151 @@ local function build(page)
     ev:SetScript("OnEvent", function() if gp.name and gp.name:IsVisible() then ns.RefreshGroups() end end)
 end
 
+-- Click entry point: shows what was clicked and any Lua error instead of failing silently.
+function ns.GroupsClick(g, member)
+    local ok, err = pcall(ns.GroupsClickSlot, g, member)
+    if not ok then ns.Print("Groups click error: " .. tostring(err)) end
+end
+
 -- Move people in the live raid: pick a player, then click another player (they swap) or a group (a free slot).
+-- ------------------------------------------------------------------ live view = a draft
+-- Edits in the live view only change a draft. Nothing moves in the game until "Apply groups to raid".
+local function draftFromRaid()
+    gp.draft, gp.info = {}, {}
+    for g = 1, 8 do gp.draft[g] = {} end
+    local grp = ns.ReadGroup()
+    table.sort(grp, function(x, y) return (x.index or 0) < (y.index or 0) end)
+    for _, c in ipairs(grp) do
+        local sg = c.subgroup or 1
+        if gp.draft[sg] then gp.draft[sg][#gp.draft[sg] + 1] = c.name end
+        gp.info[c.name] = { name = c.name, display = c.display, class = c.class }
+    end
+    gp.dirty = false
+end
+
+local function draftFind(name)
+    for g = 1, 8 do
+        for i, n in ipairs(gp.draft[g]) do if n == name then return g, i end end
+    end
+end
+
+local function draftSync()
+    if not gp.draft or not gp.dirty then draftFromRaid() return end
+    local present, grp = {}, ns.ReadGroup()
+    for _, c in ipairs(grp) do present[c.name] = c gp.info[c.name] = { name = c.name, display = c.display, class = c.class } end
+    for g = 1, 8 do
+        local keep = {}
+        for _, n in ipairs(gp.draft[g]) do if present[n] then keep[#keep + 1] = n end end
+        gp.draft[g] = keep
+    end
+    for _, c in ipairs(grp) do
+        if not draftFind(c.name) then
+            local g = c.subgroup or 1
+            if #gp.draft[g] >= 5 then
+                for i = 1, 8 do if #gp.draft[i] < 5 then g = i break end end
+            end
+            gp.draft[g][#gp.draft[g] + 1] = c.name
+        end
+    end
+end
+ns.GroupsDraftSync = draftSync
+
+function ns.GroupsDraftReset()
+    gp.pick = nil
+    draftFromRaid()
+    ns.RefreshGroups()
+end
+
+-- Click or drop in the live view: pick a player, then another player (they trade places, in any group) or a group
+-- (they go to the end of it). Only the draft changes.
 function ns.GroupsClickSlot(g, member)
+    if gp.view == "saved" then return ns.GroupsEditSlot(g, member) end
     if gp.view ~= "live" then return end
     if not IsInRaid() then ns.Print("You are not in a raid group.") return end
-    if InCombatLockdown and InCombatLockdown() then ns.Print("You are in combat. Try again after the fight.") return end
-    if not ns.CanManage() then ns.Print("You need to be raid leader or assistant to move players between groups.") return end
-    local setSub = SetRaidSubgroup or (C_PartyInfo and C_PartyInfo.SetRaidSubgroup)
-    local swapSub = SwapRaidSubgroup or (C_PartyInfo and C_PartyInfo.SwapRaidSubgroup)
-    if not setSub or not swapSub then ns.Print("This client has no raid-group API for addons.") return end
-    local pick
-    if gp.pick then
-        for _, c in ipairs(ns.ReadGroup()) do if c.name == gp.pick then pick = c end end
-    end
-    if not pick then
-        -- nothing picked yet: pick this player up
+    draftSync()
+    if not gp.pick or not draftFind(gp.pick) then
         gp.pick = member and member.name or nil
         ns.RefreshGroups()
         return
     end
-    if member and member.name == pick.name then gp.pick = nil ns.RefreshGroups() return end
+    if member and member.name == gp.pick then gp.pick = nil ns.RefreshGroups() return end
+    local pg, pi = draftFind(gp.pick)
     if member then
-        if member.subgroup ~= pick.subgroup then pcall(swapSub, pick.index, member.index) end
-    elseif pick.subgroup ~= g then
-        local n = 0
-        for _, c in ipairs(ns.ReadGroup()) do if c.subgroup == g then n = n + 1 end end
-        if n >= 5 then ns.Print("Group " .. g .. " is full. Click a player in it to swap instead.") return end
-        pcall(setSub, pick.index, g)
+        local mg, mi = draftFind(member.name)
+        if not mg then gp.pick = nil ns.RefreshGroups() return end
+        gp.draft[pg][pi], gp.draft[mg][mi] = gp.draft[mg][mi], gp.draft[pg][pi]
+    else
+        if pg ~= g and #gp.draft[g] >= 5 then ns.Print("Group " .. g .. " is full. Click a player in it to swap instead.") return end
+        table.remove(gp.draft[pg], pi)
+        gp.draft[g][#gp.draft[g] + 1] = gp.pick
+    end
+    gp.dirty = true
+    gp.pick = nil
+    ns.RefreshGroups()
+end
+
+-- Make the raid match the draft: first who is in which group, then the order inside each group.
+function ns.GroupsApplyDraft()
+    if not IsInRaid() then ns.Print("You are not in a raid group.") return end
+    if InCombatLockdown and InCombatLockdown() then ns.Print("You are in combat. Try again after the fight.") return end
+    if not ns.CanManage() then ns.Print("You need to be raid leader or assistant to move players between groups.") return end
+    if ns.db and ns.db.groupAuto then ns.Print("Turn off \"Keep the raid arranged like this layout\" first, it would undo this.") return end
+    draftSync()
+    local targets = {}
+    for g = 1, 8 do for _, n in ipairs(gp.draft[g]) do targets[n] = g end end
+    local want = {}
+    for g = 1, 8 do want[g] = {} for i, n in ipairs(gp.draft[g]) do want[g][i] = n end end
+    ns.Print("Applying the groups to the raid...")
+    local function finishAll()
+        ns.Print("Raid groups applied.")
+        gp.dirty = false
+        draftFromRaid()
+        ns.RefreshGroups()
+    end
+    local function nextOrder(from)
+        for g = from, 8 do
+            local cur = {}
+            for _, c in ipairs(ns.ReadGroup()) do if c.subgroup == g then cur[#cur + 1] = c end end
+            table.sort(cur, function(x, y) return x.index < y.index end)
+            local differs = #cur ~= #want[g]
+            if not differs then for i, c in ipairs(cur) do if c.name ~= want[g][i] then differs = true break end end end
+            if differs and #cur > 1 then
+                ns.ReorderGroup(g, want[g], function() nextOrder(g + 1) end)
+                return
+            end
+        end
+        finishAll()
+    end
+    ns.ApplyTargets(targets, true, function(ok)
+        if not ok then ns.Print("Stopped before every player was moved. Press Apply again to continue.") return end
+        nextOrder(1)
+    end)
+end
+
+-- Saved layout: pick a player, then another player (swap groups) or a group (move there). The layout is saved at once;
+-- with "keep the raid arranged" on, the raid follows right away.
+function ns.GroupsEditSlot(g, member)
+    local layout = sel and G.List()[sel]
+    if not layout then return end
+    if not gp.pick then
+        gp.pick = member and member.name or nil
+        ns.RefreshGroups()
+        return
+    end
+    if member and member.name == gp.pick then gp.pick = nil ns.RefreshGroups() return end
+    local pm = layout.members and layout.members[gp.pick]
+    local pname = (pm and pm.d) or gp.pick
+    if member then
+        G.SwapMembers(layout, gp.pick, member.name)
+        ns.Print("Layout \"" .. layout.name .. "\": " .. pname .. " and " .. (member.display or member.name) .. " swapped.")
+    else
+        local ok, why = G.MoveMember(layout, gp.pick, g)
+        if not ok then ns.Print(why or "Could not move them.") return end
+        ns.Print("Layout \"" .. layout.name .. "\": " .. pname .. " moved to group " .. g .. ".")
     end
     gp.pick = nil
-    if C_Timer and C_Timer.After then C_Timer.After(0.4, function() ns.RefreshGroups() end) end
+    if G.IsAuto(layout) then G.AutoTick(true)
+    else ns.Print("Only the saved layout changed. Press \"Apply to raid\" to move the real raid, or turn on \"Keep the raid arranged like this layout\".") end
     ns.RefreshGroups()
 end
 
@@ -195,38 +365,45 @@ function ns.RefreshGroups()
     end
     local s = sel and l[sel]
     for gi = 1, 8 do
-        for k = 1, 5 do gp.cells[gi][k]:SetShown(live) end
-        gp.cols[gi]:SetShown(not live)
+        for k = 1, 5 do gp.cells[gi][k]:SetShown(true) end
+        gp.cols[gi]:Hide()
     end
     gp.apply:SetShown(not live)
     gp.del:SetShown(not live)
+    gp.applyLive:SetShown(live)
+    gp.resetLive:SetShown(live)
     gp.hint:SetShown(live)
+    gp.auto:SetShown(s ~= nil)
+    if gp.auto:IsShown() then gp.auto:Refresh() end
     if live then
         gp.title:SetText("")
-        local grp = ns.ReadGroup()
         if not IsInRaid() then
             gp.status:SetText("You are not in a raid group. Invite people and turn the group into a raid first.")
-        elseif gp.pick then
-            gp.status:SetText("Now click another player to swap with, or a group to move into.")
         else
-            gp.status:SetText("Click a player to pick them up.")
+            draftSync()
+            if gp.pick then
+                gp.status:SetText("Now click another player to trade places with, or a group to move into.")
+            elseif gp.dirty then
+                gp.status:SetText("|cffffaa33Draft only: nothing has moved in the game yet. Press Apply groups to raid when you are happy.|r")
+            else
+                gp.status:SetText("Click a player to pick them up. Changes are a draft until you press Apply groups to raid." .. ((ns.db and ns.db.groupAuto) and ("|cffffaa33 Auto-arrange is ON for \"" .. ns.db.groupAuto .. "\" and will undo an apply. Turn it off below.|r") or ""))
+            end
         end
-        gp.hint:SetText("Moves happen in the game straight away. Raid leader or assistant only. Use Save current groups to keep the result as a layout.")
-        local by = {}
-        for gi = 1, 8 do by[gi] = {} end
-        for _, c in ipairs(grp) do
-            local sg = c.subgroup or 1
-            if by[sg] then by[sg][#by[sg] + 1] = c end
-        end
+        gp.hint:SetText("Pick a player, then another player (they trade places, in any group) or a group (they go to its end). Players marked * are not where they are in the real raid yet. Raid leader or assistant only.")
+        local real = {}
+        for _, c in ipairs(ns.ReadGroup()) do real[c.name] = c.subgroup end
         for gi = 1, 8 do
-            table.sort(by[gi], function(a, b2) return (a.index or 0) < (b2.index or 0) end)
             for k = 1, 5 do
-                local cell, m = gp.cells[gi][k], by[gi][k]
-                cell.member = m
-                if m then
-                    cell.text:SetText("|cff" .. hexOf(m.class) .. m.display .. "|r")
-                    cell.bg:SetColorTexture(r, g, b, (gp.pick == m.name) and 0.35 or 0)
+                local cell = gp.cells[gi][k]
+                local n = gp.draft and gp.draft[gi] and gp.draft[gi][k]
+                local info = n and gp.info[n]
+                if info then
+                    cell.member = { name = n, display = info.display, class = info.class, subgroup = gi }
+                    local mark = (real[n] and real[n] ~= gi) and "|cffffaa33*|r " or ""
+                    cell.text:SetText(mark .. "|cff" .. hexOf(info.class) .. info.display .. "|r")
+                    cell.bg:SetColorTexture(r, g, b, (gp.pick == n) and 0.35 or 0)
                 else
+                    cell.member = nil
                     cell.text:SetText("|cff555555-|r")
                     cell.bg:SetColorTexture(1, 1, 1, 0)
                 end
@@ -238,16 +415,35 @@ function ns.RefreshGroups()
             local st = G.Status(s)
             local txt = string.format("%d in the right group, %d to move, %d not in the raid", st.ok, st.move, st.missing)
             if #st.missingNames > 0 then txt = txt .. ": " .. table.concat(st.missingNames, ", ") end
+            if gp.pick then txt = "Now click another player to swap with, or a group to move into." else txt = txt .. ". Click a player to move them in the layout." end
             gp.status:SetText(txt)
-            local by = G.ByGroup(s)
+            local here = {}
+            for _, c in ipairs(ns.ReadGroup()) do here[c.name] = true end
             for gi = 1, 8 do
-                local lines = {}
-                for _, m in ipairs(by[gi]) do lines[#lines + 1] = "|cff" .. hexOf(m.class) .. (m.d or "?") .. "|r" end
-                gp.cols[gi]:SetText(table.concat(lines, "\n"))
+                local members = G.GroupMembers(s, gi)
+                for k = 1, 5 do
+                    local cell, m = gp.cells[gi][k], members[k]
+                    cell.member = m
+                    if m then
+                        local hex = here[m.name] and hexOf(m.class) or "777777"
+                        cell.text:SetText("|cff" .. hex .. m.display .. "|r")
+                        cell.bg:SetColorTexture(r, g, b, (gp.pick == m.name) and 0.35 or 0)
+                    else
+                        cell.text:SetText("|cff555555-|r")
+                        cell.bg:SetColorTexture(1, 1, 1, 0)
+                    end
+                end
             end
         else
             gp.status:SetText("Nothing saved yet. Use the Live raid view and Save current groups.")
-            for gi = 1, 8 do gp.cols[gi]:SetText("") end
+            for gi = 1, 8 do
+                for k = 1, 5 do
+                    local cell = gp.cells[gi][k]
+                    cell.member = nil
+                    cell.text:SetText("|cff555555-|r")
+                    cell.bg:SetColorTexture(1, 1, 1, 0)
+                end
+            end
         end
     end
 end
