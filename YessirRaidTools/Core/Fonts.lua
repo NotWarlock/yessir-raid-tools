@@ -29,6 +29,18 @@ local function lsm()
     return ok and lib or nil
 end
 
+-- Fonts made for Chinese, Korean, Japanese or Cyrillic text are left out of the list (names and paths are checked).
+local NON_ENGLISH = { "arhei", "arkai", "bhei0", "bkai0", "blei0", "2002", "cyr", "chinese", "korean", "japanese", "hangul",
+    "cjk", "k_damage", "k_pagetext", "hanyi", "simsun", "simhei", "mingliu", "malgun", "noto sans sc", "noto sans tc",
+    "noto sans jp", "noto sans kr", "_cn", "_kr", "_tw", "_ru" }
+local function nonEnglish(label, path)
+    local hay = string.lower((label or "") .. " " .. (path or ""))
+    for _, tok in ipairs(NON_ENGLISH) do
+        if string.find(hay, tok, 1, true) then return true end
+    end
+    return false
+end
+
 -- All choices: { key, label, path }
 function F.List()
     local out = {}
@@ -40,7 +52,7 @@ function F.List()
             table.sort(names)
             for _, n in ipairs(names) do
                 local ok2, path = pcall(l.Fetch, l, "font", n)
-                if ok2 and type(path) == "string" then out[#out + 1] = { key = "lsm:" .. n, label = n .. " (shared media)", path = path } end
+                if ok2 and type(path) == "string" and not nonEnglish(n, path) then out[#out + 1] = { key = "lsm:" .. n, label = n .. " (shared media)", path = path } end
             end
         end
     end
