@@ -89,6 +89,44 @@ end
 
 -- Current group as { index, name (lowercase), display, subgroup, class, level, online }.
 -- In a party (not a raid) everybody counts as group 1 and index is nil.
+-- WoW Forever hands out a player as "First" or "First Last" depending on the call. The raid roster gives just the first
+-- name, so a short name is widened: first to what GetUnitName reports for that unit, then to the guild roster's full name
+-- when exactly one guildmate has that first name.
+local fullCache = { src = nil, n = -1, map = {} }
+local function guildFullNames()
+    local S = ns.Specs
+    local roster = S and S.roster
+    if type(roster) ~= "table" then return fullCache.map end
+    if fullCache.src ~= roster or fullCache.n ~= #roster then
+        local count, map = {}, {}
+        for _, m in ipairs(roster) do
+            local f = string.match(m.key or "", "^(%S+)%s")
+            if f then count[f] = (count[f] or 0) + 1 map[f] = m end
+        end
+        for f, c in pairs(count) do if c > 1 then map[f] = nil end end
+        fullCache = { src = roster, n = #roster, map = map }
+    end
+    return fullCache.map
+end
+
+local function fullDisplay(name, unit)
+    local best = name
+    if unit and GetUnitName then
+        local ok, full = pcall(GetUnitName, unit, false)
+        full = ok and safe(full) or nil
+        if type(full) == "string" then
+            full = baseName(full)
+            if full and #full > #best then best = full end
+        end
+    end
+    if not string.find(best, "%s") then
+        local m = guildFullNames()[string.lower(best)]
+        if m and m.name then best = m.name end
+    end
+    return best
+end
+ns.FullDisplayName = fullDisplay
+
 function ns.ReadGroup()
     local out = {}
     if IsInRaid() then
@@ -97,7 +135,7 @@ function ns.ReadGroup()
             name = baseName(name)
             if name then
                 out[#out + 1] = {
-                    index = i, unit = "raid" .. i, name = string.lower(name), display = name, rank = safe(rank) or 0,
+                    index = i, unit = "raid" .. i, name = string.lower(name), display = fullDisplay(name, "raid" .. i), rank = safe(rank) or 0,
                     subgroup = safe(subgroup) or 1, class = safe(fileName),
                     level = safe(level), online = safe(online) ~= false,
                 }
@@ -114,7 +152,7 @@ function ns.ReadGroup()
                 if name then
                     local _, fileName = UnitClass(unit)
                     out[#out + 1] = {
-                        unit = unit, name = string.lower(name), display = name, subgroup = 1,
+                        unit = unit, name = string.lower(name), display = fullDisplay(name, unit), subgroup = 1,
                         rank = (safe(UnitIsGroupLeader(unit)) == true) and 2 or 0,
                         class = safe(fileName), level = safe(UnitLevel(unit)),
                         online = safe(UnitIsConnected(unit)) ~= false,
