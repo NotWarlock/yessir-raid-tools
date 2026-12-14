@@ -79,7 +79,7 @@ end
 function F.TitlesToo() return db().uiFontTitles == true end
 
 -- Apply the chosen font to everything made so far, and to everything made from now on.
-function F.Apply()
+function F.Apply(noRefresh)
     local path = F.Path()
     if path ~= DEFAULT_PATH and not usable(path) then
         ns.Print("Font not found or not usable: " .. tostring(path) .. ". Using the game font instead.")
@@ -92,7 +92,7 @@ function F.Apply()
         local ok, res = pcall(fs.SetFont, fs, f, t.size, t.flags)
         if not ok or res == false then pcall(fs.SetFont, fs, DEFAULT_PATH, t.size, t.flags) end
     end
-    if ns.RefreshUI then pcall(ns.RefreshUI) end
+    if not noRefresh and ns.RefreshUI then pcall(ns.RefreshUI) end
 end
 
 function F.Pick(key)

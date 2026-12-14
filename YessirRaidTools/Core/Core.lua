@@ -95,7 +95,6 @@ function ns.NoteRule(tier)
         if db.noteStrata == "MEDIUM" then db.noteStrata = "BACKGROUND" end
         db.noteStrataV = 2
     end
-    if ns.Fonts then ns.Fonts.Apply() end
     ns.EnsureNoteRules()
     return (ns.db and ns.db.noteRules and ns.db.noteRules[tier]) or { accept = false, open = false, pin = false }
 end
@@ -167,6 +166,7 @@ function handlers.ADDON_LOADED(name)
         db.designV = 1
     end
     ns.EnsureNoteRules()
+    if ns.Fonts then ns.Fonts.Apply(true) end   -- the saved font, before any window is built
     if db.visLocked == nil then db.visLocked = db.noteLocked and true or false end   -- the visual note has its own lock
     db.sideload = type(db.sideload) == "table" and db.sideload or {}
     if db.sideloadDefaultsV ~= 1 then               -- one-time: forget the old off choice so on-by-default takes effect
