@@ -47,13 +47,23 @@ function F.List()
     return out
 end
 
--- does the client accept this font file? (SetFont reports failure for a missing or invalid file)
+-- does the client accept this font file? SetFont's own answer is not trusted on its own (some clients answer false for a
+-- font that did load), so the font the string reports afterwards counts too.
 local probe
+local lastWhy = ""
+local function same(a, b) return type(a) == "string" and type(b) == "string" and string.lower((string.gsub(a, "/", "\\"))) == string.lower((string.gsub(b, "/", "\\"))) end
+local function applyTo(fs, path, size, flags)
+    local ok, res = pcall(fs.SetFont, fs, path, size, flags or "")
+    local got = fs.GetFont and select(1, fs:GetFont()) or nil
+    lastWhy = "SetFont " .. (ok and ("returned " .. tostring(res)) or ("errored: " .. tostring(res))) .. ", the string then reports " .. tostring(got)
+    if not ok then return false end
+    if res == false then return same(got, path) end
+    return true
+end
 local function usable(path)
     if type(path) ~= "string" or path == "" then return false end
     if not probe then probe = UIParent:CreateFontString(nil, "OVERLAY") end
-    local ok, res = pcall(probe.SetFont, probe, path, 12, "")
-    return ok and res ~= false
+    return applyTo(probe, path, 12, "")
 end
 
 function F.CustomPath() return string.gsub(db().uiFontPath or "", "^%s*(.-)%s*$", "%1") end
@@ -82,15 +92,14 @@ function F.TitlesToo() return db().uiFontTitles == true end
 function F.Apply(noRefresh)
     local path = F.Path()
     if path ~= DEFAULT_PATH and not usable(path) then
-        ns.Print("Font not found or not usable: " .. tostring(path) .. ". Using the game font instead.")
+        ns.Print("Font not found or not usable: " .. tostring(path) .. " (" .. lastWhy .. "). Using the game font instead.")
         path = DEFAULT_PATH
     end
     W.FONT = path
     W.HEAD_FONT = F.TitlesToo() and path or DEFAULT_HEAD
     for fs, t in pairs(W.tracked) do
         local f = t.head and W.HEAD_FONT or W.FONT
-        local ok, res = pcall(fs.SetFont, fs, f, t.size, t.flags)
-        if not ok or res == false then pcall(fs.SetFont, fs, DEFAULT_PATH, t.size, t.flags) end
+        if not applyTo(fs, f, t.size, t.flags) then pcall(fs.SetFont, fs, DEFAULT_PATH, t.size, t.flags) end
     end
     if not noRefresh and ns.RefreshUI then pcall(ns.RefreshUI) end
 end
