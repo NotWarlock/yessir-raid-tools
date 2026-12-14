@@ -1069,6 +1069,13 @@ ns.OnPayload.e = function(sender, channel, payload)
     elseif typ == "X" then
         s.endsAt = clock() + (tonumber(ns.Unesc(a)) or 30)
         reopenWindow()
+    elseif typ == "N" then
+        local link = ns.Unesc(b)
+        if not item and idx and idx > 0 and idx <= 200 and string.find(link, "|Hitem:", 1, true) then
+            s.items[idx] = { idx = idx, link = link, state = (s.mode == "council") and "open" or "queued" }
+            if s.mode == "council" then s.endsAt = math.max(s.endsAt, clock() + s.timer) end
+            reopenWindow()
+        end
     elseif item then
         if typ == "A" then
             item.state, item.winner, item.how = "awarded", ns.Unesc(a), ns.Unesc(b)
@@ -1120,13 +1127,63 @@ function M.OnLootClosed()
 end
 
 -- items typed in with /yclc add [link] ...
+-- Item links from typed text. Understands shift-clicked links, item ids (18816) and bracketed names ([Perdition's Blade]);
+-- ids and names only work for items the game has seen (GetItemInfo knows them).
+function M.ParseItems(text)
+    text = tostring(text or "")
+    local links, seen = {}, {}
+    local function add(l) if l and not seen[l] then seen[l] = true links[#links + 1] = l end end
+    for link in string.gmatch(text, "(|c%x+|Hitem:.-|h%[.-%]|h|r)") do add(link) end
+    local rest = string.gsub(text, "|c%x+|Hitem:.-|h%[.-%]|h|r", " ")
+    local unknown = 0
+    local function lookup(q)
+        local ok, _, link = pcall(GetItemInfo, q)
+        if ok and type(link) == "string" and string.find(link, "|Hitem:", 1, true) then add(link) else unknown = unknown + 1 end
+    end
+    for name in string.gmatch(rest, "%[(.-)%]") do lookup(name) end
+    rest = string.gsub(rest, "%[.-%]", " ")
+    for id in string.gmatch(rest, "%f[%w](%d%d%d+)%f[%W]") do lookup(tonumber(id)) end
+    return links, unknown
+end
+
 function M.AddPending(text)
+    local links, unknown = M.ParseItems(text)
     local n = 0
-    for link in string.gmatch(tostring(text or ""), "(|c%x+|Hitem:.-|h%[.-%]|h|r)") do
+    for _, link in ipairs(links) do
         if #M.pending < MAX_ITEMS then M.pending[#M.pending + 1] = { link = link } n = n + 1 end
     end
     refresh()
-    return n
+    return n, unknown
+end
+
+-- Add items to the session that is already running (loot master only); everyone in the group gets them too.
+function M.AddItems(links)
+    local s = M.session
+    if not s or not s.isLM then return 0 end
+    local count, maxIdx = 0, 0
+    for i in pairs(s.items) do count = count + 1 if i > maxIdx then maxIdx = i end end
+    local added = {}
+    for _, link in ipairs(links) do
+        if count < MAX_ITEMS then
+            count = count + 1
+            maxIdx = maxIdx + 1
+            s.items[maxIdx] = { idx = maxIdx, link = link, state = (s.mode == "council") and "open" or "queued" }
+            added[#added + 1] = link
+            if not s.solo then ns.SendPayload("e", table.concat({ s.id, "N", maxIdx, "", ns.Esc(link) }, ";"), "GROUP", nil, true) end
+        end
+    end
+    if #added > 0 then
+        if s.mode == "council" then
+            local t = clock() + cfg().timer
+            if t > s.endsAt then s.endsAt = t end
+        end
+        reopenWindow()
+        if cfg().announceStart and s.mode == "council" then
+            chatOrPrint(s, { "Added to the loot council: " .. table.concat(added, " ") })
+        end
+    end
+    refresh()
+    return #added
 end
 
 function M.ClearPending() M.pending = {} refresh() end
@@ -1467,8 +1524,16 @@ function M.Slash(rest)
         if #items == 0 then items = M.ReadLootWindow() end
         M.Start(items, { test = test })
     elseif cmd == "add" then
-        local n = M.AddPending(arg)
-        ns.Print(n .. " item(s) added. " .. #M.pending .. " waiting. /yclc start sends them.")
+        local links, unknown = M.ParseItems(arg)
+        local live = M.session and M.session.isLM
+        local n
+        if live then n = M.AddItems(links) else n = M.AddPending(arg) end
+        if n > 0 then
+            ns.Print(live and (n .. " item(s) added to the running session.") or (n .. " item(s) added. " .. #M.pending .. " waiting. /yclc start sends them."))
+        else
+            ns.Print("No item found. Shift-click the item (from your bags or the loot window) to put its link in the command: /yclc add [shift-click an item]. Item ids and names only work for items the game has already seen.")
+        end
+        if unknown > 0 and n > 0 then ns.Print(unknown .. " name(s) or id(s) were not known to the game and were skipped.") end
     elseif cmd == "bags" then
         if not M.Config().bags then ns.Print("Turn on \"Hand out items from my bags\" first (YCLC page, Session tab).") else
             ns.Print(M.AddFromBags() .. " item(s) from your bags added. " .. #M.pending .. " waiting.") end
