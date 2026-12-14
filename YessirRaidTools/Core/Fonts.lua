@@ -52,29 +52,41 @@ end
 local probe
 local lastWhy = ""
 local function same(a, b) return type(a) == "string" and type(b) == "string" and string.lower((string.gsub(a, "/", "\\"))) == string.lower((string.gsub(b, "/", "\\"))) end
+local useNilFlags = false
 local function applyTo(fs, path, size, flags)
-    local ok, res = pcall(fs.SetFont, fs, path, size, flags or "")
+    local ok, res
+    if useNilFlags then ok, res = pcall(fs.SetFont, fs, path, size) else ok, res = pcall(fs.SetFont, fs, path, size, flags or "") end
     local got = fs.GetFont and select(1, fs:GetFont()) or nil
     lastWhy = "SetFont " .. (ok and ("returned " .. tostring(res)) or ("errored: " .. tostring(res))) .. ", the string then reports " .. tostring(got)
     if not ok then return false end
     if res == false then return same(got, path) end
     return true
 end
-local function usable(path)
-    if type(path) ~= "string" or path == "" then return false end
-    -- a bare font string (no font object behind it) can refuse every file, so the probe inherits a normal game font
+local function tryPath(path)
     if not probe then probe = UIParent:CreateFontString(nil, "OVERLAY", "GameFontNormal") end
     if applyTo(probe, path, 12, "") then return true end
-    -- last check on a string the addon already shows: if it takes the font, the font is fine
-    local why = lastWhy
-    for fs, t in pairs(W.tracked) do
+    for fs, t in pairs(W.tracked) do   -- a text already on screen, restored afterwards
         local was, wsize, wflags = fs:GetFont()
         local ok = applyTo(fs, path, t.size, t.flags)
         if was then pcall(fs.SetFont, fs, was, wsize or t.size, wflags or t.flags or "") end
-        if ok then return true end
-        break
+        return ok
     end
-    lastWhy = why .. "; a text already on screen refused it too"
+    return false
+end
+
+-- returns ok, the spelling of the path that worked. Some clients only take one spelling of a path or no flags argument, so
+-- those are tried too.
+local function usable(path)
+    if type(path) ~= "string" or path == "" then return false end
+    local fwd = string.gsub(path, "\\", "/")
+    local tried = {}
+    for _, v in ipairs({ { path, false }, { fwd, false }, { path, true }, { fwd, true } }) do
+        useNilFlags = v[2]
+        if tryPath(v[1]) then return true, v[1] end
+        tried[#tried + 1] = (v[2] and "no flags " or "") .. (v[1] == path and "backslash" or "slash") .. ": " .. lastWhy
+    end
+    useNilFlags = false
+    lastWhy = table.concat(tried, " | ")
     return false
 end
 
@@ -103,7 +115,10 @@ function F.TitlesToo() return db().uiFontTitles == true end
 -- Apply the chosen font to everything made so far, and to everything made from now on.
 function F.Apply(noRefresh)
     local path = F.Path()
-    if path ~= DEFAULT_PATH and not usable(path) then
+    local okFont, used = true, path
+    if path ~= DEFAULT_PATH then okFont, used = usable(path) end
+    if okFont then path = used end
+    if not okFont then
         ns.Print("Font not found or not usable: " .. tostring(path) .. " (" .. lastWhy .. "). Using the game font instead.")
         path = DEFAULT_PATH
     end
