@@ -113,12 +113,22 @@ end
 function F.TitlesToo() return db().uiFontTitles == true end
 
 -- Apply the chosen font to everything made so far, and to everything made from now on.
-function F.Apply(noRefresh)
+local applyToken = 0
+function F.Apply(noRefresh, attempt, token)
+    if not attempt then applyToken = applyToken + 1 token = applyToken end
+    if token ~= applyToken then return end   -- a newer pick replaced this one
+    attempt = attempt or 0
     local path = F.Path()
     local okFont, used = true, path
     if path ~= DEFAULT_PATH then okFont, used = usable(path) end
-    if okFont then path = used end
-    if not okFont then
+    if okFont then
+        path = used
+    elseif attempt < 4 and C_Timer and C_Timer.After then
+        -- a font file from an addon folder can answer "false" the first time while the client is still loading it, and
+        -- accept it a moment later. Wait and ask again before giving up; the text keeps its current font meanwhile.
+        C_Timer.After(0.6, function() F.Apply(noRefresh, attempt + 1, token) end)
+        return
+    else
         ns.Print("Font not found or not usable: " .. tostring(path) .. " (" .. lastWhy .. "). Using the game font instead.")
         path = DEFAULT_PATH
     end
