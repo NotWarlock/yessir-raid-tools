@@ -54,8 +54,7 @@ local function build(page)
     vl:SetPoint("TOPLEFT", 14, -94)
     vl:SetText("Countdown voice")
     tp.vsel = W.Dropdown(c2, 190, function() return T.VoiceLabel(T.VoiceKey()) end, function()
-        local items = { { key = "mix", label = T.VoiceLabel("mix") } }
-        for _, c in ipairs(T.VOICES) do items[#items + 1] = { key = c.key, label = c.label } end
+        local items = T.VoiceChoices()
         return { items = items, onPick = function(it)
             if ns.db then ns.db.timerVoiceSet = it.key end
             tp.vsel:Refresh()

@@ -43,12 +43,74 @@ T.VOICES = {
     { key = "doofdown",  label = "Doofdown",  pull = false },
     { key = "facedown",  label = "Facedown",  pull = true },
 }
-local function voiceByKey(k) for _, v in ipairs(T.VOICES) do if v.key == k then return v end end end
+-- DBM's own countdown voices (Corsica, Kolt, Smooth and any voice pack). Nothing from DBM is copied into this addon: if DBM is
+-- installed its sound files are played from where DBM keeps them, and without DBM only the voices above are offered.
+local function dbmVoices()
+    local D = rawget(_G, "DBM")
+    local out, seen = {}, {}
+    if type(D) ~= "table" or type(D.GetCountSounds) ~= "function" then return out end
+    local ok, list = pcall(D.GetCountSounds, D)
+    if not ok or type(list) ~= "table" then return out end
+    for k, e in pairs(list) do
+        if type(e) == "table" then
+            local path = e.path
+            if type(path) ~= "string" and type(e.value) == "string" and string.find(e.value, "\\", 1, true) then path = e.value end
+            local name = e.text
+            if type(name) ~= "string" then name = (type(e.value) == "string" and not string.find(e.value, "\\", 1, true)) and e.value or (type(k) == "string" and k or nil) end
+            if type(path) == "string" and path ~= "" and type(name) == "string" and not seen[path] then
+                if string.sub(path, -1) ~= "\\" then path = path .. "\\" end
+                seen[path] = true
+                local shown = string.gsub(name, "^VP: ", "")
+                out[#out + 1] = { key = "dbm:" .. name, label = "DBM: " .. shown, name = name, shown = shown, value = e.value, path = path, pull = false, dbm = true }
+            end
+        end
+    end
+    table.sort(out, function(a, b) return a.label < b.label end)
+    return out
+end
+T.DbmVoices = dbmVoices
 
--- Saved choice: a voice key or "mix" (a random voice for every number).
+-- "DBM voice": whichever voice this player has picked in DBM for pull timers (DBM's default is Corsica).
+local function dbmDefault()
+    local list = dbmVoices()
+    if #list == 0 then return nil end
+    local D = rawget(_G, "DBM")
+    local opts = type(D) == "table" and D.Options
+    local want = type(opts) == "table" and (opts.PullVoice or opts.CountdownVoice)
+    if want then
+        for _, v in ipairs(list) do
+            if v.value == want or v.name == want or v.shown == want then return v end
+        end
+    end
+    for _, v in ipairs(list) do if string.find(string.lower(v.shown), "corsica", 1, true) then return v end end
+    return list[1]
+end
+
+local function voiceByKey(k)
+    for _, v in ipairs(T.VOICES) do if v.key == k then return v end end
+    if k == "dbm" then
+        local d = dbmDefault()
+        if d then return { key = "dbm", label = "DBM voice (the one you use in DBM)", path = d.path, pull = false, dbm = true } end
+    elseif type(k) == "string" and string.sub(k, 1, 4) == "dbm:" then
+        for _, v in ipairs(dbmVoices()) do if v.key == k then return v end end
+    end
+end
+
+-- Everything the voice picker offers, in order.
+function T.VoiceChoices()
+    local items = { { key = "mix", label = "Mix them all" } }
+    local d = voiceByKey("dbm")
+    if d then items[#items + 1] = { key = "dbm", label = d.label } end
+    for _, c in ipairs(T.VOICES) do items[#items + 1] = { key = c.key, label = c.label } end
+    for _, c in ipairs(dbmVoices()) do items[#items + 1] = { key = c.key, label = c.label } end
+    return items
+end
+
+-- Saved choice: a voice key or "mix" (a random voice for every number). Until a choice is made, DBM's voice if DBM is there.
 function T.VoiceKey()
     local v = db().timerVoiceSet
     if v == "mix" or voiceByKey(v) then return v end
+    if v == nil and voiceByKey("dbm") then return "dbm" end
     return "chartdown"
 end
 function T.VoiceLabel(k)
@@ -59,16 +121,29 @@ end
 local function pickVoice(needPull)
     local k = T.VoiceKey()
     local v = voiceByKey(k)
+    if v and v.dbm then return T.VOICES[1] end                 -- a DBM voice that could not play: the first built-in voice
     if v and (not needPull or v.pull) then return v end
     local pool = {}
     for _, c in ipairs(T.VOICES) do if not needPull or c.pull then pool[#pool + 1] = c end end
     if #pool == 0 then return T.VOICES[1] end
-    return pool[math.random(1, #pool)]       -- "mix", or a voice without a pull call
+    return pool[math.random(1, #pool)]       -- "mix", a DBM voice that failed, or a voice without a pull call
 end
 
 local function cdPlay(file)
     local D = ns.Deaths
     local key = D and D.SoundKey and D.SoundKey() or "comp"
+    local want = voiceByKey(T.VoiceKey())
+    if want and want.dbm then
+        if file == "pull.ogg" then return true end                       -- DBM's voices only count down, no "pull now" call
+        local dpath = want.path .. file
+        local played
+        if D and D.PlayFile then played = D.PlayFile(dpath)
+        elseif PlaySoundFile then
+            local ok, willPlay = pcall(PlaySoundFile, dpath, ns.SoundChannel())
+            played = ok and willPlay ~= false
+        end
+        if played then return true end
+    end
     local voice = pickVoice(file == "pull.ogg")
     local path = SOUND_DIR .. voice.key .. "\\" .. key .. "\\" .. file
     if D and D.PlayFile then return D.PlayFile(path) end
@@ -188,7 +263,7 @@ function T.PictureKey()
     if v == false or v == "off" then return "off" end
     if v == "random" then return "random" end
     if picByKey(v) then return v end
-    return "break"
+    return "off"                          -- nothing chosen yet: no picture
 end
 function T.PictureLabel(k)
     if k == "off" then return "No picture" end
@@ -356,6 +431,15 @@ local function bossMods(kind, seconds)
             say("sent " .. m[1] .. " on " .. channel .. ": " .. string.gsub(m[2], "\t", " | "))
         end
     end
+end
+
+-- /yrt pull voices: what DBM offers, and which one "DBM voice" plays.
+function T.PrintVoices()
+    local list = dbmVoices()
+    if #list == 0 then ns.Print("DBM is not installed or does not list countdown voices here. Only the voices that come with YRT are used.") return end
+    for _, v in ipairs(list) do ns.Print(v.label .. "  " .. v.path .. "1.ogg") end
+    local d = dbmDefault()
+    ns.Print("\"DBM voice\" plays: " .. (d and d.label or "none") .. ". Current choice: " .. T.VoiceLabel(T.VoiceKey()) .. ".")
 end
 
 -- /yrt pull debug: the next timers say what was sent to DBM and BigWigs, and what arrives from them.
