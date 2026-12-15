@@ -61,6 +61,7 @@ function B.OnCast(name, spellId, unit)
     end
     local k = key or string.lower(ns.BaseName and ns.BaseName(name) or name)
     used[k] = now()
+    if B.Persist then B.Persist() end
     B.Repaint()
     if B.Share then B.ShareSeen(k, unit) end
 end
@@ -78,7 +79,9 @@ local function selfLeft(sid)
         local ok, a, b = pcall(GetSpellCooldown, sid)
         if ok then start, dur = a, b end
     end
-    if secret(start) or secret(dur) or type(start) ~= "number" or type(dur) ~= "number" or dur <= 2 then return nil end
+    if secret(start) or secret(dur) or type(start) ~= "number" or type(dur) ~= "number" then return nil end
+    if dur == 0 then return 0 end                      -- the game says it is ready
+    if dur <= 2 then return nil end                    -- only the global cooldown
     return math.max(0, start + dur - now())
 end
 
@@ -464,16 +467,18 @@ local function stopFlush() if flushTicker then flushTicker:Cancel() flushTicker 
 
 local function buildPayload(keys)
     local parts, t, me = {}, now(), myKey()
+    local cd = SPELLS[20484].cd
     for key in pairs(keys) do
-        local age
         if key == me then
-            local left = selfLeft(20484)               -- my own row: the game's real number
-            if left and left > 0 then age = SPELLS[20484].cd - left
-            elseif used[key] then age = t - used[key] end   -- the game gave no number: my own cast time
+            -- my own druid: the game's real number, marked "1" so everyone treats it as the final word (ready included)
+            local left = selfLeft(20484)
+            if left and left > 0 then parts[#parts + 1] = key .. "," .. math.floor(cd - left) .. ",1"
+            elseif left == 0 then parts[#parts + 1] = key .. "," .. cd .. ",1"
+            elseif used[key] and t - used[key] < cd then parts[#parts + 1] = key .. "," .. math.floor(t - used[key]) .. ",1" end
         elseif used[key] then
-            age = t - used[key]
+            local age = t - used[key]
+            if age >= 0 and age < cd then parts[#parts + 1] = key .. "," .. math.floor(age) end
         end
-        if age and age >= 0 and age < SPELLS[20484].cd then parts[#parts + 1] = key .. "," .. math.floor(age) end
     end
     return table.concat(parts, ";")
 end
@@ -519,7 +524,8 @@ function B.SyncSoon()
         lastFull = now()
         local me = myKey()
         for key in pairs(used) do B.Share(key, 0.2) end
-        if me and selfLeft(20484) then B.Share(me, 0.2) end
+        local class = UnitClass and select(2, UnitClass("player"))
+        if me and class == "DRUID" and selfLeft(20484) then B.Share(me, 0.2) end
     end)
 end
 
@@ -527,18 +533,70 @@ ns.OnPayload.b = function(sender, channel, payload)
     local tier = ns.SenderTier and ns.SenderTier(sender, channel)
     if tier ~= "leader" and tier ~= "group" then return end
     local inGroup, me, t, changed = {}, myKey(), now(), false
+    local cd = SPELLS[20484].cd
+    local from = string.lower(ns.BaseName and ns.BaseName(sender) or sender or "")
     for _, c in ipairs(ns.ReadGroup()) do inGroup[c.name] = true end
     for entry in string.gmatch(payload or "", "[^;]+") do
-        local key, age = string.match(entry, "^(.-),(%d+)$")
+        local key, age, flag = string.match(entry, "^(.-),(%d+),?(%d*)$")
         age = tonumber(age)
-        if key and age and inGroup[key] and age < SPELLS[20484].cd and key ~= me then
-            local stamp = t - age
+        if key and age and inGroup[key] and key ~= me then
             heard[key] = t
-            if not used[key] or stamp > used[key] + 8 then used[key] = stamp changed = true end
+            if flag == "1" and key == from then
+                -- the druid's own client: this is the real state, newer or older, ready or not
+                if age >= cd then
+                    if used[key] then used[key] = nil changed = true end
+                else
+                    local stamp = t - age
+                    if not used[key] or math.abs(used[key] - stamp) > 3 then used[key] = stamp changed = true end
+                end
+            elseif age < cd then
+                local stamp = t - age
+                if not used[key] or stamp > used[key] + 8 then used[key] = stamp changed = true end
+            end
         end
     end
     lastAnyHeard = t
-    if changed then B.Repaint() end
+    if changed then
+        if B.Persist then B.Persist() end
+        B.Repaint()
+    end
+end
+
+-- Keep what is known across a /reload (stored as real-world time, dropped once the 30 minutes are over).
+local function epoch() return (GetServerTime and GetServerTime()) or (time and time()) or 0 end
+function B.Persist()
+    if not ns.db then return end
+    local out, t, e = {}, now(), epoch()
+    for k, v in pairs(used) do
+        local age = t - v
+        if age >= 0 and age < SPELLS[20484].cd then out[k] = e - age end
+    end
+    ns.db.brezUsed = out
+end
+local restored = false
+local function restore()
+    if restored or not ns.db then return end
+    restored = true
+    local t, e = now(), epoch()
+    for k, ep in pairs(ns.db.brezUsed or {}) do
+        local age = type(ep) == "number" and (e - ep)
+        if age and age >= 0 and age < SPELLS[20484].cd and not used[k] then used[k] = t - age end
+    end
+end
+
+-- After a fight the game lets addon messages through again: my own druid says where its Rebirth stands, ready or not, and
+-- the casts I held back go out. Nothing is cleared at the end of a fight, the 30 minutes keep running from boss to boss.
+local lastAfter = 0
+function B.AfterCombat()
+    if now() - lastAfter < 15 then return end
+    lastAfter = now()
+    if not (C_Timer and C_Timer.After) then return end
+    C_Timer.After(2 + (math.random and math.random() * 2 or 0), function()
+        if not (IsInGroup and IsInGroup()) then return end
+        local class = UnitClass and select(2, UnitClass("player"))
+        local me = myKey()
+        if class == "DRUID" and me then B.Share(me, 0.2) end
+    end)
 end
 
 -- Cast events from every raid member are only listened to while I am in a group.
@@ -558,7 +616,8 @@ ev:SetScript("OnEvent", function(_, event, unit, _, spellId)
     if event == "UNIT_SPELLCAST_SUCCEEDED" then
         if secret(spellId) or not SPELLS[spellId] then return end     -- this event fires for every unit; drop the rest at once
         B.OnUnitCast(unit, spellId)
-    else castWatch() B.Repaint() B.SyncSoon() end
+    elseif event == "ENCOUNTER_END" or event == "PLAYER_REGEN_ENABLED" then B.AfterCombat()
+    else restore() castWatch() B.Repaint() B.SyncSoon() end
 end)
-for _, e in ipairs({ "GROUP_ROSTER_UPDATE", "PLAYER_ENTERING_WORLD" }) do pcall(ev.RegisterEvent, ev, e) end
+for _, e in ipairs({ "GROUP_ROSTER_UPDATE", "PLAYER_ENTERING_WORLD", "ENCOUNTER_END", "PLAYER_REGEN_ENABLED" }) do pcall(ev.RegisterEvent, ev, e) end
 castWatch()

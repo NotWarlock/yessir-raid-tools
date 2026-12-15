@@ -15,6 +15,7 @@ function T.PullDefault() return tonumber(db().pullDefault) or 10 end
 function T.BreakDefault() return tonumber(db().breakDefault) or 5 end
 function T.SyncOn() return db().timerSync ~= false end
 function T.ChatOn() return db().timerChat == true end
+function T.BossModsOn() return db().timerBossMods ~= false end
 function T.VoiceOn() return db().timerVoice ~= false end
 
 -- Say a number from 1 to 5 out loud with the recorded clips in the Sounds folder (master sound channel).
@@ -313,11 +314,29 @@ local function broadcast(text)
     if T.SyncOn() and IsInGroup and IsInGroup() then ns.SendPayload("T", text, "GROUP") end
 end
 
+-- DBM and BigWigs only react to their own addon messages, so the same timer is also sent in their format. Only the leader or an
+-- assistant gets here (they check that on their side too). DBM: prefix "D4", "PT<tab>seconds<tab>map id" (breaks "BT").
+-- BigWigs: prefix "BigWigs", "P^Pull^seconds" ("P^Break^seconds"). 0 seconds cancels.
+local function bossMods(kind, seconds)
+    if not T.BossModsOn() or not (IsInGroup and IsInGroup()) then return end
+    if C_ChatInfo and C_ChatInfo.InChatMessagingLockdown and C_ChatInfo.InChatMessagingLockdown() then return end
+    local channel = ns.ResolveChannel and ns.ResolveChannel("GROUP")
+    local send = (C_ChatInfo and C_ChatInfo.SendAddonMessage) or SendAddonMessage
+    if not channel or not send then return end
+    seconds = math.max(0, math.floor(tonumber(seconds) or 0))
+    local map = (GetInstanceInfo and select(8, GetInstanceInfo())) or 0
+    local dbm = kind == "pull" and ("PT\t" .. seconds .. "\t" .. tostring(map)) or ("BT\t" .. seconds)
+    local bw = "P^" .. (kind == "pull" and "Pull" or "Break") .. "^" .. seconds
+    pcall(send, "D4", dbm, channel)
+    pcall(send, "BigWigs", bw, channel)
+end
+
 function T.StartPull(seconds)
     if IsInGroup and IsInGroup() and not ns.CanManage() then ns.Print("Only the raid leader or an assistant can start a timer.") return false end
     seconds = tonumber(seconds) or T.PullDefault()
     begin("pull", seconds)
     broadcast("pull~" .. math.floor(seconds))
+    bossMods("pull", seconds)
     return true
 end
 
@@ -326,6 +345,7 @@ function T.StartBreak(minutes)
     minutes = tonumber(minutes) or T.BreakDefault()
     begin("break", minutes * 60)
     broadcast("break~" .. math.floor(minutes * 60))
+    bossMods("break", minutes * 60)
     return true
 end
 
@@ -334,9 +354,10 @@ function T.Cancel(send)
     if send and IsInGroup and IsInGroup() and not ns.CanManage() then
         state = nil paint() return          -- a regular member can only hide their own copy
     end
+    local kind = state.kind
     state = nil
     paint()
-    if send then broadcast("cancel~0") end
+    if send then broadcast("cancel~0") bossMods(kind, 0) end
 end
 
 ns.OnPayload.T = function(sender, channel, payload)

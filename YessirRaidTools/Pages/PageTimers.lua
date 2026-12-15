@@ -34,8 +34,11 @@ local function build(page)
     tp.chat = W.Toggle(c1, "Announce in raid chat", "Posts \"Pull in 10 / 5 / 3 / 2 / 1\" and break messages.", inner,
         function() return T.ChatOn() end, function(v) if ns.db then ns.db.timerChat = v and true or false end end)
     tp.chat:SetPoint("TOPLEFT", 14, -288)
+    tp.mods = W.Toggle(c1, "Also send to DBM / BigWigs users", "Players without this addon but with DBM or BigWigs get the timer too.", inner,
+        function() return T.BossModsOn() end, function(v) if ns.db then ns.db.timerBossMods = v and true or false end end)
+    tp.mods:SetPoint("TOPLEFT", 14, -332)
     local hint = W.Text(c1, 10, C.dim)
-    hint:SetPoint("TOPLEFT", 14, -344)
+    hint:SetPoint("TOPLEFT", 14, -388)
     hint:SetWidth(inner)
     hint:SetText("Only the raid leader or an assistant can start a timer. Commands: /pull 10, /break 5, /pull cancel (also /yrt pull ...). Drag the timer to move it.")
 
