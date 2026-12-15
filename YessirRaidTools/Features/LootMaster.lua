@@ -1135,15 +1135,59 @@ function M.ParseItems(text)
     local function add(l) if l and not seen[l] then seen[l] = true links[#links + 1] = l end end
     for link in string.gmatch(text, "(|c%x+|Hitem:.-|h%[.-%]|h|r)") do add(link) end
     local rest = string.gsub(text, "|c%x+|Hitem:.-|h%[.-%]|h|r", " ")
-    local unknown = 0
+    local unknown, ids = 0, {}
     local function lookup(q)
         local ok, _, link = pcall(GetItemInfo, q)
-        if ok and type(link) == "string" and string.find(link, "|Hitem:", 1, true) then add(link) else unknown = unknown + 1 end
+        if ok and type(link) == "string" and string.find(link, "|Hitem:", 1, true) then add(link)
+        else
+            unknown = unknown + 1
+            if type(q) == "number" then ids[#ids + 1] = q end
+        end
     end
     for name in string.gmatch(rest, "%[(.-)%]") do lookup(name) end
     rest = string.gsub(rest, "%[.-%]", " ")
     for id in string.gmatch(rest, "%f[%w](%d%d%d+)%f[%W]") do lookup(tonumber(id)) end
-    return links, unknown
+    return links, unknown, ids
+end
+
+-- An item id the game has not seen yet: ask for it (the answer comes a moment later), then use the real link. If the game
+-- still does not know it after a few seconds, a plain placeholder link is used so the item can still be put up.
+local function askForItem(id)
+    if C_Item and C_Item.RequestLoadItemDataByID then pcall(C_Item.RequestLoadItemDataByID, id) end
+    pcall(GetItemInfo, id)
+    local ok, tip = pcall(function()
+        local t = M.itemTip or CreateFrame("GameTooltip", "YessirRaidToolsItemQuery", nil, "GameTooltipTemplate")
+        M.itemTip = t
+        t:SetOwner(UIParent, "ANCHOR_NONE")
+        t:SetHyperlink("item:" .. id)
+        return t
+    end)
+end
+
+function M.ResolveIds(ids, cb)
+    local got, left = {}, {}
+    for _, id in ipairs(ids) do left[#left + 1] = id askForItem(id) end
+    local tries = 0
+    local function try()
+        tries = tries + 1
+        local still = {}
+        for _, id in ipairs(left) do
+            local ok, _, link = pcall(GetItemInfo, id)
+            if ok and type(link) == "string" and string.find(link, "|Hitem:", 1, true) then got[#got + 1] = link else still[#still + 1] = id end
+        end
+        left = still
+        if #left == 0 or tries >= 4 then
+            local placeholders = {}
+            for _, id in ipairs(left) do
+                got[#got + 1] = "|cffffffff|Hitem:" .. id .. ":0:0:0:0:0:0:0:0:0:0:0:0|h[Item " .. id .. "]|h|r"
+                placeholders[#placeholders + 1] = id
+            end
+            cb(got, placeholders)
+        else
+            after(1.2, try)
+        end
+    end
+    after(1.2, try)
 end
 
 function M.AddPending(text)
@@ -1524,8 +1568,23 @@ function M.Slash(rest)
         if #items == 0 then items = M.ReadLootWindow() end
         M.Start(items, { test = test })
     elseif cmd == "add" then
-        local links, unknown = M.ParseItems(arg)
+        local links, unknown, ids = M.ParseItems(arg)
         local live = M.session and M.session.isLM
+        if #ids > 0 then
+            ns.Print("Asking the game about item id(s) " .. table.concat(ids, ", ") .. "...")
+            M.ResolveIds(ids, function(found, placeholders)
+                for _, l in ipairs(found) do links[#links + 1] = l end
+                local n2 = 0
+                if M.session and M.session.isLM then n2 = M.AddItems(links)
+                else
+                    for _, l in ipairs(links) do if #M.pending < MAX_ITEMS then M.pending[#M.pending + 1] = { link = l } n2 = n2 + 1 end end
+                    refresh()
+                end
+                if #placeholders > 0 then ns.Print("The game does not know item id " .. table.concat(placeholders, ", ") .. " (yet). Added as a plain placeholder: the name may show as \"Item <id>\" until the game learns it.") end
+                if n2 > 0 then ns.Print(n2 .. " item(s) added. " .. #M.pending .. " waiting. /yclc start sends them.") end
+            end)
+            return
+        end
         local n
         if live then n = M.AddItems(links) else n = M.AddPending(arg) end
         if n > 0 then
