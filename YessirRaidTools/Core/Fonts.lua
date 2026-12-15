@@ -18,7 +18,6 @@ local BUILTIN = {
     { key = "morpheus",  label = "Morpheus (fancy)",              path = "Fonts\\MORPHEUS.TTF" },
     { key = "liberation", label = "Liberation Sans (clean)",      path = MEDIA .. "LiberationSans-Regular.ttf" },
     { key = "poppins",   label = "Poppins (rounded)",             path = MEDIA .. "Poppins-Regular.ttf" },
-    { key = "dejavumono", label = "DejaVu Sans Mono (monospace)", path = MEDIA .. "DejaVuSansMono.ttf" },
 }
 
 local function db() return ns.db or {} end
@@ -141,7 +140,8 @@ function F.Apply(noRefresh, attempt, token)
         C_Timer.After(0.6, function() F.Apply(noRefresh, attempt + 1, token) end)
         return
     else
-        ns.Print("Font not found or not usable: " .. tostring(path) .. " (" .. lastWhy .. "). Using the game font instead.")
+        ns.Print("Font not found or not usable: " .. tostring(path) .. " (" .. lastWhy .. "). Using the game font instead and resetting the choice.")
+        if ns.db then ns.db.uiFont = "default" ns.db.uiFontPath = "" end   -- so it does not complain on every start
         path = DEFAULT_PATH
     end
     W.FONT = path
