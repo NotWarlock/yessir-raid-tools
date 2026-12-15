@@ -353,7 +353,8 @@ SlashCmdList["YESSIRRAIDTOOLS"] = function(msg)
         else ns.ShowUI("versions") end
     elseif cmd == "pull" then
         local arg = string.lower(rest)
-        if arg == "cancel" then ns.Timers.Cancel(true) else ns.Timers.StartPull(tonumber(arg)) end
+        if arg == "debug" then ns.Timers.ToggleDebug()
+        elseif arg == "cancel" then ns.Timers.Cancel(true) else ns.Timers.StartPull(tonumber(arg)) end
     elseif cmd == "break" then
         local arg = string.lower(rest)
         if arg == "cancel" then ns.Timers.Cancel(true) else ns.Timers.StartBreak(tonumber(arg)) end

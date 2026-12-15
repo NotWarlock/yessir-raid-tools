@@ -317,18 +317,40 @@ end
 -- DBM and BigWigs only react to their own addon messages, so the same timer is also sent in their format. Only the leader or an
 -- assistant gets here (they check that on their side too). DBM: prefix "D4", "PT<tab>seconds<tab>map id" (breaks "BT").
 -- BigWigs: prefix "BigWigs", "P^Pull^seconds" ("P^Break^seconds"). 0 seconds cancels.
+local function sendOk(res)
+    if res == nil or res == true or res == 0 then return true end
+    local E = Enum and Enum.SendAddonMessageResult
+    return E ~= nil and res == E.Success
+end
+
 local function bossMods(kind, seconds)
-    if not T.BossModsOn() or not (IsInGroup and IsInGroup()) then return end
-    if C_ChatInfo and C_ChatInfo.InChatMessagingLockdown and C_ChatInfo.InChatMessagingLockdown() then return end
+    local dbg = db().timerDebug
+    local function say(msg) if dbg then ns.Print("[pull debug] " .. msg) end end
+    if not T.BossModsOn() then say("DBM/BigWigs link is switched off") return end
+    if not (IsInGroup and IsInGroup()) then say("not in a group, nothing sent to DBM/BigWigs") return end
+    if C_ChatInfo and C_ChatInfo.InChatMessagingLockdown and C_ChatInfo.InChatMessagingLockdown() then say("addon messages are locked") return end
     local channel = ns.ResolveChannel and ns.ResolveChannel("GROUP")
     local send = (C_ChatInfo and C_ChatInfo.SendAddonMessage) or SendAddonMessage
-    if not channel or not send then return end
+    if not channel or not send then say("no channel or no send function") return end
     seconds = math.max(0, math.floor(tonumber(seconds) or 0))
     local map = (GetInstanceInfo and select(8, GetInstanceInfo())) or 0
     local dbm = kind == "pull" and ("PT\t" .. seconds .. "\t" .. tostring(map)) or ("BT\t" .. seconds)
     local bw = "P^" .. (kind == "pull" and "Pull" or "Break") .. "^" .. seconds
-    pcall(send, "D4", dbm, channel)
-    pcall(send, "BigWigs", bw, channel)
+    for _, m in ipairs({ { "D4", dbm }, { "BigWigs", bw } }) do
+        local ok, res = pcall(send, m[1], m[2], channel)
+        if not ok or not sendOk(res) then
+            ns.Print("The game refused the " .. (m[1] == "D4" and "DBM" or "BigWigs") .. " timer message (" .. tostring(ok and res or "error") .. ").")
+        else
+            say("sent " .. m[1] .. " on " .. channel .. ": " .. string.gsub(m[2], "\t", " | "))
+        end
+    end
+end
+
+-- /yrt pull debug: the next timers say what was sent to DBM and BigWigs, and what arrives from them.
+function T.ToggleDebug()
+    if not ns.db then return end
+    ns.db.timerDebug = not ns.db.timerDebug
+    ns.Print("Pull debug is " .. (ns.db.timerDebug and "ON: start a pull and read what is printed. Type /yrt pull debug again to turn it off." or "off."))
 end
 
 function T.StartPull(seconds)
@@ -376,6 +398,7 @@ end
 -- A pull or break timer started with DBM or BigWigs by the raid leader or an assistant also runs here.
 -- DBM: "PT<tab>seconds<tab>map" / "BT<tab>seconds"; BigWigs: "P^Pull^seconds" / "P^Break^seconds"; 0 seconds cancels.
 function ns.OnBossModMessage(prefix, text, channel, sender)
+    if db().timerDebug then ns.Print("[pull debug] got " .. prefix .. " on " .. tostring(channel) .. " from " .. tostring(sender) .. ": " .. string.gsub(tostring(text), "[%z\t]", " | ")) end
     if not T.BossModsOn() or not T.SyncOn() then return end
     if channel ~= "RAID" and channel ~= "PARTY" and channel ~= "INSTANCE_CHAT" then return end
     local kind, n
@@ -413,7 +436,7 @@ end
 
 function T.SlashPull(msg)
     local a = arg(msg)
-    if a == "cancel" then T.Cancel(true) else T.StartPull(a) end
+    if a == "debug" then T.ToggleDebug() elseif a == "cancel" then T.Cancel(true) else T.StartPull(a) end
 end
 
 function T.SlashBreak(msg)
