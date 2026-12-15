@@ -59,8 +59,10 @@ function B.OnCast(name, spellId, unit)
             if c.unit == unit or (c.unit and UnitIsUnit and UnitIsUnit(c.unit, unit)) then key = c.name break end
         end
     end
-    used[key or string.lower(ns.BaseName and ns.BaseName(name) or name)] = now()
+    local k = key or string.lower(ns.BaseName and ns.BaseName(name) or name)
+    used[k] = now()
     B.Repaint()
+    if B.Share then B.ShareSeen(k, unit) end
 end
 
 -- Rebirth keeps its full 30 minute cooldown after it is used: nothing resets it, not even the end of a boss fight.
@@ -441,6 +443,104 @@ end
 B.StartTicker, B.StopTicker = startTicker, stopTicker
 function B.Frame() return frame end
 
+-- ------------------------------------------------------------------ sharing cooldowns with other YRT users
+-- Each client only sees the casts that reach it (range, line of sight), and a druid's own client knows its real cooldown. So
+-- what I know is sent to the group as "who used Rebirth how many seconds ago", and what I receive is stored the same way as a
+-- cast I saw myself. Addon messages are blocked during an encounter, so they wait locally and go out when it ends.
+local heard = {}        -- [key] = GetTime() of the last report about that druid that came from someone else
+local pending = {}      -- [key] = true: known here, not sent yet
+local flushTicker
+local lastAnyHeard, lastFull = 0, 0
+
+local function locked() return C_ChatInfo and C_ChatInfo.InChatMessagingLockdown and C_ChatInfo.InChatMessagingLockdown() end
+
+local function myKey()
+    for _, c in ipairs(ns.ReadGroup()) do
+        if c.unit == "player" or (c.unit and UnitIsUnit and UnitIsUnit(c.unit, "player")) then return c.name end
+    end
+end
+
+local function stopFlush() if flushTicker then flushTicker:Cancel() flushTicker = nil end end
+
+local function buildPayload(keys)
+    local parts, t, me = {}, now(), myKey()
+    for key in pairs(keys) do
+        local age
+        if key == me then
+            local left = selfLeft(20484)               -- my own row: the game's real number
+            if left and left > 0 then age = SPELLS[20484].cd - left
+            elseif used[key] then age = t - used[key] end   -- the game gave no number: my own cast time
+        elseif used[key] then
+            age = t - used[key]
+        end
+        if age and age >= 0 and age < SPELLS[20484].cd then parts[#parts + 1] = key .. "," .. math.floor(age) end
+    end
+    return table.concat(parts, ";")
+end
+
+local function flush()
+    if next(pending) == nil then stopFlush() return end
+    if not (IsInGroup and IsInGroup()) then pending = {} stopFlush() return end
+    if locked() then return end                        -- encounter: the ticker tries again
+    local payload = buildPayload(pending)
+    pending = {}
+    stopFlush()
+    if payload ~= "" and ns.SendPayload then ns.SendPayload("b", payload, "GROUP", nil, true) end
+end
+
+function B.Share(key, delay)
+    if not (IsInGroup and IsInGroup()) then return end
+    pending[key] = true
+    if not flushTicker and C_Timer and C_Timer.NewTicker then flushTicker = C_Timer.NewTicker(2, flush) end
+    if C_Timer and C_Timer.After then C_Timer.After(delay or 0.5, flush) else flush() end
+end
+
+-- A cast of my own goes out at once. One I only watched goes out after a short random wait, unless somebody else reports that
+-- druid first, so a raid full of YRT does not answer the same cast twenty times.
+function B.ShareSeen(key, unit)
+    if not (IsInGroup and IsInGroup()) then return end
+    if unit == "player" or key == myKey() then B.Share(key, 0.3) return end
+    local stamp = now()
+    local wait = 2 + (math.random and math.random() * 2 or 0)
+    if C_Timer and C_Timer.After then
+        C_Timer.After(wait, function() if not heard[key] or heard[key] < stamp then B.Share(key, 0) end end)
+    end
+end
+
+-- When the group changes, tell newcomers what I know (my own cooldown and the casts I have seen).
+local syncQueued = false
+function B.SyncSoon()
+    if syncQueued or not (C_Timer and C_Timer.After) then return end
+    syncQueued = true
+    C_Timer.After(4 + (math.random and math.random() * 4 or 0), function()
+        syncQueued = false
+        if not (IsInGroup and IsInGroup()) then return end
+        if now() - lastFull < 60 or now() - lastAnyHeard < 6 then return end   -- somebody just did it
+        lastFull = now()
+        local me = myKey()
+        for key in pairs(used) do B.Share(key, 0.2) end
+        if me and selfLeft(20484) then B.Share(me, 0.2) end
+    end)
+end
+
+ns.OnPayload.b = function(sender, channel, payload)
+    local tier = ns.SenderTier and ns.SenderTier(sender, channel)
+    if tier ~= "leader" and tier ~= "group" then return end
+    local inGroup, me, t, changed = {}, myKey(), now(), false
+    for _, c in ipairs(ns.ReadGroup()) do inGroup[c.name] = true end
+    for entry in string.gmatch(payload or "", "[^;]+") do
+        local key, age = string.match(entry, "^(.-),(%d+)$")
+        age = tonumber(age)
+        if key and age and inGroup[key] and age < SPELLS[20484].cd and key ~= me then
+            local stamp = t - age
+            heard[key] = t
+            if not used[key] or stamp > used[key] + 8 then used[key] = stamp changed = true end
+        end
+    end
+    lastAnyHeard = t
+    if changed then B.Repaint() end
+end
+
 -- Cast events from every raid member are only listened to while I am in a group.
 local ev = CreateFrame("Frame")
 local casting = false
@@ -458,7 +558,7 @@ ev:SetScript("OnEvent", function(_, event, unit, _, spellId)
     if event == "UNIT_SPELLCAST_SUCCEEDED" then
         if secret(spellId) or not SPELLS[spellId] then return end     -- this event fires for every unit; drop the rest at once
         B.OnUnitCast(unit, spellId)
-    else castWatch() B.Repaint() end
+    else castWatch() B.Repaint() B.SyncSoon() end
 end)
 for _, e in ipairs({ "GROUP_ROSTER_UPDATE", "PLAYER_ENTERING_WORLD" }) do pcall(ev.RegisterEvent, ev, e) end
 castWatch()
