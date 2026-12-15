@@ -2,6 +2,12 @@
 
 Newest first. Versions 0.5.7 and earlier were the first public builds.
 
+## v1.8.1
+
+Countdown voices: if DBM is installed, you can use its countdown voices (the one you use in DBM is now the default). Without DBM the voices that come with the addon are used. /yrt pull voices shows what DBM offers.
+
+Break pictures are now off by default. Pick one on the Timers page.
+
 ## v1.8.0
 
 New font picker in Settings: fonts that come with the addon, plus fonts from other addons that the game can load.

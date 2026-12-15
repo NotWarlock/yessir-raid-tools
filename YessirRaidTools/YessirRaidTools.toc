@@ -2,7 +2,7 @@
 ## Title: Yessir Raid Tools
 ## Notes: Import raid plans from the Google Sheet, arrange groups, whisper-invites, text and map notes you can share, and auto combat logging.
 ## Author: Z
-## Version: 1.8.0
+## Version: 1.8.1
 ## IconTexture: Interface\Icons\INV_Misc_Note_01
 ## SavedVariables: YessirRaidToolsDB
 ## AddonCompartmentFunc: YessirRaidTools_OnCompartmentClick
