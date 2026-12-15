@@ -2,6 +2,20 @@
 
 Newest first. Versions 0.5.7 and earlier were the first public builds.
 
+## v1.8.0
+
+New font picker in Settings: fonts that come with the addon, plus fonts from other addons that the game can load.
+
+Raid Groups is now a draft: arrange the groups and the order inside each group, then press Apply groups to raid. Moves are much faster than before. There is a "keep the raid arranged like this layout" switch in both views, and /yrt groups move <name> <1-8>.
+
+New on the Invites page: promote players to assistant automatically (by name or guild rank, with a demote all button), and accept "request to join group" from players who are allowed to invite themselves.
+
+Battle res tracker: druids share their Rebirth cooldown with the group and report again after every fight, so it shows who is available again.
+
+Pull and break timers now work with DBM and BigWigs in both directions (switch on the Timers page).
+
+Fixes: /yclc add now adds the item and reads item links in every format. Auto combat log re-checks and starts when it should. Raid Groups recognises leaders and assistants and shows errors. Names show first and last name on the Raid Groups page and the battle res tooltip. Overlapping text on the YCLC row of the Addons page.
+
 ## v1.7.0
 
 New YCLC: Yessir Corrupt Loot Council (Addons page, on by default): loot council for 20 and 40-man raids, rolls for 10-mans, set by raid size. Raiders answer in a window with a note per item, the council votes, and awards go through master loot. A roll-off can roll for picked raiders in raid chat, and items from your bags can be handed out by trade. The loot history is kept per day, searchable, and shared between guild ranks 0 and 1. More than one disenchanter can be listed. Commands start with /yclc.
