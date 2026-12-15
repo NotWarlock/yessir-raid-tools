@@ -20,3 +20,8 @@ Russo One (RussoOne-400.ttf), Jovanny Lemonad.
 Cinzel (Cinzel-400.ttf), The Cinzel Project Authors.
 Fira Mono (FiraMono-400.ttf), The Mozilla Corporation and Telefonica S.A.
 All eight: SIL Open Font License 1.1, from the Google Fonts library as packaged in the ForeverForge Fonts addon, used unchanged. The licence text of each is in Media/Fonts/licenses.
+Four more, from the ForeverAuras addon's Media folder (https://github.com/neroxrw/foreverauras), used unchanged:
+Inter (Inter-Medium.ttf), The Inter Project Authors (https://github.com/rsms/inter).
+Fira Sans (FiraSans-Medium.ttf) and Fira Sans Condensed (FiraSansCondensed-Medium.ttf), The Mozilla Foundation, Telefonica S.A., Carrois Corporate GbR and bBox Type GmbH.
+PT Sans Narrow (PTSansNarrow-Regular.ttf), Paratype Inc and Paratype Ltd.
+All four: SIL Open Font License 1.1. The licence text is in Media/Fonts/licenses (Inter-OFL.txt, FiraSans-OFL.txt, PTSans-OFL.txt).

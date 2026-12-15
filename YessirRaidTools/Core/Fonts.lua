@@ -26,6 +26,10 @@ local BUILTIN = {
     { key = "russo", label = "Russo One (bold, sci-fi)", path = MEDIA .. "RussoOne-400.ttf" },
     { key = "cinzel", label = "Cinzel (fantasy serif)", path = MEDIA .. "Cinzel-400.ttf" },
     { key = "firamono", label = "Fira Mono (monospace)", path = MEDIA .. "FiraMono-400.ttf" },
+    { key = "inter", label = "Inter (modern UI)", path = MEDIA .. "Inter-Medium.ttf" },
+    { key = "firasans", label = "Fira Sans", path = MEDIA .. "FiraSans-Medium.ttf" },
+    { key = "firacond", label = "Fira Sans Condensed (narrow)", path = MEDIA .. "FiraSansCondensed-Medium.ttf" },
+    { key = "ptsansnarrow", label = "PT Sans Narrow", path = MEDIA .. "PTSansNarrow-Regular.ttf" },
 }
 
 local function db() return ns.db or {} end
