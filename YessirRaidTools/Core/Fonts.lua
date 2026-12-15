@@ -18,6 +18,14 @@ local BUILTIN = {
     { key = "morpheus",  label = "Morpheus (fancy)",              path = "Fonts\\MORPHEUS.TTF" },
     { key = "liberation", label = "Liberation Sans (clean)",      path = MEDIA .. "LiberationSans-Regular.ttf" },
     { key = "poppins",   label = "Poppins (rounded)",             path = MEDIA .. "Poppins-Regular.ttf" },
+    { key = "atkinson", label = "Atkinson Hyperlegible Next (easy to read)", path = MEDIA .. "AtkinsonHyperlegibleNext-400.ttf" },
+    { key = "robotocond", label = "Roboto Condensed (narrow)", path = MEDIA .. "RobotoCondensed-400.ttf" },
+    { key = "barlowsemi", label = "Barlow Semi Condensed", path = MEDIA .. "BarlowSemiCondensed-400.ttf" },
+    { key = "lexend", label = "Lexend (wide and clear)", path = MEDIA .. "Lexend-400.ttf" },
+    { key = "titillium", label = "Titillium Web", path = MEDIA .. "TitilliumWeb-400.ttf" },
+    { key = "russo", label = "Russo One (bold, sci-fi)", path = MEDIA .. "RussoOne-400.ttf" },
+    { key = "cinzel", label = "Cinzel (fantasy serif)", path = MEDIA .. "Cinzel-400.ttf" },
+    { key = "firamono", label = "Fira Mono (monospace)", path = MEDIA .. "FiraMono-400.ttf" },
 }
 
 local function db() return ns.db or {} end

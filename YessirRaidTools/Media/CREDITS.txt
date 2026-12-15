@@ -11,3 +11,12 @@ The clip belongs to its original creators and is used here only as a joke for a 
 Fonts (Media/Fonts, chosen in Settings > Appearance)
 Liberation Sans (LiberationSans-Regular.ttf), SIL Open Font License 1.1, Red Hat / Liberation fonts project.
 Poppins (Poppins-Regular.ttf), SIL Open Font License 1.1, Indian Type Foundry.
+Atkinson Hyperlegible Next (AtkinsonHyperlegibleNext-400.ttf), The Atkinson Hyperlegible Next Project Authors.
+Roboto Condensed (RobotoCondensed-400.ttf), The Roboto Project Authors.
+Barlow Semi Condensed (BarlowSemiCondensed-400.ttf), The Barlow Project Authors.
+Lexend (Lexend-400.ttf), The Lexend Project Authors.
+Titillium Web (TitilliumWeb-400.ttf), Accademia di Belle Arti di Urbino and students of MA course of Visual design.
+Russo One (RussoOne-400.ttf), Jovanny Lemonad.
+Cinzel (Cinzel-400.ttf), The Cinzel Project Authors.
+Fira Mono (FiraMono-400.ttf), The Mozilla Corporation and Telefonica S.A.
+All eight: SIL Open Font License 1.1, from the Google Fonts library as packaged in the ForeverForge Fonts addon, used unchanged. The licence text of each is in Media/Fonts/licenses.
