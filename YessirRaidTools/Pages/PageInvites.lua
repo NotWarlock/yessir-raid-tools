@@ -9,9 +9,13 @@ ns.ui.inv = inv
 
 local function db() return ns.db or {} end
 
-local function build(page)
-    local inner = PAGE_W - 28
-    local card = W.Card(page, "Whisper invites", PAGE_W, 336)
+local function build(outer)
+    local area = W.ScrollArea(outer, PAGE_W, ns.BODY_H)
+    area:SetPoint("TOPLEFT", 0, 0)
+    local page = area.content
+    local PW = PAGE_W - 12
+    local inner = PW - 28
+    local card = W.Card(page, "Whisper invites", PW, 336)
     card:SetPoint("TOPLEFT", 0, 0)
 
     inv.master = W.Toggle(card, "Invite people who whisper me a keyword",
@@ -71,12 +75,54 @@ local function build(page)
         function(v) if ns.db then ns.db.inviteNotify = v and true or false end end)
     inv.notify:SetPoint("TOPLEFT", 14, -290)
 
-    local log = W.Card(page, "Recent activity", PAGE_W, 196)
-    log:SetPoint("TOPLEFT", 0, -348)
+    -- auto-promote
+    local pc = W.Card(page, "Promote to assistant", PW, 300)
+    pc:SetPoint("TOPLEFT", 0, -348)
+    inv.promote = W.Toggle(pc, "Promote these players to assistant when they are in my raid",
+        "Only works while you are the raid leader. Somebody you demote yourself is left alone until you reload.", inner,
+        function() return db().promoteOn end,
+        function(v) if ns.db then ns.db.promoteOn = v and true or false if v and ns.Promote then ns.Promote.Check() end end end)
+    inv.promote:SetPoint("TOPLEFT", 14, -34)
+    local pl = W.Text(pc, 12, C.text)
+    pl:SetPoint("TOPLEFT", 14, -88)
+    pl:SetText("Names (separate with commas, first name or first and last)")
+    inv.pnames = W.Input(pc, inner, false)
+    inv.pnames:SetPoint("TOPLEFT", 14, -108)
+    inv.pnames.edit:SetScript("OnTextChanged", function(self)
+        if ns.db then ns.db.promoteNames = self:GetText() end
+    end)
+    local rl = W.Text(pc, 12, C.text)
+    rl:SetPoint("TOPLEFT", 14, -152)
+    rl:SetText("Guild ranks that are promoted too")
+    inv.rankNote = W.Text(pc, 10, C.dim)
+    inv.rankNote:SetPoint("TOPLEFT", 14, -172)
+    inv.rankNote:SetWidth(inner)
+    inv.rankBtns = {}
+    local bw = math.floor((inner - 4 * 8) / 5)
+    for i = 1, 10 do
+        local b = W.Button(pc, "", bw, function()
+            if not ns.db then return end
+            ns.db.promoteRanks = ns.db.promoteRanks or {}
+            ns.db.promoteRanks[i] = (not ns.db.promoteRanks[i]) or nil
+            ns.RefreshInvites()
+            if ns.Promote then ns.Promote.Check() end
+        end)
+        b:SetPoint("TOPLEFT", 14 + ((i - 1) % 5) * (bw + 8), -172 - math.floor((i - 1) / 5) * 32)
+        b:Hide()
+        inv.rankBtns[i] = b
+    end
+    inv.demote = W.Button(pc, "Demote all assistants", 190, function()
+        W.Confirm("Demote every assistant in the raid?", function() if ns.Promote then ns.Promote.DemoteAll() end end)
+    end)
+    inv.demote:SetPoint("TOPLEFT", 14, -252)
+
+    local log = W.Card(page, "Recent activity", PW, 196)
+    log:SetPoint("TOPLEFT", 0, -660)
+    area:SetContentHeight(660 + 196 + 12)
     for i = 1, 8 do
         local fs = W.Text(log, 11, C.text)
         fs:SetPoint("TOPLEFT", 14, -34 - (i - 1) * 18)
-        fs:SetWidth(PAGE_W - 28)
+        fs:SetWidth(PW - 28)
         inv.lines[i] = fs
     end
 end
@@ -85,6 +131,19 @@ function ns.RefreshInvites()
     if not inv.master then return end
     local d = db()
     inv.master:Refresh() inv.mode:Refresh() inv.who:Refresh() inv.reply:Refresh() inv.notify:Refresh()
+    inv.promote:Refresh()
+    if inv.pnames.edit:GetText() ~= (d.promoteNames or "") then inv.pnames.edit:SetText(d.promoteNames or "") end
+    local ranks = ns.Promote and ns.Promote.RankNames() or {}
+    inv.rankNote:SetText(#ranks == 0 and "Not in a guild (or the guild list has not loaded yet). Names above still work." or "Click a rank to switch it on or off. [x] means promoted.")
+    for i, b in ipairs(inv.rankBtns) do
+        if ranks[i] then
+            local on = d.promoteRanks and d.promoteRanks[i]
+            b.text:SetText((on and "[x] " or "[ ] ") .. ranks[i])
+            b:Show()
+        else
+            b:Hide()
+        end
+    end
     if inv.words.edit:GetText() ~= (d.inviteWords or "") then inv.words.edit:SetText(d.inviteWords or "") end
     if inv.max.edit:GetText() ~= tostring(d.inviteMax or 40) then inv.max.edit:SetText(tostring(d.inviteMax or 40)) end
     for i = 1, 8 do

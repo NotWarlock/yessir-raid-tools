@@ -31,6 +31,7 @@ Features\Notes.lua
 Features\VisualData.lua
 Features\Maps.lua
 Features\Invites.lua
+Features\Promote.lua
 Features\CombatLog.lua
 Core\Widgets.lua
 Core\Fonts.lua
