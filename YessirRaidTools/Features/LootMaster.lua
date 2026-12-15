@@ -542,7 +542,7 @@ local function chatOrPrint(s, lines)
         if s and s.test then
             -- the game drops chat lines with made-up item links, so a live TEST posts plain item names
             local plain = {}
-            for i, l in ipairs(lines) do plain[i] = (string.gsub(l, "|c%x%x%x%x%x%x%x%x|H.-|h(%[.-%])|h|r", "%1")) end
+            for i, l in ipairs(lines) do plain[i] = (string.gsub(l, "|c[^|]*|H[^|]*|h(%[[^%]]*%])|h|r", "%1")) end
             lines = plain
         end
         say(lines)
@@ -1133,8 +1133,16 @@ function M.ParseItems(text)
     text = tostring(text or "")
     local links, seen = {}, {}
     local function add(l) if l and not seen[l] then seen[l] = true links[#links + 1] = l end end
-    for link in string.gmatch(text, "(|c%x+|Hitem:.-|h%[.-%]|h|r)") do add(link) end
-    local rest = string.gsub(text, "|c%x+|Hitem:.-|h%[.-%]|h|r", " ")
+    -- an item link is |c<colour>|Hitem:...|h[Name]|h|r (the colour part can look like |cffa335ee or |cnIQ4:, or be missing)
+    local COLORED = "|c[^|]*|Hitem:[^|]*|h%[[^%]]*%]|h|r"
+    local PLAIN = "|Hitem:[^|]*|h%[[^%]]*%]|h"
+    for link in string.gmatch(text, "(" .. COLORED .. ")") do add(link) end
+    local rest = string.gsub(text, COLORED, " ")
+    for link in string.gmatch(rest, "(" .. PLAIN .. ")") do add(link) end
+    rest = string.gsub(rest, PLAIN, " ")
+    rest = string.gsub(rest, "|H[^|]*|h", " ")            -- leftovers of a link that was cut: never read ids out of them
+    rest = string.gsub(rest, "|H[^|%s]*", " ")
+    rest = string.gsub(rest, "|c[^|]*", " ")
     local unknown, ids = 0, {}
     local function lookup(q)
         local ok, _, link = pcall(GetItemInfo, q)
@@ -1392,7 +1400,7 @@ function M.OnLootMessage(msg)
             local esc = string.gsub(fmt, "([%^%$%(%)%.%[%]%*%+%-%?])", "%%%1")
             local pat = "^" .. string.gsub(esc, "%%s", "(.+)") .. "$"
             local got = string.match(msg, pat)
-            if got then link = string.match(got, "(|c%x+|Hitem:.-|h%[.-%]|h|r)") break end
+            if got then link = string.match(got, "(|c[^|]*|Hitem:[^|]*|h%[[^%]]*%]|h|r)") break end
         end
     end
     if not link then return end
@@ -1570,6 +1578,9 @@ function M.Slash(rest)
     elseif cmd == "add" then
         local links, unknown, ids = M.ParseItems(arg)
         local live = M.session and M.session.isLM
+        if #links == 0 and string.find(arg or "", "Hitem", 1, true) then
+            ns.Print("I could not read that item link. Please send this to the addon author: " .. string.gsub(arg, "|", "||"))
+        end
         if #ids > 0 then
             ns.Print("Asking the game about item id(s) " .. table.concat(ids, ", ") .. "...")
             M.ResolveIds(ids, function(found, placeholders)
