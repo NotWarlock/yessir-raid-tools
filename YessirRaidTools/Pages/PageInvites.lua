@@ -15,7 +15,7 @@ local function build(outer)
     local page = area.content
     local PW = PAGE_W - 12
     local inner = PW - 28
-    local card = W.Card(page, "Whisper invites", PW, 336)
+    local card = W.Card(page, "Whisper invites", PW, 380)
     card:SetPoint("TOPLEFT", 0, 0)
 
     inv.master = W.Toggle(card, "Invite people who whisper me a keyword",
@@ -74,10 +74,15 @@ local function build(outer)
         function() return db().inviteNotify end,
         function(v) if ns.db then ns.db.inviteNotify = v and true or false end end)
     inv.notify:SetPoint("TOPLEFT", 14, -290)
+    inv.requests = W.Toggle(card, "Accept \"request to join group\" from allowed players",
+        "When somebody asks to join your group instead of whispering a keyword, they are accepted by the same rules as above.", inner,
+        function() return db().inviteRequests end,
+        function(v) if ns.db then ns.db.inviteRequests = v and true or false end end)
+    inv.requests:SetPoint("TOPLEFT", 14, -334)
 
     -- auto-promote
     local pc = W.Card(page, "Promote to assistant", PW, 322)
-    pc:SetPoint("TOPLEFT", 0, -348)
+    pc:SetPoint("TOPLEFT", 0, -392)
     inv.promote = W.Toggle(pc, "Promote these players to assistant when they are in my raid",
         "Only works while you are the raid leader. Somebody you demote yourself is left alone until you reload.", inner,
         function() return db().promoteOn end,
@@ -117,8 +122,8 @@ local function build(outer)
     inv.demote:SetPoint("TOPLEFT", 14, -274)
 
     local log = W.Card(page, "Recent activity", PW, 196)
-    log:SetPoint("TOPLEFT", 0, -682)
-    area:SetContentHeight(682 + 196 + 12)
+    log:SetPoint("TOPLEFT", 0, -726)
+    area:SetContentHeight(726 + 196 + 12)
     for i = 1, 8 do
         local fs = W.Text(log, 11, C.text)
         fs:SetPoint("TOPLEFT", 14, -34 - (i - 1) * 18)
@@ -130,7 +135,7 @@ end
 function ns.RefreshInvites()
     if not inv.master then return end
     local d = db()
-    inv.master:Refresh() inv.mode:Refresh() inv.who:Refresh() inv.reply:Refresh() inv.notify:Refresh()
+    inv.master:Refresh() inv.mode:Refresh() inv.who:Refresh() inv.reply:Refresh() inv.notify:Refresh() inv.requests:Refresh()
     inv.promote:Refresh()
     if inv.pnames.edit:GetText() ~= (d.promoteNames or "") then inv.pnames.edit:SetText(d.promoteNames or "") end
     local ranks = ns.Promote and ns.Promote.RankNames() or {}

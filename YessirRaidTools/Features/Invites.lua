@@ -138,3 +138,39 @@ function ns.HandleWhisper(msg, sender, guid)
     invite(name)
     log(name, word, true)
 end
+
+-- "Request to join" (the game's own request to the leader, not a whisper): accepted by the same rules as the keyword invites.
+-- Somebody who is not allowed is left alone, so the game's normal accept/decline popup stays for you to decide.
+local handledRequest = {}
+function ns.HandleJoinRequests()
+    local db = ns.db
+    if not db or not db.inviteRequests then return end
+    local getNext, getInfo, respond = GetNextPendingInviteConfirmation, GetInviteConfirmationInfo, RespondToInviteConfirmation
+    if type(getNext) ~= "function" or type(getInfo) ~= "function" or type(respond) ~= "function" then return end
+    local requestType = LE_INVITE_CONFIRMATION_REQUEST
+    local invite = safe(getNext())
+    if not invite or handledRequest[invite] then return end
+    handledRequest[invite] = true
+    local ctype, name, guid, _, willConvert = getInfo(invite)
+    ctype, name, guid = safe(ctype), safe(name), safe(guid)
+    if type(name) ~= "string" then return end
+    if requestType ~= nil and ctype ~= requestType then return end        -- only people asking to join
+    name = string.match(name, "^[^-]+") or name
+    local key = string.lower(name)
+    local allowed, why = ns.InviteAllowed(name, guid)
+    if not allowed then log(name, "join request", false, why .. ", left for you to decide") return end
+    if IsInGroup() and not ns.CanManage() then log(name, "join request", false, "you are not the leader or an assistant") return end
+    local count = IsInGroup() and GetNumGroupMembers() or 1
+    if count >= (tonumber(db.inviteMax) or 40) then log(name, "join request", false, "the group is full, left for you to decide") return end
+    local ok = pcall(respond, invite, true)
+    if ok then log(name, "join request", true, willConvert and "raid created" or nil)
+    else log(name, "join request", false, "the game refused") end
+    if ok and StaticPopup_Hide then pcall(StaticPopup_Hide, "GROUP_INVITE_CONFIRMATION") end
+end
+
+local reqFrame = CreateFrame("Frame")
+pcall(reqFrame.RegisterEvent, reqFrame, "GROUP_INVITE_CONFIRMATION")
+reqFrame:SetScript("OnEvent", function()
+    if not (ns.db and ns.db.inviteRequests) then return end
+    if C_Timer and C_Timer.After then C_Timer.After(0.3, ns.HandleJoinRequests) else ns.HandleJoinRequests() end
+end)
