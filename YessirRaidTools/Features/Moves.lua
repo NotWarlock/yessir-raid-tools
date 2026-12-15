@@ -56,6 +56,53 @@ function ns.NextMove(targets, current)
     return nil
 end
 
+-- A whole batch of moves for one pass (the way MRT does it): the game can be given many moves back to back, because every
+-- call looks the player up at once, so the raid can be arranged in a few passes instead of one move at a time.
+-- 1) everybody whose target group has a free slot moves there (counting the slots the earlier moves of the batch free up),
+-- 2) otherwise players who want each other's group are swapped, in pairs that do not overlap,
+-- 3) otherwise a single move from NextMove (a longer chain).
+function ns.NextMoves(targets, current)
+    local size, where = {}, {}
+    for g = 1, 8 do size[g] = 0 end
+    for _, m in ipairs(current) do
+        size[m.subgroup] = (size[m.subgroup] or 0) + 1
+        where[m.name] = m.subgroup
+    end
+    local list, used = {}, {}
+    local progress = true
+    while progress do
+        progress = false
+        for _, m in ipairs(current) do
+            local t = targets[m.name]
+            if t and t >= 1 and t <= 8 and where[m.name] ~= t and not used[m.name] and (size[t] or 0) < 5 then
+                list[#list + 1] = { kind = "set", index = m.index, group = t, name = m.name }
+                size[where[m.name]] = size[where[m.name]] - 1
+                size[t] = size[t] + 1
+                where[m.name] = t
+                used[m.name] = true
+                progress = true
+            end
+        end
+    end
+    if #list > 0 then return list end
+    for _, m in ipairs(current) do
+        local t = targets[m.name]
+        if t and m.subgroup ~= t and not used[m.name] then
+            for _, x in ipairs(current) do
+                if not used[x.name] and x.subgroup == t and targets[x.name] == m.subgroup then
+                    list[#list + 1] = { kind = "swap", a = m.index, b = x.index, name = m.name, with = x.name }
+                    used[m.name], used[x.name] = true, true
+                    break
+                end
+            end
+        end
+    end
+    if #list > 0 then return list end
+    local one = ns.NextMove(targets, current)
+    if one then return { one } end
+    return list
+end
+
 -- Status of every planned player against the current group.
 -- Returns result[group][slot] = { m = member, state = ok|move|missing|offline, cur = group }, counts
 function ns.BuildStatus(raid, current)

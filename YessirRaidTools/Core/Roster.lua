@@ -173,6 +173,29 @@ end
 -- earlier functions writing a global the stop code never saw, so a finished re-order kept printing forever).
 local applyTicker
 function ns.StopApply() if applyTicker then applyTicker:Cancel() applyTicker = nil end end
+
+-- Run the next step once the game has told us the raid changed (GROUP_ROSTER_UPDATE, quiet for 0.3 s), or after 2.5 s if
+-- no news came. This is what makes the moves fast: a whole batch goes out, then one wait, instead of a wait per move.
+local rosterWait
+local function newRun() return { c = false, Cancel = function(self) self.c = true if rosterWait and rosterWait.run == self then rosterWait = nil end end } end
+local function waitRoster(run, fn)
+    local w = { run = run, done = false }
+    local function fire()
+        if w.done then return end
+        w.done = true
+        if rosterWait == w then rosterWait = nil end
+        if not run.c then fn() end
+    end
+    w.kick = function()
+        if w.timer then w.timer:Cancel() end
+        w.timer = C_Timer.NewTimer(0.3, fire)
+    end
+    rosterWait = w
+    C_Timer.After(2.5, fire)
+end
+local rosterEvents = CreateFrame("Frame")
+pcall(rosterEvents.RegisterEvent, rosterEvents, "GROUP_ROSTER_UPDATE")
+rosterEvents:SetScript("OnEvent", function() if rosterWait then rosterWait.kick() end end)
 function ns.ApplyRunning() return applyTicker ~= nil end
 
 function ns.CanManage()
@@ -239,7 +262,7 @@ end
 -- Put the players of ONE group in a wanted order. The game has no "swap places inside a group" call, but a player who is
 -- moved into a group lands last, so: move everybody out of the group, then back in one by one in the wanted order.
 -- Needs enough free slots in the other groups for the whole group to wait there.
-function ns.ReorderGroup(g, wanted, done)
+function ns.ReorderGroupSlow(g, wanted, done)
     if inCombat() then ns.Print("You are in combat. Try again after the fight.") return end
     if not IsInRaid() or not ns.CanManage() then ns.Print("You need to be in a raid as leader or assistant.") return end
     if ns.db and ns.db.groupAuto then
@@ -305,6 +328,93 @@ function ns.ReorderGroup(g, wanted, done)
     end, 200)
 end
 
+-- Fast version: everybody out in one batch, everybody back in the wanted order in one batch (the game handles the calls in
+-- the order they are made, and a player who is moved in lands last). If the result is not the wanted order it falls back
+-- to the slow one-move-at-a-time version above.
+function ns.ReorderGroup(g, wanted, done)
+    if inCombat() then ns.Print("You are in combat. Try again after the fight.") return end
+    if not IsInRaid() or not ns.CanManage() then ns.Print("You need to be in a raid as leader or assistant.") return end
+    if ns.db and ns.db.groupAuto then
+        ns.Print("Turn off \"Keep the raid arranged like this layout\" first, it would undo the re-ordering.")
+        return
+    end
+    local cur = ns.ReadGroup()
+    local count, mine, inMine = {}, {}, {}
+    for i = 1, 8 do count[i] = 0 end
+    for _, c in ipairs(cur) do
+        count[c.subgroup] = (count[c.subgroup] or 0) + 1
+        if c.subgroup == g then mine[#mine + 1] = c.name inMine[c.name] = true end
+    end
+    local room = 0
+    for i = 1, 8 do if i ~= g then room = room + (5 - count[i]) end end
+    if room < #mine then
+        ns.Print("Not enough free slots in the other groups to re-order group " .. g .. " (" .. #mine .. " players, " .. room .. " free). Free up some slots first.")
+        return
+    end
+    local listed, full = {}, {}
+    for _, n in ipairs(wanted) do listed[n] = true full[#full + 1] = n end
+    for _, n in ipairs(mine) do if not listed[n] then full[#full + 1] = n end end
+    local function order()
+        local o = {}
+        for _, c in ipairs(ns.ReadGroup()) do if c.subgroup == g then o[#o + 1] = c end end
+        table.sort(o, function(x, y) return x.index < y.index end)
+        return o
+    end
+    local function matches()
+        local o = order()
+        if #o ~= #full then return false end
+        for i, c in ipairs(o) do if c.name ~= full[i] then return false end end
+        return true
+    end
+    if matches() then if done then done(true) end return end
+    ns.StopApply()
+    local run = newRun()
+    applyTicker = run
+    local function stop(msg)
+        run.c = true
+        if applyTicker == run then applyTicker = nil end
+        if msg then ns.Print(msg) end
+        if ns.RefreshUI then ns.RefreshUI() end
+    end
+    local function slow(why)
+        if run.c then return end
+        stop()
+        ns.Print(why .. " Trying again one move at a time.")
+        ns.ReorderGroupSlow(g, full, done)
+    end
+    local function find(list, name) for _, c in ipairs(list) do if c.name == name then return c end end end
+    local free = {}
+    for i = 1, 8 do free[i] = (i ~= g) and (5 - count[i]) or 0 end
+    for _, name in ipairs(mine) do
+        local dest
+        for i = 1, 8 do if free[i] > 0 then free[i] = free[i] - 1 dest = i break end end
+        local p = find(cur, name)
+        if not p or not dest or not ns.RaidMove("set", p.index, dest) then stop() return end
+    end
+    waitRoster(run, function()
+        if inCombat() then stop("Combat started. Stopped re-ordering; some players may be waiting in other groups.") return end
+        local now = ns.ReadGroup()
+        for _, c in ipairs(now) do
+            if c.subgroup == g and inMine[c.name] then slow("The players did not all leave group " .. g .. ".") return end
+        end
+        for _, name in ipairs(full) do
+            local p = find(now, name)
+            if not p then stop("A player left the raid. Stopped re-ordering.") return end
+            if not ns.RaidMove("set", p.index, g) then stop() return end
+        end
+        waitRoster(run, function()
+            if matches() then
+                local names = {}
+                for _, c in ipairs(order()) do names[#names + 1] = c.display end
+                stop("Group " .. g .. " now reads: " .. table.concat(names, ", "))
+                if done then done(true) end
+            else
+                slow("The order did not come out as planned.")
+            end
+        end)
+    end)
+end
+
 -- Who could move people back after a manual move: YRT's own auto-arrange or a running apply, or another addon (MRT).
 function ns.WhoMovesBack()
     local who = {}
@@ -363,39 +473,49 @@ function ns.ApplyTargets(targets, silent, done)
         return
     end
 
-    if applyTicker then applyTicker:Cancel() end
-    local steps, moved, lastSig, repeats = 0, 0, nil, 0
-    applyTicker = C_Timer.NewTicker(0.4, function(ticker)
-        steps = steps + 1
-        if steps > 120 or inCombat() then
-            ticker:Cancel() applyTicker = nil
+    ns.StopApply()
+    local run = newRun()
+    applyTicker = run
+    local passes, moved, lastSig, repeats = 0, 0, nil, 0
+    local function stop() run.c = true if applyTicker == run then applyTicker = nil end end
+    local function pass()
+        if run.c then return end
+        passes = passes + 1
+        if passes > 40 or inCombat() then
+            stop()
             Print("Stopped after " .. moved .. " move(s). Run Apply again to continue.")
             if ns.RefreshUI then ns.RefreshUI() end
             finish(false)
             return
         end
-        local mv = ns.NextMove(targets, ns.ReadGroup())
-        if not mv then
-            ticker:Cancel() applyTicker = nil
+        local list = ns.NextMoves(targets, ns.ReadGroup())
+        if #list == 0 then
+            stop()
             Print("Raid groups match the plan (" .. moved .. " move(s)).")
             if ns.RefreshUI then ns.RefreshUI() end
             finish(true)
             return
         end
-        local sig = mv.kind .. ":" .. tostring(mv.index or mv.a) .. ":" .. tostring(mv.group or mv.b)
+        local parts = {}
+        for _, mv in ipairs(list) do parts[#parts + 1] = mv.kind .. ":" .. tostring(mv.index or mv.a) .. ":" .. tostring(mv.group or mv.b) end
+        local sig = table.concat(parts, ",")
         if sig == lastSig then repeats = repeats + 1 else repeats = 0 end
         lastSig = sig
-        if repeats >= 4 then
-            ticker:Cancel() applyTicker = nil
+        if repeats >= 2 then
+            stop()
             Print("The game is not applying group changes (blocked or lagging). Use 'Print moves' instead.")
             finish(false)
             return
         end
-        local okMove
-        if mv.kind == "set" then okMove = ns.RaidMove("set", mv.index, mv.group) else okMove = ns.RaidMove("swap", mv.a, mv.b) end
-        if not okMove then ticker:Cancel() applyTicker = nil return end
-        moved = moved + 1
-    end, 140)
+        for _, mv in ipairs(list) do
+            local okMove
+            if mv.kind == "set" then okMove = ns.RaidMove("set", mv.index, mv.group) else okMove = ns.RaidMove("swap", mv.a, mv.b) end
+            if not okMove then stop() finish(false) return end
+            moved = moved + 1
+        end
+        waitRoster(run, pass)
+    end
+    pass()
 end
 
 function ns.PrintMoves(idx)
