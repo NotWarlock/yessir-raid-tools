@@ -76,7 +76,7 @@ local function build(outer)
     inv.notify:SetPoint("TOPLEFT", 14, -290)
 
     -- auto-promote
-    local pc = W.Card(page, "Promote to assistant", PW, 300)
+    local pc = W.Card(page, "Promote to assistant", PW, 322)
     pc:SetPoint("TOPLEFT", 0, -348)
     inv.promote = W.Toggle(pc, "Promote these players to assistant when they are in my raid",
         "Only works while you are the raid leader. Somebody you demote yourself is left alone until you reload.", inner,
@@ -107,18 +107,18 @@ local function build(outer)
             ns.RefreshInvites()
             if ns.Promote then ns.Promote.Check() end
         end)
-        b:SetPoint("TOPLEFT", 14 + ((i - 1) % 5) * (bw + 8), -172 - math.floor((i - 1) / 5) * 32)
+        b:SetPoint("TOPLEFT", 14 + ((i - 1) % 5) * (bw + 8), -198 - math.floor((i - 1) / 5) * 32)
         b:Hide()
         inv.rankBtns[i] = b
     end
     inv.demote = W.Button(pc, "Demote all assistants", 190, function()
         W.Confirm("Demote every assistant in the raid?", function() if ns.Promote then ns.Promote.DemoteAll() end end)
     end)
-    inv.demote:SetPoint("TOPLEFT", 14, -252)
+    inv.demote:SetPoint("TOPLEFT", 14, -274)
 
     local log = W.Card(page, "Recent activity", PW, 196)
-    log:SetPoint("TOPLEFT", 0, -660)
-    area:SetContentHeight(660 + 196 + 12)
+    log:SetPoint("TOPLEFT", 0, -682)
+    area:SetContentHeight(682 + 196 + 12)
     for i = 1, 8 do
         local fs = W.Text(log, 11, C.text)
         fs:SetPoint("TOPLEFT", 14, -34 - (i - 1) * 18)
