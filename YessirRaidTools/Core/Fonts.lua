@@ -40,8 +40,8 @@ local function nonEnglish(label, path)
     return false
 end
 
--- All choices: { key, label, path }
-function F.List()
+-- Every font this addon knows of, working or not: { key, label, path }
+local function listAll()
     local out = {}
     for _, f in ipairs(BUILTIN) do out[#out + 1] = f end
     local l = lsm()
@@ -54,6 +54,18 @@ function F.List()
                 if ok2 and type(path) == "string" and not nonEnglish(n, path) then out[#out + 1] = { key = "lsm:" .. n, label = n .. " (shared media)", path = path } end
             end
         end
+    end
+    return out
+end
+
+-- Shared-media fonts that this client refuses are checked in the background (F.Scan) and left out of the list, so the
+-- picker only offers fonts that work. The font in use is always listed.
+local verified = {}   -- [path] = true when it loaded, false when it never did
+function F.List()
+    local out = {}
+    local cur = F.Key and F.Key() or "default"
+    for _, f in ipairs(listAll()) do
+        if string.sub(f.key, 1, 4) ~= "lsm:" or verified[f.path] == true or f.key == cur then out[#out + 1] = f end
     end
     return out
 end
@@ -108,7 +120,7 @@ function F.Key() return db().uiFont or "default" end
 function F.Label()
     if F.CustomPath() ~= "" then return "Custom file" end
     local k = F.Key()
-    for _, f in ipairs(F.List()) do if f.key == k then return f.label end end
+    for _, f in ipairs(listAll()) do if f.key == k then return f.label end end
     return BUILTIN[1].label
 end
 
@@ -117,7 +129,7 @@ function F.Path()
     local custom = F.CustomPath()
     if custom ~= "" then return custom end
     local k = F.Key()
-    for _, f in ipairs(F.List()) do if f.key == k then return f.path end end
+    for _, f in ipairs(listAll()) do if f.key == k then return f.path end end
     return DEFAULT_PATH
 end
 
@@ -151,6 +163,34 @@ function F.Apply(noRefresh, attempt, token)
         if not applyTo(fs, f, t.size, t.flags) then pcall(fs.SetFont, fs, DEFAULT_PATH, t.size, t.flags) end
     end
     if not noRefresh and ns.RefreshUI then pcall(ns.RefreshUI) end
+end
+
+-- Background check of the shared-media fonts: a few per tick, each retried several times because the client loads font
+-- files in the background and answers "false" until it has.
+local scanning = false
+function F.Scan()
+    if scanning or not (C_Timer and C_Timer.After) then return end
+    local todo, tries = {}, {}
+    for _, f in ipairs(listAll()) do
+        if string.sub(f.key, 1, 4) == "lsm:" and verified[f.path] == nil then todo[#todo + 1] = f.path end
+    end
+    if #todo == 0 then return end
+    scanning = true
+    if not probe then probe = UIParent:CreateFontString(nil, "OVERLAY", "GameFontNormal") end
+    local function step()
+        local path = table.remove(todo, 1)
+        if not path then scanning = false return end
+        useNilFlags = false
+        local ok = applyTo(probe, path, 12, "") or applyTo(probe, (string.gsub(path, "\\", "/")), 12, "")
+        if ok then
+            verified[path] = true
+        else
+            tries[path] = (tries[path] or 0) + 1
+            if tries[path] >= 6 then verified[path] = false else todo[#todo + 1] = path end
+        end
+        C_Timer.After(0.15, step)
+    end
+    C_Timer.After(0.15, step)
 end
 
 function F.Pick(key)

@@ -243,6 +243,7 @@ end
 function handlers.PLAYER_LOGIN()
     if ns.Versions then ns.Versions.HelloLogin() end
     if ns.Profiles then ns.Profiles.OnLogin() end
+    if ns.Fonts and C_Timer and C_Timer.After then C_Timer.After(4, ns.Fonts.Scan) end   -- other addons have registered their fonts by now
 end
 
 function handlers.PLAYER_LOGOUT()

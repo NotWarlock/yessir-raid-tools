@@ -602,6 +602,7 @@ local function buildSettings(page)
     fl:SetText("Font")
     set.font = W.Dropdown(look, 320, function() return ns.Fonts and ns.Fonts.Label() or "" end, function()
         local items = {}
+        if ns.Fonts then ns.Fonts.Scan() end
         for _, f in ipairs(ns.Fonts and ns.Fonts.List() or {}) do items[#items + 1] = { key = f.key, label = f.label } end
         return { items = items, onPick = function(it)
             ns.Fonts.Pick(it.key)
@@ -808,7 +809,7 @@ local function createFrame()
 
     local ver = W.Text(f, 10, C.dim)
     ver:SetPoint("BOTTOMLEFT", 18, 34)
-    ver:SetText("v" .. tostring(ns.version or "1.7.0") .. " test-combined-10")
+    ver:SetText("v" .. tostring(ns.version or "1.7.0") .. " test-combined-11")
     local cmds = W.Text(f, 10, C.dim)
     cmds:SetPoint("BOTTOMLEFT", 18, 18)
     cmds:SetText("/yrt   /yessir")
