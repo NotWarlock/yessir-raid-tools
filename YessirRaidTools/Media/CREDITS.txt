@@ -25,3 +25,7 @@ Inter (Inter-Medium.ttf), The Inter Project Authors (https://github.com/rsms/int
 Fira Sans (FiraSans-Medium.ttf) and Fira Sans Condensed (FiraSansCondensed-Medium.ttf), The Mozilla Foundation, Telefonica S.A., Carrois Corporate GbR and bBox Type GmbH.
 PT Sans Narrow (PTSansNarrow-Regular.ttf), Paratype Inc and Paratype Ltd.
 All four: SIL Open Font License 1.1. The licence text is in Media/Fonts/licenses (Inter-OFL.txt, FiraSans-OFL.txt, PTSans-OFL.txt).
+Every bundled font file was cut down to English and Western European letters, digits and common symbols (Latin, Latin-1
+and Latin Extended-A, no other scripts) to keep the addon small; the outlines and hinting are untouched. Where a licence
+reserves the font's name (Lexend, PT Sans, Russo One, Liberation), the cut-down copy carries a neutral internal name
+(YRT Wide, YRT Narrow, YRT Bold, YRT Clean), as the licence requires for modified versions.
