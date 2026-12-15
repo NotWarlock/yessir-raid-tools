@@ -373,6 +373,35 @@ ns.OnPayload.T = function(sender, channel, payload)
     elseif kind == "cancel" then state = nil paint() end
 end
 
+-- A pull or break timer started with DBM or BigWigs by the raid leader or an assistant also runs here.
+-- DBM: "PT<tab>seconds<tab>map" / "BT<tab>seconds"; BigWigs: "P^Pull^seconds" / "P^Break^seconds"; 0 seconds cancels.
+function ns.OnBossModMessage(prefix, text, channel, sender)
+    if not T.BossModsOn() or not T.SyncOn() then return end
+    if channel ~= "RAID" and channel ~= "PARTY" and channel ~= "INSTANCE_CHAT" then return end
+    local kind, n
+    if prefix == "D4" then
+        local k, v = string.match(text, "^(%u%u)\t(%d+)")
+        if k == "PT" then kind = "pull" elseif k == "BT" then kind = "break" end
+        n = tonumber(v)
+    else
+        local k, v = string.match(text, "^P%^(%a+)%^(%d+)")
+        if k == "Pull" then kind = "pull" elseif k == "Break" then kind = "break" end
+        n = tonumber(v)
+    end
+    if not kind or not n then return end
+    local base = ns.BaseName and ns.BaseName(sender) or sender
+    local lower = string.lower(base or "")
+    if lower == (ns.PlayerKey and ns.PlayerKey() or "") then return end              -- our own message coming back
+    if ns.SenderTier(sender, channel) ~= "leader" then return end
+    if n == 0 then
+        if state and state.kind == kind then state = nil paint() end
+        return
+    end
+    -- the same timer arrives from YRT, DBM and BigWigs at once: start it once
+    if state and state.kind == kind and math.abs((state.endT - now()) - n) < 2 and now() - (state.startT or 0) < 3 then return end
+    begin(kind, n)
+end
+
 -- ----------------------------------------------------------------- /pull and /break
 -- Plain /pull 10, /break 5 and /pull cancel. If another addon (BigWigs, DBM...) already owns the command, ours
 -- is added to theirs so both timers start; otherwise we register the command ourselves.

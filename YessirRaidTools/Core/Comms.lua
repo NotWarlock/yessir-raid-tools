@@ -191,6 +191,10 @@ end
 -- CHAT_MSG_ADDON handler.
 function ns.HandleAddonMessage(prefix, text, channel, sender)
     prefix, text, channel, sender = safe(prefix), safe(text), safe(channel), safe(sender)
+    if (prefix == "D4" or prefix == "BigWigs") and type(text) == "string" and type(sender) == "string" then
+        if ns.OnBossModMessage then ns.OnBossModMessage(prefix, text, channel, sender) end   -- DBM / BigWigs pull and break timers
+        return
+    end
     if prefix ~= ns.PREFIX or type(text) ~= "string" or type(sender) ~= "string" then return end
     local base = ns.BaseName and ns.BaseName(sender) or string.match(sender, "^[^-]+")
     if not base then return end
@@ -228,5 +232,9 @@ end
 
 function ns.RegisterPrefix()
     local reg = (C_ChatInfo and C_ChatInfo.RegisterAddonMessagePrefix) or RegisterAddonMessagePrefix
-    if reg then pcall(reg, ns.PREFIX) end
+    if reg then
+        pcall(reg, ns.PREFIX)
+        pcall(reg, "D4")          -- DBM and BigWigs timers, so we can show theirs too
+        pcall(reg, "BigWigs")
+    end
 end
