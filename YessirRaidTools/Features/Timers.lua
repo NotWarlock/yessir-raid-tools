@@ -336,10 +336,22 @@ local function bossMods(kind, seconds)
     local map = (GetInstanceInfo and select(8, GetInstanceInfo())) or 0
     local dbm = kind == "pull" and ("PT\t" .. seconds .. "\t" .. tostring(map)) or ("BT\t" .. seconds)
     local bw = "P^" .. (kind == "pull" and "Pull" or "Break") .. "^" .. seconds
-    for _, m in ipairs({ { "D4", dbm }, { "BigWigs", bw } }) do
+    -- Current DBM and BigWigs mostly follow the game's own countdown (the one /pull in the default UI starts)
+    if kind == "pull" and C_PartyInfo and C_PartyInfo.DoCountdown then
+        local ok, err = pcall(C_PartyInfo.DoCountdown, seconds)
+        say(ok and ("game countdown started: " .. seconds) or ("game countdown refused: " .. tostring(err)))
+    else
+        say("this client has no game countdown (C_PartyInfo.DoCountdown)")
+    end
+    -- newer DBM message: "name-realm<tab>protocol<tab>PT<tab>seconds<tab>map" on prefix "D5"
+    local me = UnitName and UnitName("player") or "?"
+    local realm = GetNormalizedRealmName and GetNormalizedRealmName() or ""
+    local full = realm ~= "" and (me .. "-" .. realm) or me
+    local d5 = full .. "\t1\t" .. (kind == "pull" and "PT" or "BT") .. "\t" .. seconds .. (kind == "pull" and ("\t" .. tostring(map)) or "")
+    for _, m in ipairs({ { "D4", dbm }, { "D5", d5 }, { "BigWigs", bw } }) do
         local ok, res = pcall(send, m[1], m[2], channel)
         if not ok or not sendOk(res) then
-            ns.Print("The game refused the " .. (m[1] == "D4" and "DBM" or "BigWigs") .. " timer message (" .. tostring(ok and res or "error") .. ").")
+            ns.Print("The game refused the " .. (m[1] == "BigWigs" and "BigWigs" or "DBM") .. " timer message (" .. tostring(ok and res or "error") .. ").")
         else
             say("sent " .. m[1] .. " on " .. channel .. ": " .. string.gsub(m[2], "\t", " | "))
         end
@@ -402,7 +414,11 @@ function ns.OnBossModMessage(prefix, text, channel, sender)
     if not T.BossModsOn() or not T.SyncOn() then return end
     if channel ~= "RAID" and channel ~= "PARTY" and channel ~= "INSTANCE_CHAT" then return end
     local kind, n
-    if prefix == "D4" then
+    if prefix == "D5" then
+        local k, v = string.match(text, "^[^\t]*\t%d+\t(%u%u)\t(%d+)")
+        if k == "PT" then kind = "pull" elseif k == "BT" then kind = "break" end
+        n = tonumber(v)
+    elseif prefix == "D4" then
         local k, v = string.match(text, "^(%u%u)\t(%d+)")
         if k == "PT" then kind = "pull" elseif k == "BT" then kind = "break" end
         n = tonumber(v)
@@ -424,6 +440,21 @@ function ns.OnBossModMessage(prefix, text, channel, sender)
     if state and state.kind == kind and math.abs((state.endT - now()) - n) < 2 and now() - (state.startT or 0) < 3 then return end
     begin(kind, n)
 end
+
+-- The game's own countdown (what /pull in the default UI, DBM and BigWigs start on current clients): show it here too.
+local cd = CreateFrame("Frame")
+for _, e in ipairs({ "START_PLAYER_COUNTDOWN", "CANCEL_PLAYER_COUNTDOWN" }) do pcall(cd.RegisterEvent, cd, e) end
+cd:SetScript("OnEvent", function(_, event, _, remaining)
+    if db().timerDebug then ns.Print("[pull debug] game countdown event " .. tostring(event) .. " " .. tostring(remaining)) end
+    if not T.BossModsOn() or not T.SyncOn() then return end
+    if event == "CANCEL_PLAYER_COUNTDOWN" then
+        if state and state.kind == "pull" then state = nil paint() end
+        return
+    end
+    if type(remaining) ~= "number" or remaining <= 0 then return end
+    if state and state.kind == "pull" and math.abs((state.endT - now()) - remaining) < 2 and now() - (state.startT or 0) < 3 then return end
+    begin("pull", remaining)
+end)
 
 -- ----------------------------------------------------------------- /pull and /break
 -- Plain /pull 10, /break 5 and /pull cancel. If another addon (BigWigs, DBM...) already owns the command, ours
