@@ -7,7 +7,7 @@ local S = ns.Sideload
 
 local ad = { builtin = {} }
 ns.ui.addons = ad
-local BUILTIN_ROW_H = 56
+local BUILTIN_ROW_H = 78   -- label, up to 3 lines of description, then the credit line
 local MAX_BUILTIN = 3
 
 local function build(page)
@@ -39,8 +39,8 @@ local function build(page)
         end)
         row.opts:SetPoint("RIGHT", row.test, "LEFT", -8, 0)
         row.credit = W.Text(top, 9, C.dim)
-        row.credit:SetPoint("TOPLEFT", 14, y - 38)
-        row.credit:SetWidth(inner)
+        row.credit:SetPoint("TOPLEFT", row.desc, "BOTTOMLEFT", 0, -3)   -- under the description, however many lines it wraps to
+        row.credit:SetWidth(inner - 180 - 60)
         ad.builtin[i] = row
     end
 end
