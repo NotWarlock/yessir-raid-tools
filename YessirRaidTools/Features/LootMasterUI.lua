@@ -755,7 +755,7 @@ function UI.ResponseShown() return rp.frame ~= nil and rp.frame:IsShown() end
 
 -- ------------------------------------------------------------------ hand-out window: who still has to be given what
 local ow = { rows = {} }
-local OW_ROW = 30
+local OW_ROW = 40
 local OW_W, OW_LIST_H = 400, 240
 
 local STATUS_TEXT = {
@@ -834,12 +834,14 @@ local function makeOwedRow(i)
     r.icon = r.iconFrame:CreateTexture(nil, "ARTWORK")
     r.icon:SetAllPoints()
     tip(r.iconFrame)
-    r.name = W.Text(r, 12, C.text)
-    r.name:SetPoint("TOPLEFT", 34, -3)
-    r.name:SetWidth(190)
-    r.status = W.Text(r, 10, C.dim)
-    r.status:SetPoint("TOPLEFT", 34, -16)
-    r.status:SetWidth(190)
+    r.name = W.Text(r, 12, C.text)                      -- the item
+    r.name:SetPoint("TOPLEFT", 34, -4)
+    r.name:SetWidth(OW_W - 150)
+    if r.name.SetWordWrap then r.name:SetWordWrap(false) end
+    r.status = W.Text(r, 11, C.dim)                     -- the winner and whether the trade can happen
+    r.status:SetPoint("TOPLEFT", 34, -21)
+    r.status:SetWidth(OW_W - 150)
+    if r.status.SetWordWrap then r.status:SetWordWrap(false) end
     r.trade = W.Button(r, "Trade", 60, function() if r.key then M.TradeOwed(r.key) end end)
     r.trade:SetPoint("RIGHT", -26, 0)
     r.trade:SetHeight(22)
@@ -867,9 +869,9 @@ function UI.RefreshOwed()
         r:Show()
         r.iconFrame.link = e.link
         r.icon:SetTexture(iconOf(e.link))
-        r.name:SetText(e.link .. "  >  " .. classHex(groupClass(e.key)) .. tostring(e.name) .. "|r")
+        r.name:SetText(e.link)
         local st = M.OwedStatus(e)
-        r.status:SetText(STATUS_TEXT[st] or "")
+        r.status:SetText("for " .. classHex(groupClass(e.key)) .. tostring(e.name) .. "|r  |cff8c919c-|r  " .. (STATUS_TEXT[st] or ""))
         r.trade:SetShown(st == "ready" or st == "far")
     end
     for i = #sorted + 1, #ow.rows do ow.rows[i]:Hide() end

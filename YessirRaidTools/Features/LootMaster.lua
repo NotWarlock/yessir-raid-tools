@@ -1710,13 +1710,23 @@ function M.ClearOwed() local l = owedList() for i = #l, 1, -1 do l[i] = nil end 
 
 -- the unit token of a group member by key
 local function unitOfKey(key)
+    -- the group list spells names the same way as the award did, so go by that first
+    for _, c in ipairs(ns.ReadGroup and ns.ReadGroup() or {}) do
+        if c.name == key and c.unit then return c.unit end
+    end
+    local function same(u)
+        local a = UnitName and safe(UnitName(u))
+        local full = GetUnitName and safe(GetUnitName(u, false))
+        local ka, kf = keyOf(a or ""), keyOf(full or "")
+        return ka == key or kf == key
+    end
     for i = 1, 40 do
         local u = "raid" .. i
-        if UnitExists and UnitExists(u) and keyOf(UnitName(u) or "") == key then return u end
+        if UnitExists and UnitExists(u) and same(u) then return u end
     end
     for i = 1, 4 do
         local u = "party" .. i
-        if UnitExists and UnitExists(u) and keyOf(UnitName(u) or "") == key then return u end
+        if UnitExists and UnitExists(u) and same(u) then return u end
     end
 end
 
