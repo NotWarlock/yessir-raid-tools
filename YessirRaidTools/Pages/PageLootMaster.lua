@@ -84,6 +84,20 @@ local function buildSession(pane)
         M.Config().de = self:GetText() or ""
     end)
 
+    lp.autoLow = W.Toggle(pane, "Give lower items away automatically", "As master looter, items under the council's minimum quality (set on the Loot page) go straight to the character below, without clicking each one.", 360,
+        function() return M.Config().autoLow end, function(v) M.Config().autoLow = v and true or false end)
+    lp.autoLow:SetPoint("TOPLEFT", 0, -468)
+    lp.autoLowTo = W.Input(pane, 340)
+    lp.autoLowTo:SetPoint("TOPLEFT", 0, -522)
+    lp.autoLowTo.edit:SetMaxLetters(40)
+    lp.autoLowTo.edit:SetScript("OnEditFocusLost", function(self)
+        M.Config().autoLowTo = self:GetText() or ""
+    end)
+    local alHint = W.Text(pane, 10, C.dim)
+    alHint:SetPoint("TOPLEFT", 0, -552)
+    alHint:SetWidth(380)
+    alHint:SetText("Name of who gets them. Leave empty to get them yourself.")
+
     -- right column: the session
     local x = 400
     local head = W.Text(pane, 12, C.text)
@@ -127,6 +141,8 @@ local function refreshSession()
     lp.mode:Refresh()
     lp.timer:Refresh() lp.announce:Refresh() lp.announceStart:Refresh() lp.offer:Refresh()
     lp.de.edit:SetText(M.Config().de or "")
+    lp.autoLow:Refresh()
+    lp.autoLowTo.edit:SetText(M.Config().autoLowTo or "")
     local text
     if s then
         local n, done = 0, 0

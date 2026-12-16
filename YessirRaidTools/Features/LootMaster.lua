@@ -30,7 +30,7 @@ M.RESP = {
 M.COUNCIL_BUTTONS = { "M", "U", "O", "T", "P" }
 M.ROLL_BUTTONS = { "M", "O", "P" }
 
-local DEFAULTS = { mode = "auto", timer = 45, announce = true, announceStart = true, autoOffer = true, de = "", bags = true, autoBags = true }
+local DEFAULTS = { mode = "auto", timer = 45, announce = true, announceStart = true, autoOffer = true, de = "", bags = true, autoBags = true, autoLow = false, autoLowTo = "" }
 local MAX_ITEMS = 12
 local MAX_HIST = 20000
 
@@ -1111,7 +1111,45 @@ function M.ReadLootWindow()
     return out
 end
 
+-- Master looter: items below the council's minimum quality (greys, whites, greens...) are given straight to one character,
+-- me unless a name is set in the options, so they do not have to be clicked one by one. Items at or above the minimum are left
+-- for the council. Returns how many were given.
+function M.AutoGiveLow()
+    local c = cfg()
+    if not c.autoLow then return 0 end
+    if not (GiveMasterLoot and GetMasterLootCandidate and GetNumLootItems and GetLootSlotLink) then return 0 end
+    local want
+    local typed = string.gsub(string.gsub(tostring(c.autoLowTo or ""), "^%s+", ""), "%s+$", "")
+    if typed ~= "" then want = keyOf(typed) else want = me() end
+    if not want then return 0 end
+    local minQ = (ns.Loot and ns.Loot.MinQuality and ns.Loot.MinQuality()) or 4
+    local idx
+    for i = 1, 40 do
+        local ok, name = pcall(GetMasterLootCandidate, 1, i)
+        if ok and type(safe(name)) == "string" and keyOf(name) == want then idx = i break end
+    end
+    if not idx then
+        ns.Print("YCLC: " .. (typed ~= "" and typed or "you") .. " cannot receive the lower items (not in range or not in the group). They stay in the loot window.")
+        return 0
+    end
+    local given = 0
+    for slot = 1, (tonumber(GetNumLootItems()) or 0) do
+        local link = safe(GetLootSlotLink(slot))
+        if type(link) == "string" and string.find(link, "|Hitem:", 1, true) then
+            local q = ns.Loot and ns.Loot.QualityOf and ns.Loot.QualityOf(link)
+            if q and q < minQ then
+                -- the candidate list is per slot: look the name up again for this slot
+                local ok, name = pcall(GetMasterLootCandidate, slot, idx)
+                if ok and type(safe(name)) == "string" and keyOf(name) == want and (pcall(GiveMasterLoot, slot, idx)) then given = given + 1 end
+            end
+        end
+    end
+    if given > 0 then ns.Print("YCLC: gave " .. given .. " lower item(s) to " .. (typed ~= "" and typed or "you") .. ".") end
+    return given
+end
+
 function M.OnLootOpened()
+    if M.On() and canMasterLoot() then pcall(M.AutoGiveLow) end
     if not M.On() or not canMasterLoot() or not M.CanRun() then return end
     local items = M.ReadLootWindow()
     if #items == 0 then return end
