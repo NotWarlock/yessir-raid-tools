@@ -1196,7 +1196,7 @@ function M.AutoGiveLow()
     local who = typed ~= "" and typed or "you"
     local minQ = (ns.Loot and ns.Loot.MinQuality and ns.Loot.MinQuality()) or 4
     local gameQ = (GetLootThreshold and tonumber(safe(GetLootThreshold()))) or 0
-    local given, unknown, unknownInfo, blocked, noCand = 0, 0, nil, 0, 0
+    local given, unknown, unknownInfo, blocked, noCand, kept = 0, 0, nil, 0, 0, 0
     for slot = 1, (tonumber(GetNumLootItems()) or 0) do
         local link = safe(GetLootSlotLink(slot))
         -- coins and currencies have no item link; locked slots are not ours to loot
@@ -1216,6 +1216,9 @@ function M.AutoGiveLow()
                     for i = 2, 8 do local v = r[i] parts[#parts + 1] = (v == nil) and "nil" or (type(safe(v)) == "string" and string.gsub(tostring(safe(v)), "|", "||") or tostring(type(safe(v)) == "number" and v or type(v))) end
                     unknownInfo = "link=" .. string.gsub(link, "|", "||") .. " info=" .. table.concat(parts, ",")
                 end
+            elseif q >= minQ and not c.autoLowAll then
+                kept = kept + 1
+                trace("  -> left alone: quality " .. q .. " is at or above the minimum " .. minQ .. " (council items)")
             elseif q < minQ or c.autoLowAll then
                 -- the candidate list belongs to the slot, so look the person up for this slot. Items under the game's own
                 -- loot threshold have no candidate list: those can only be looted by me (the game does not allow giving them away).
@@ -1246,6 +1249,7 @@ function M.AutoGiveLow()
             ns.Print("YCLC: please send this to the addon author: " .. unknownInfo)
         end
     end
+    if kept > 0 then ns.Print("YCLC: " .. kept .. " item(s) at or above the council minimum were left for the council. To give those away too, turn on \"Give everything, epics too\" (YCLC page, Session tab).") end
     if blocked > 0 then ns.Print("YCLC: " .. blocked .. " item(s) are under the game's loot threshold, which the game only lets the master looter take. They stay in the window (put yourself as the target to take them).") end
     if noCand > 0 then ns.Print("YCLC: " .. who .. " cannot receive " .. noCand .. " item(s) (not in range or not in the group). They stay in the loot window.") end
     if given > 0 then ns.Print("YCLC: gave " .. given .. " lower item(s) to " .. who .. ".") end
