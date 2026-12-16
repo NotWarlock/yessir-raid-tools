@@ -30,7 +30,7 @@ M.RESP = {
 M.COUNCIL_BUTTONS = { "M", "U", "O", "T", "P" }
 M.ROLL_BUTTONS = { "M", "O", "P" }
 
-local DEFAULTS = { mode = "auto", timer = 45, announce = true, announceStart = true, autoOffer = true, de = "", bags = true, autoBags = true, autoLow = false, autoLowTo = "", autoLowAll = false }
+local DEFAULTS = { mode = "auto", timer = 45, announce = true, announceStart = true, autoOffer = true, de = "", bags = true, autoBags = true, autoLow = false, autoLowTo = "", autoLowAll = true }
 local MAX_ITEMS = 12
 local MAX_HIST = 20000
 

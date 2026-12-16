@@ -84,7 +84,7 @@ local function buildSession(pane)
         M.Config().de = self:GetText() or ""
     end)
 
-    lp.autoLow = W.Toggle(pane, "Give lower items away automatically", "As master looter, items under the council's minimum quality (set on the Loot page) go straight to the character below, without clicking each one.", 360,
+    lp.autoLow = W.Toggle(pane, "Loot automatically as master looter", "Items in the loot window go straight to the character below (you, if the box is empty), without clicking each one.", 360,
         function() return M.Config().autoLow end, function(v) M.Config().autoLow = v and true or false end)
     lp.autoLow:SetPoint("TOPLEFT", 0, -468)
     lp.autoLowTo = W.Input(pane, 340)
@@ -93,13 +93,13 @@ local function buildSession(pane)
     lp.autoLowTo.edit:SetScript("OnEditFocusLost", function(self)
         M.Config().autoLowTo = self:GetText() or ""
     end)
-    lp.autoLowAll = W.Toggle(pane, "Give everything, epics too", "No council for these drops: every item in the window goes to that character. Off: only items under the minimum quality.", 350,
+    lp.autoLowAll = W.Toggle(pane, "Epics too (no council for these)", "On: every item goes to that character, epics included. Off: items at or above the council minimum quality stay for the council.", 350,
         function() return M.Config().autoLowAll end, function(v) M.Config().autoLowAll = v and true or false end)
     lp.autoLowAll:SetPoint("TOPLEFT", 400, -396)
     local alHint = W.Text(pane, 10, C.dim)
     alHint:SetPoint("TOPLEFT", 0, -552)
     alHint:SetWidth(380)
-    alHint:SetText("Name of who gets them. Leave empty to get them yourself.")
+    alHint:SetText("Name of who gets the loot. Leave empty to get it yourself.")
 
     -- right column: the session
     local x = 400
