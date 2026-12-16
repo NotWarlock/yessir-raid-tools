@@ -403,9 +403,8 @@ local function buildLeader()
     f.closeBtn:SetHeight(22)
 
     -- left: the items
-    f.itemBox = CreateFrame("Frame", nil, f)
+    f.itemBox = W.ScrollArea(f, 222, 370)             -- scrolls when there are more items than fit
     f.itemBox:SetPoint("TOPLEFT", 10, -40)
-    f.itemBox:SetSize(210, 380)
     -- right: header of the chosen item
     f.iconFrame = CreateFrame("Frame", nil, f)
     f.iconFrame:SetSize(40, 40)
@@ -481,7 +480,7 @@ end
 
 local function makeItemRow(i)
     local f = ld.frame
-    local r = CreateFrame("Button", nil, f.itemBox)
+    local r = CreateFrame("Button", nil, f.itemBox.content)
     r:SetSize(210, 42)
     r:SetPoint("TOPLEFT", 0, -(i - 1) * 46)
     r.bg = W.Rect(r, "BACKGROUND", C.card)
@@ -585,6 +584,7 @@ function UI.RefreshLeader()
         r.bg:SetColorTexture(item.idx == ld.sel and 0.2 or 0.11, item.idx == ld.sel and 0.17 or 0.09, item.idx == ld.sel and 0.14 or 0.07, 1)
     end
     for i = #list + 1, #ld.itemRows do ld.itemRows[i]:Hide() end
+    f.itemBox:SetContentHeight(math.max(370, #list * 46))
 
     local item = s.items[ld.sel]
     if not item then local fresh = not f:IsShown() f:Show() if fresh then UI.Layout() front(f) end return end
