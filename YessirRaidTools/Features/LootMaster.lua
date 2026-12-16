@@ -1181,6 +1181,23 @@ local function slotQuality(slot, link)
 end
 M.SlotQuality = slotQuality
 
+-- Quality of an item link outside the loot window (bags): colour token, link colour, item data.
+local function linkQuality(link)
+    local tok = string.match(tostring(link or ""), "|cnIQ(%d):")
+    if tok then return tonumber(tok) end
+    local q = ns.Loot and ns.Loot.QualityOf and ns.Loot.QualityOf(link)
+    if q then return q end
+    local id = tonumber(string.match(tostring(link or ""), "item:(%d+)"))
+    if id and C_Item and C_Item.GetItemQualityByID then
+        local ok, v = pcall(C_Item.GetItemQualityByID, id)
+        if ok and type(safe(v)) == "number" then return v end
+    end
+    local ok, _, _, rarity = pcall(GetItemInfo, link)
+    if ok and type(safe(rarity)) == "number" then return rarity end
+    return nil
+end
+M.LinkQuality = linkQuality
+
 -- Master looter: items below the council's minimum quality (greys, whites, greens...) are given straight to one character,
 -- me unless a name is set in the options, so they do not have to be clicked one by one. Items at or above the minimum are left
 -- for the council. Returns how many were given.
@@ -1537,7 +1554,7 @@ function M.ScanBags()
         for slot = 1, n do
             local link = safe(getLink(bag, slot))
             if type(link) == "string" and string.find(link, "|Hitem:", 1, true) then
-                local q = ns.Loot and ns.Loot.QualityOf and ns.Loot.QualityOf(link)
+                local q = linkQuality(link)
                 if q and q >= minQ then
                     local st = bindState(bag, slot)
                     if st ~= "soulbound" then out[#out + 1] = { link = link, bag = true, state = st } end
@@ -1570,12 +1587,27 @@ end
 function M.AddFromBags()
     local added = 0
     local waiting = {}
-    for _, it in ipairs(M.pending) do waiting[it.link] = (waiting[it.link] or 0) + 1 end
+    local live = M.session and M.session.isLM
+    if live then
+        for _, it in pairs(M.session.items) do waiting[it.link] = (waiting[it.link] or 0) + 1 end
+    else
+        for _, it in ipairs(M.pending) do waiting[it.link] = (waiting[it.link] or 0) + 1 end
+    end
+    local fresh = {}
     for _, it in ipairs(M.ScanBags()) do
-        if #M.pending < MAX_ITEMS then
-            if waiting[it.link] and waiting[it.link] > 0 then
-                waiting[it.link] = waiting[it.link] - 1
-            else
+        if waiting[it.link] and waiting[it.link] > 0 then
+            waiting[it.link] = waiting[it.link] - 1
+        else
+            fresh[#fresh + 1] = it
+        end
+    end
+    if live then
+        local links = {}
+        for _, it in ipairs(fresh) do links[#links + 1] = it.link end
+        added = M.AddItems(links)
+    else
+        for _, it in ipairs(fresh) do
+            if #M.pending < MAX_ITEMS then
                 M.pending[#M.pending + 1] = { link = it.link, bag = true }
                 added = added + 1
             end
@@ -1866,7 +1898,8 @@ function M.Slash(rest)
         if unknown > 0 and n > 0 then ns.Print(unknown .. " name(s) or id(s) were not known to the game and were skipped.") end
     elseif cmd == "bags" then
         if not M.Config().bags then ns.Print("Turn on \"Hand out items from my bags\" first (YCLC page, Session tab).") else
-            ns.Print(M.AddFromBags() .. " item(s) from your bags added. " .. #M.pending .. " waiting.") end
+            local n = M.AddFromBags()
+            ns.Print(n .. " item(s) from your bags added. " .. ((M.session and M.session.isLM) and "They joined the running session." or (#M.pending .. " waiting.")) .. (n == 0 and " (Only epic-or-better gear that is not soulbound, or still tradeable, is listed.)" or "")) end
     elseif cmd == "clear" then M.ClearPending() ns.Print("Cleared the waiting items.")
     elseif cmd == "end" then if not M.End() then ns.Print("No loot session.") end
     elseif cmd == "fake" then M.FakeRaiders(tonumber(arg) or 5)
