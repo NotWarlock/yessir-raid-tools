@@ -30,7 +30,7 @@ M.RESP = {
 M.COUNCIL_BUTTONS = { "M", "U", "O", "T", "P" }
 M.ROLL_BUTTONS = { "M", "O", "P" }
 
-local DEFAULTS = { mode = "auto", timer = 45, announce = true, announceStart = true, autoOffer = true, de = "", bags = true, autoBags = true, autoLow = false, autoLowTo = "" }
+local DEFAULTS = { mode = "auto", timer = 45, announce = true, announceStart = true, autoOffer = true, de = "", bags = true, autoBags = true, autoLow = false, autoLowTo = "", autoLowAll = false }
 local MAX_ITEMS = 12
 local MAX_HIST = 20000
 
@@ -1170,7 +1170,7 @@ function M.AutoGiveLow()
                     for i = 2, 8 do local v = r[i] parts[#parts + 1] = (v == nil) and "nil" or (type(safe(v)) == "string" and string.gsub(tostring(safe(v)), "|", "||") or tostring(type(safe(v)) == "number" and v or type(v))) end
                     unknownInfo = "link=" .. string.gsub(link, "|", "||") .. " info=" .. table.concat(parts, ",")
                 end
-            elseif q < minQ then
+            elseif q < minQ or c.autoLowAll then
                 -- the candidate list belongs to the slot, so look the person up for this slot. Items under the game's own
                 -- loot threshold have no candidate list: those can only be looted by me (the game does not allow giving them away).
                 local idx
@@ -1206,6 +1206,13 @@ function M.AutoGiveLow()
 end
 
 function M.OnLootOpened()
+    if M.On() and canMasterLoot() and cfg().autoLow and cfg().autoLowAll then
+        -- everything goes to the one character: nothing is left to offer to the raid
+        local ok, err = pcall(M.AutoGiveLow)
+        if not ok then ns.Print("YCLC: auto-give failed: " .. tostring(err)) end
+        if C_Timer and C_Timer.After then C_Timer.After(0.6, function() if GetNumLootItems and (tonumber(GetNumLootItems()) or 0) > 0 then pcall(M.AutoGiveLow) end end) end
+        return
+    end
     if M.On() and canMasterLoot() and cfg().autoLow then
         local ok, err = pcall(M.AutoGiveLow)
         if not ok then ns.Print("YCLC: auto-give failed: " .. tostring(err)) end
