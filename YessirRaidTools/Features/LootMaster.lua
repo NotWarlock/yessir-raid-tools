@@ -152,12 +152,49 @@ end
 
 function M.Leader() return ns.IsLeadershipRank() end
 
+-- Am I the master looter with a loot window open? Any slot with a candidate list says yes (slot 1 can be coins or a grey
+-- item, which have none).
 local function canMasterLoot()
     if not (GetMasterLootCandidate and GetNumLootItems) then return false end
-    if (tonumber(GetNumLootItems()) or 0) == 0 then return false end
-    local ok, name = pcall(GetMasterLootCandidate, 1, 1)
-    return ok and type(safe(name)) == "string"
+    local n = tonumber(GetNumLootItems()) or 0
+    for slot = 1, n do
+        local ok, name = pcall(GetMasterLootCandidate, slot, 1)
+        if ok and type(safe(name)) == "string" then return true end
+    end
+    return false
 end
+
+-- Step by step account of what the auto-give did, when switched on with /yclc autoloot debug.
+local function trace(msg)
+    if cfg().autoLowDebug then ns.Print("YCLC auto-give: " .. msg) end
+end
+
+-- /yclc autoloot: what the game and the settings say right now.
+function M.AutoStatus()
+    local c = cfg()
+    local method, mlId = "?", nil
+    if GetLootMethod then
+        local ok, m, p, r = pcall(GetLootMethod)
+        if ok then method = tostring(safe(m)) mlId = tostring(safe(p)) .. "/" .. tostring(safe(r)) end
+    end
+    ns.Print("YCLC auto-give: option " .. (c.autoLow and "ON" or "OFF") .. ", everything " .. (c.autoLowAll and "ON" or "OFF")
+        .. ", target " .. ((c.autoLowTo or "") ~= "" and c.autoLowTo or "me") .. ", YCLC " .. (M.On() and "on" or "OFF"))
+    ns.Print("Loot method: " .. method .. " (master looter slot " .. tostring(mlId) .. "). Council minimum quality " .. tostring((ns.Loot and ns.Loot.MinQuality and ns.Loot.MinQuality()) or "?")
+        .. ", game loot threshold " .. tostring(GetLootThreshold and safe(GetLootThreshold()) or "?"))
+    local n = (GetNumLootItems and tonumber(GetNumLootItems())) or 0
+    ns.Print("Loot window items: " .. n .. ". I am master looter with a window open: " .. tostring(canMasterLoot()))
+    if n == 0 then ns.Print("Open a corpse, then type /yclc autoloot again to see each slot.") end
+    for slot = 1, n do
+        local link = safe(GetLootSlotLink(slot))
+        local cand = "no list"
+        if GetMasterLootCandidate then
+            local ok, name = pcall(GetMasterLootCandidate, slot, 1)
+            if ok and type(safe(name)) == "string" then cand = "has candidates" end
+        end
+        ns.Print(string.format("  slot %d: %s  quality %s  %s", slot, type(link) == "string" and link or "(coins or no link)", tostring(link and M.SlotQuality(slot, link)), cand))
+    end
+end
+
 
 -- Who may start a loot session: guild ranks 0/1, the raid leader or an assistant, or the master looter. Alone (no group) is allowed
 -- so the test works on one character.
@@ -1150,11 +1187,12 @@ M.SlotQuality = slotQuality
 function M.AutoGiveLow()
     local c = cfg()
     if not c.autoLow then return 0 end
-    if not (GetNumLootItems and GetLootSlotLink) then return 0 end
+    if not (GetNumLootItems and GetLootSlotLink) then trace("this client has no loot window functions") return 0 end
     local typed = string.gsub(string.gsub(tostring(c.autoLowTo or ""), "^%s+", ""), "%s+$", "")
     local want = (typed ~= "") and keyOf(typed) or me()
-    if not want then return 0 end
+    if not want then trace("could not work out who the target is") return 0 end
     local toMe = (want == me())
+    trace("target " .. tostring(want) .. (toMe and " (me)" or "") .. ", " .. tostring(GetNumLootItems()) .. " slot(s)")
     local who = typed ~= "" and typed or "you"
     local minQ = (ns.Loot and ns.Loot.MinQuality and ns.Loot.MinQuality()) or 4
     local gameQ = (GetLootThreshold and tonumber(safe(GetLootThreshold()))) or 0
@@ -1169,6 +1207,7 @@ function M.AutoGiveLow()
         end
         if type(link) == "string" and string.find(link, "|Hitem:", 1, true) and not locked then
             local q = slotQuality(slot, link)
+            trace("slot " .. slot .. " " .. link .. " quality " .. tostring(q))
             if q == nil then
                 unknown = unknown + 1
                 if not unknownInfo then
@@ -1187,6 +1226,7 @@ function M.AutoGiveLow()
                         if ok and type(safe(name)) == "string" and keyOf(name) == want then idx = i break end
                     end
                 end
+                trace("  -> candidate index " .. tostring(idx) .. (idx and " (GiveMasterLoot)" or (toMe and " (no list: LootSlot)" or " (no list)")))
                 if idx then
                     if pcall(GiveMasterLoot, slot, idx) then given = given + 1 end
                 elseif toMe and LootSlot then
@@ -1213,6 +1253,11 @@ function M.AutoGiveLow()
 end
 
 function M.OnLootOpened()
+    if cfg().autoLow then
+        trace("loot window opened. YCLC " .. (M.On() and "on" or "OFF") .. ", master looter with window: " .. tostring(canMasterLoot()))
+        if not M.On() then ns.Print("YCLC auto-give: YCLC is switched off on the Addons page, so nothing happens.")
+        elseif not canMasterLoot() then trace("not master looter here (no candidate list on any slot): nothing to do") end
+    end
     if M.On() and canMasterLoot() and cfg().autoLow and cfg().autoLowAll then
         -- everything goes to the one character: nothing is left to offer to the raid
         local ok, err = pcall(M.AutoGiveLow)
@@ -1771,6 +1816,11 @@ function M.Slash(rest)
         local items = M.pending
         if #items == 0 then items = M.ReadLootWindow() end
         M.Start(items, { test = test })
+    elseif cmd == "autoloot" then
+        if string.lower(arg or "") == "debug" then
+            cfg().autoLowDebug = not cfg().autoLowDebug
+            ns.Print("YCLC auto-give: step by step messages " .. (cfg().autoLowDebug and "ON. Open a corpse." or "off."))
+        else M.AutoStatus() end
     elseif cmd == "addall" or cmd == "all" then
         local n = M.AddAll(true)
         ns.Print(n .. " item(s) added from the loot window" .. (cfg().bags and " and your bags" or "") .. ". " .. #M.pending .. " waiting. /yclc start sends them.")
@@ -1830,7 +1880,7 @@ function M.Slash(rest)
     elseif cmd == "layout" then if ns.LMUI and ns.LMUI.LayoutInfo then ns.LMUI.LayoutInfo() end
     elseif cmd == "history" then ns.ShowUI("lootmaster") if ns.LootMasterTab then ns.LootMasterTab("history") end
     else
-        ns.Print("YCLC: /yclc [open|test [council|rolls|live]|start [test]|add [links]|addall|bags|clear|end|fake [n]|mode auto|council|rolls|council add|remove Name|sync|purge|status|history]")
+        ns.Print("YCLC: /yclc [open|test [council|rolls|live]|start [test]|add [links]|addall|autoloot [debug]|bags|clear|end|fake [n]|mode auto|council|rolls|council add|remove Name|sync|purge|status|history]")
     end
 end
 
