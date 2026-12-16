@@ -119,6 +119,10 @@ local function buildResponse()
         rp.closed = true
         f:Hide()
     end)
+    f.toggle = W.Button(f, "", 170, function()
+        rp.showAnswered = not rp.showAnswered
+        UI.RefreshResponse()
+    end)
     f:SetScript("OnUpdate", function(self, elapsed)
         self.acc = (self.acc or 0) + (elapsed or 0)
         if self.acc < 0.25 then return end
@@ -200,7 +204,12 @@ function UI.RefreshResponse()
     if rp.closed and not rp.forced then f:Hide() return end
     f.title:SetText(string.format("YCLC: %s  |cff8c919c%s|r", s.boss ~= "" and s.boss or "Drops", M.ModeLabel(s.mode)))
     local list = {}
-    for idx, item in pairs(s.items) do list[#list + 1] = item end
+    local answered = 0
+    for idx, item in pairs(s.items) do
+        -- an item I have already answered leaves the list while it is still open (the button under the list brings it back)
+        if s.mine[item.idx] ~= nil and itemOpen(s, item) and not rp.showAnswered then answered = answered + 1
+        else list[#list + 1] = item end
+    end
     table.sort(list, function(a, b) return a.idx < b.idx end)
     local codes = (s.mode == "council") and M.COUNCIL_BUTTONS or M.ROLL_BUTTONS
     local council = s.mode == "council"
@@ -273,6 +282,23 @@ function UI.RefreshResponse()
         r:SetPoint("TOPLEFT", 12, -y)
         y = y + r:GetHeight() + 6
     end
+    local nAnswered = answered
+    if rp.showAnswered then
+        nAnswered = 0
+        for _, item in pairs(s.items) do if s.mine[item.idx] ~= nil and itemOpen(s, item) then nAnswered = nAnswered + 1 end end
+    end
+    if #list == 0 and answered > 0 then
+        if not rp.allDone then rp.allDone = W.Text(f, 12, C.dim) end
+        rp.allDone:ClearAllPoints()
+        rp.allDone:SetPoint("TOPLEFT", 14, -(y + 2))
+        rp.allDone:SetText("You have answered every item.")
+        rp.allDone:Show()
+        y = y + 22
+    elseif rp.allDone then rp.allDone:Hide() end
+    f.toggle:ClearAllPoints()
+    f.toggle:SetPoint("TOPLEFT", f, "TOPLEFT", 12, -(y + 6))
+    f.toggle:SetShown(nAnswered > 0)
+    f.toggle.text:SetText(rp.showAnswered and "Hide answered items" or ("Show answered items (" .. answered .. ")"))
     f:SetHeight(y + 40)
     f.close:ClearAllPoints()
     f.close:SetPoint("TOPRIGHT", f, "TOPLEFT", 528, -(y + 6))

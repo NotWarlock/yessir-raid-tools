@@ -1104,12 +1104,27 @@ function M.ReadLootWindow()
     for slot = 1, (tonumber(GetNumLootItems()) or 0) do
         local link = safe(GetLootSlotLink(slot))
         if type(link) == "string" and string.find(link, "|Hitem:", 1, true) then
-            local q = ns.Loot and ns.Loot.QualityOf and ns.Loot.QualityOf(link)
+            local q = M.SlotQuality and M.SlotQuality(slot, link)
             if q and q >= minQ then out[#out + 1] = { link = link, slot = slot } end
         end
     end
     return out
 end
+
+-- Quality of what is in a loot slot: the game's own number first, then the colour in the link, then the item data.
+local function slotQuality(slot, link)
+    if GetLootSlotInfo then
+        local ok, _, _, _, q = pcall(GetLootSlotInfo, slot)
+        q = ok and safe(q) or nil
+        if type(q) == "number" then return q end
+    end
+    local q = ns.Loot and ns.Loot.QualityOf and ns.Loot.QualityOf(link)
+    if q then return q end
+    local ok, _, _, rarity = pcall(GetItemInfo, link)
+    if ok and type(safe(rarity)) == "number" then return rarity end
+    return nil
+end
+M.SlotQuality = slotQuality
 
 -- Master looter: items below the council's minimum quality (greys, whites, greens...) are given straight to one character,
 -- me unless a name is set in the options, so they do not have to be clicked one by one. Items at or above the minimum are left
@@ -1132,11 +1147,12 @@ function M.AutoGiveLow()
         ns.Print("YCLC: " .. (typed ~= "" and typed or "you") .. " cannot receive the lower items (not in range or not in the group). They stay in the loot window.")
         return 0
     end
-    local given = 0
+    local given, unknown = 0, 0
     for slot = 1, (tonumber(GetNumLootItems()) or 0) do
         local link = safe(GetLootSlotLink(slot))
         if type(link) == "string" and string.find(link, "|Hitem:", 1, true) then
-            local q = ns.Loot and ns.Loot.QualityOf and ns.Loot.QualityOf(link)
+            local q = slotQuality(slot, link)
+            if q == nil then unknown = unknown + 1 end
             if q and q < minQ then
                 -- the candidate list is per slot: look the name up again for this slot
                 local ok, name = pcall(GetMasterLootCandidate, slot, idx)
@@ -1144,12 +1160,18 @@ function M.AutoGiveLow()
             end
         end
     end
+    if unknown > 0 then ns.Print("YCLC: could not read the quality of " .. unknown .. " item(s) in the loot window, so they were left alone.") end
     if given > 0 then ns.Print("YCLC: gave " .. given .. " lower item(s) to " .. (typed ~= "" and typed or "you") .. ".") end
     return given
 end
 
 function M.OnLootOpened()
-    if M.On() and canMasterLoot() then pcall(M.AutoGiveLow) end
+    if M.On() and canMasterLoot() and cfg().autoLow then
+        local ok, err = pcall(M.AutoGiveLow)
+        if not ok then ns.Print("YCLC: auto-give failed: " .. tostring(err)) end
+        -- the game fills the candidate list a moment after the window opens: go over what is left once more
+        if C_Timer and C_Timer.After then C_Timer.After(0.6, function() if GetNumLootItems and (tonumber(GetNumLootItems()) or 0) > 0 then pcall(M.AutoGiveLow) end end) end
+    end
     if not M.On() or not canMasterLoot() or not M.CanRun() then return end
     local items = M.ReadLootWindow()
     if #items == 0 then return end
