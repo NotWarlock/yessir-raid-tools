@@ -1143,25 +1143,24 @@ M.SlotQuality = slotQuality
 function M.AutoGiveLow()
     local c = cfg()
     if not c.autoLow then return 0 end
-    if not (GiveMasterLoot and GetMasterLootCandidate and GetNumLootItems and GetLootSlotLink) then return 0 end
-    local want
+    if not (GetNumLootItems and GetLootSlotLink) then return 0 end
     local typed = string.gsub(string.gsub(tostring(c.autoLowTo or ""), "^%s+", ""), "%s+$", "")
-    if typed ~= "" then want = keyOf(typed) else want = me() end
+    local want = (typed ~= "") and keyOf(typed) or me()
     if not want then return 0 end
+    local toMe = (want == me())
+    local who = typed ~= "" and typed or "you"
     local minQ = (ns.Loot and ns.Loot.MinQuality and ns.Loot.MinQuality()) or 4
-    local idx
-    for i = 1, 40 do
-        local ok, name = pcall(GetMasterLootCandidate, 1, i)
-        if ok and type(safe(name)) == "string" and keyOf(name) == want then idx = i break end
-    end
-    if not idx then
-        ns.Print("YCLC: " .. (typed ~= "" and typed or "you") .. " cannot receive the lower items (not in range or not in the group). They stay in the loot window.")
-        return 0
-    end
-    local given, unknown, unknownInfo = 0, 0, nil
+    local gameQ = (GetLootThreshold and tonumber(safe(GetLootThreshold()))) or 0
+    local given, unknown, unknownInfo, blocked, noCand = 0, 0, nil, 0, 0
     for slot = 1, (tonumber(GetNumLootItems()) or 0) do
         local link = safe(GetLootSlotLink(slot))
-        if type(link) == "string" and string.find(link, "|Hitem:", 1, true) then
+        -- coins and currencies have no item link; locked slots are not ours to loot
+        local locked = false
+        if GetLootSlotInfo then
+            local r = { pcall(GetLootSlotInfo, slot) }
+            if r[1] and safe(r[7]) == true then locked = true end
+        end
+        if type(link) == "string" and string.find(link, "|Hitem:", 1, true) and not locked then
             local q = slotQuality(slot, link)
             if q == nil then
                 unknown = unknown + 1
@@ -1171,11 +1170,25 @@ function M.AutoGiveLow()
                     for i = 2, 8 do local v = r[i] parts[#parts + 1] = (v == nil) and "nil" or (type(safe(v)) == "string" and string.gsub(tostring(safe(v)), "|", "||") or tostring(type(safe(v)) == "number" and v or type(v))) end
                     unknownInfo = "link=" .. string.gsub(link, "|", "||") .. " info=" .. table.concat(parts, ",")
                 end
-            end
-            if q and q < minQ then
-                -- the candidate list is per slot: look the name up again for this slot
-                local ok, name = pcall(GetMasterLootCandidate, slot, idx)
-                if ok and type(safe(name)) == "string" and keyOf(name) == want and (pcall(GiveMasterLoot, slot, idx)) then given = given + 1 end
+            elseif q < minQ then
+                -- the candidate list belongs to the slot, so look the person up for this slot. Items under the game's own
+                -- loot threshold have no candidate list: those can only be looted by me (the game does not allow giving them away).
+                local idx
+                if GiveMasterLoot and GetMasterLootCandidate then
+                    for i = 1, 40 do
+                        local ok, name = pcall(GetMasterLootCandidate, slot, i)
+                        if ok and type(safe(name)) == "string" and keyOf(name) == want then idx = i break end
+                    end
+                end
+                if idx then
+                    if pcall(GiveMasterLoot, slot, idx) then given = given + 1 end
+                elseif toMe and LootSlot then
+                    if pcall(LootSlot, slot) then given = given + 1 end
+                elseif q < gameQ then
+                    blocked = blocked + 1
+                else
+                    noCand = noCand + 1
+                end
             end
         end
     end
@@ -1186,7 +1199,9 @@ function M.AutoGiveLow()
             ns.Print("YCLC: please send this to the addon author: " .. unknownInfo)
         end
     end
-    if given > 0 then ns.Print("YCLC: gave " .. given .. " lower item(s) to " .. (typed ~= "" and typed or "you") .. ".") end
+    if blocked > 0 then ns.Print("YCLC: " .. blocked .. " item(s) are under the game's loot threshold, which the game only lets the master looter take. They stay in the window (put yourself as the target to take them).") end
+    if noCand > 0 then ns.Print("YCLC: " .. who .. " cannot receive " .. noCand .. " item(s) (not in range or not in the group). They stay in the loot window.") end
+    if given > 0 then ns.Print("YCLC: gave " .. given .. " lower item(s) to " .. who .. ".") end
     return given
 end
 
