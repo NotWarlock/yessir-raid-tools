@@ -1806,6 +1806,12 @@ function M.Status()
     ns.Print("Council: " .. n .. " member(s). History: " .. #hist() .. " entries. " .. (s and ("Session " .. s.id .. " by " .. s.lm .. ".") or "No session."))
 end
 
+-- "/yclc add all" (also loot / everything): the whole loot window, not an item called "all"
+local function isAllWord(arg)
+    local w = string.lower(string.gsub(tostring(arg or ""), "%s+", ""))
+    return w == "all" or w == "loot" or w == "everything" or w == "allloot"
+end
+
 function M.Slash(rest)
     local cmd, arg = string.match(rest or "", "^(%S*)%s*(.*)$")
     cmd = string.lower(cmd or "")
@@ -1825,9 +1831,10 @@ function M.Slash(rest)
             cfg().autoLowDebug = not cfg().autoLowDebug
             ns.Print("YCLC auto-give: step by step messages " .. (cfg().autoLowDebug and "ON. Open a corpse." or "off."))
         else M.AutoStatus() end
-    elseif cmd == "addall" or cmd == "all" then
+    elseif cmd == "addall" or cmd == "all" or (cmd == "add" and isAllWord(arg)) then
         local n = M.AddAll(true)
-        ns.Print(n .. " item(s) added from the loot window" .. (cfg().bags and " and your bags" or "") .. ". " .. #M.pending .. " waiting. /yclc start sends them.")
+        local live = M.session and M.session.isLM
+        ns.Print(n .. " item(s) added from the loot window" .. (cfg().bags and " and your bags" or "") .. ". " .. (live and "They joined the running session." or (#M.pending .. " waiting. /yclc start sends them.")))
     elseif cmd == "add" then
         local links, unknown, ids = M.ParseItems(arg)
         local live = M.session and M.session.isLM
