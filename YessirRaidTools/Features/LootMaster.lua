@@ -917,6 +917,9 @@ function M.Award(idx, key, display, how)
     local given = (not s.solo) and giveMasterLoot(item, key)
     local traded = false
     if not given and not s.solo and cfg().bags then traded = M.StartTrade(item, key, display) end
+    if not given and not traded and not s.solo and not s.test then
+        ns.Print("YCLC: " .. display .. " was not given " .. item.link .. " (its corpse is closed and it is not in your bags). Open the corpse and use /yclc add, or trade it by hand.")
+    end
     item.state = "awarded"
     item.winner = display
     item.how = how or ""
@@ -1105,7 +1108,11 @@ function M.ReadLootWindow()
         local link = safe(GetLootSlotLink(slot))
         if type(link) == "string" and string.find(link, "|Hitem:", 1, true) then
             local q = M.SlotQuality and M.SlotQuality(slot, link)
-            if q and q >= minQ then out[#out + 1] = { link = link, slot = slot } end
+            if q and q >= minQ then
+                local src
+                if GetLootSourceInfo then local ok, g = pcall(GetLootSourceInfo, slot) if ok and type(safe(g)) == "string" then src = g end end
+                out[#out + 1] = { link = link, slot = slot, src = src }
+            end
         end
     end
     return out
@@ -1222,15 +1229,96 @@ function M.OnLootOpened()
     if not M.On() or not canMasterLoot() or not M.CanRun() then return end
     local items = M.ReadLootWindow()
     if #items == 0 then return end
-    M.pending = items
-    if ns.LMUI and ns.LMUI.OfferLoot then pcall(ns.LMUI.OfferLoot, items) end
+    M.RelinkSlots(items)
+    M.MergePending(items)
+    if ns.LMUI and ns.LMUI.OfferLoot then pcall(ns.LMUI.OfferLoot, M.pending) end
     refresh()
+end
+
+-- Add the items of a loot window to the waiting list without doubling what is already there: the same item from the same
+-- corpse is only listed once, so opening the corpse again or pressing the button twice is harmless. Items from earlier
+-- corpses stay, so a whole night's drops can be collected into one session.
+-- Returns how many were added.
+function M.MergePending(items)
+    local have = {}
+    for _, it in ipairs(M.pending) do
+        local k = tostring(it.src or "?") .. "|" .. tostring(it.link)
+        have[k] = (have[k] or 0) + 1
+    end
+    -- a corpse without a readable id cannot be told apart: its older entries are replaced instead
+    local anon = false
+    for _, it in ipairs(items) do if not it.src then anon = true end end
+    if anon then
+        local keep = {}
+        for _, it in ipairs(M.pending) do if it.src or it.bag or not it.slot and not it.fromWindow then keep[#keep + 1] = it end end
+        M.pending = keep
+        have = {}
+        for _, it in ipairs(M.pending) do local k = tostring(it.src or "?") .. "|" .. tostring(it.link) have[k] = (have[k] or 0) + 1 end
+    end
+    local added, seen = 0, {}
+    for _, it in ipairs(items) do
+        local k = tostring(it.src or "?") .. "|" .. tostring(it.link)
+        seen[k] = (seen[k] or 0) + 1
+        if seen[k] > (have[k] or 0) then
+            if #M.pending < MAX_ITEMS then
+                M.pending[#M.pending + 1] = { link = it.link, slot = it.slot, src = it.src, fromWindow = true }
+                added = added + 1
+            end
+        else
+            -- already waiting: it has a fresh slot number now
+            for _, p in ipairs(M.pending) do
+                if p.link == it.link and tostring(p.src or "?") == tostring(it.src or "?") and not p.slotFresh then p.slot = it.slot p.slotFresh = true break end
+            end
+        end
+    end
+    for _, p in ipairs(M.pending) do p.slotFresh = nil end
+    return added
+end
+
+-- A running session keeps its items from corpse to corpse: when a window opens, items that lost their slot get the slot of the
+-- same item in the new window, so the winner can be given it by master loot.
+function M.RelinkSlots(items)
+    local s = M.session
+    if not s or not s.isLM then return end
+    local used = {}
+    for _, it in pairs(s.items) do if it.slot then used[it.slot] = true end end
+    for _, it in pairs(s.items) do
+        if not it.slot and it.state ~= "awarded" and it.state ~= "gone" then
+            for _, w in ipairs(items) do
+                if not used[w.slot] and w.link == it.link then it.slot = w.slot used[w.slot] = true break end
+            end
+        end
+    end
+end
+
+-- Button / command: put everything that is in the open loot window (and optionally my bags) on the list at once. With a
+-- session already running the items join it right away.
+function M.AddAll(withBags)
+    local items = M.ReadLootWindow()
+    local n = 0
+    local s = M.session
+    if s and s.isLM then
+        M.RelinkSlots(items)
+        local have = {}
+        for _, it in pairs(s.items) do have[it.link] = (have[it.link] or 0) + 1 end
+        local fresh = {}
+        for _, w in ipairs(items) do
+            if (have[w.link] or 0) > 0 then have[w.link] = have[w.link] - 1 else fresh[#fresh + 1] = w end
+        end
+        n = M.AddItems(fresh)
+    else
+        n = M.MergePending(items)
+    end
+    if withBags and cfg().bags then n = n + (M.AddFromBags() or 0) end
+    refresh()
+    return n
 end
 
 function M.OnLootClosed()
     if ns.LMUI and ns.LMUI.HideOffer then pcall(ns.LMUI.HideOffer) end
     local s = M.session
     if s then for _, it in pairs(s.items) do it.slot = nil end end
+    for _, it in ipairs(M.pending) do it.slot = nil end
 end
 
 -- items typed in with /yclc add [link] ...
@@ -1322,11 +1410,12 @@ function M.AddItems(links)
     local count, maxIdx = 0, 0
     for i in pairs(s.items) do count = count + 1 if i > maxIdx then maxIdx = i end end
     local added = {}
-    for _, link in ipairs(links) do
+    for _, entry in ipairs(links) do
+        local link = type(entry) == "table" and entry.link or entry
         if count < MAX_ITEMS then
             count = count + 1
             maxIdx = maxIdx + 1
-            s.items[maxIdx] = { idx = maxIdx, link = link, state = (s.mode == "council") and "open" or "queued" }
+            s.items[maxIdx] = { idx = maxIdx, link = link, slot = type(entry) == "table" and entry.slot or nil, state = (s.mode == "council") and "open" or "queued" }
             added[#added + 1] = link
             if not s.solo then ns.SendPayload("e", table.concat({ s.id, "N", maxIdx, "", ns.Esc(link) }, ";"), "GROUP", nil, true) end
         end
@@ -1682,6 +1771,9 @@ function M.Slash(rest)
         local items = M.pending
         if #items == 0 then items = M.ReadLootWindow() end
         M.Start(items, { test = test })
+    elseif cmd == "addall" or cmd == "all" then
+        local n = M.AddAll(true)
+        ns.Print(n .. " item(s) added from the loot window" .. (cfg().bags and " and your bags" or "") .. ". " .. #M.pending .. " waiting. /yclc start sends them.")
     elseif cmd == "add" then
         local links, unknown, ids = M.ParseItems(arg)
         local live = M.session and M.session.isLM
@@ -1738,7 +1830,7 @@ function M.Slash(rest)
     elseif cmd == "layout" then if ns.LMUI and ns.LMUI.LayoutInfo then ns.LMUI.LayoutInfo() end
     elseif cmd == "history" then ns.ShowUI("lootmaster") if ns.LootMasterTab then ns.LootMasterTab("history") end
     else
-        ns.Print("YCLC: /yclc [open|test [council|rolls|live]|start [test]|add [links]|bags|clear|end|fake [n]|mode auto|council|rolls|council add|remove Name|sync|purge|status|history]")
+        ns.Print("YCLC: /yclc [open|test [council|rolls|live]|start [test]|add [links]|addall|bags|clear|end|fake [n]|mode auto|council|rolls|council add|remove Name|sync|purge|status|history]")
     end
 end
 
