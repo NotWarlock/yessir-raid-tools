@@ -752,3 +752,137 @@ function UI.ShowLeader()
 end
 function UI.OpenLeader() UI.RefreshLeader() end
 function UI.ResponseShown() return rp.frame ~= nil and rp.frame:IsShown() end
+
+-- ------------------------------------------------------------------ hand-out window: who still has to be given what
+local ow = { rows = {} }
+local OW_ROW = 30
+local OW_W, OW_LIST_H = 400, 240
+
+local STATUS_TEXT = {
+    ready = "|cff4cd964ready to trade|r",
+    far = "|cfff2c94ctoo far|r",
+    nobags = "|cffff6b6bnot in your bags|r",
+    away = "|cffff6b6bnot in group|r",
+}
+
+local function groupClass(key)
+    for _, c in ipairs(ns.ReadGroup and ns.ReadGroup() or {}) do
+        if c.name == key then return c.class end
+    end
+end
+
+local function buildOwed()
+    local f = W.Box(UIParent, C.bg, C.border)
+    f:SetSize(OW_W, 130 + OW_LIST_H)
+    f:SetPoint("TOPRIGHT", UIParent, "TOPRIGHT", -60, -420)
+    f:SetFrameStrata("DIALOG")
+    movable(f)
+    f:Hide()
+    local bar = W.Rect(f, "ARTWORK", C.side)
+    bar:SetPoint("TOPLEFT", 1, -1)
+    bar:SetPoint("TOPRIGHT", -1, -1)
+    bar:SetHeight(30)
+    f.title = W.Text(f, 13, C.text)
+    f.title:SetPoint("TOPLEFT", 12, -9)
+    f.title:SetText("YCLC: loot to hand out")
+    f.hide = W.Button(f, "Hide", 60, function() f:Hide() end)
+    f.hide:SetPoint("TOPRIGHT", -6, -3)
+    f.hide:SetHeight(22)
+
+    f.auto = check(f)
+    f.auto:SetPoint("TOPLEFT", 12, -42)
+    f.autoLbl = W.Text(f, 12, C.text)
+    f.autoLbl:SetPoint("LEFT", f.auto, "RIGHT", 8, 0)
+    f.autoLbl:SetText("Open trades automatically when the winner is close")
+    f.auto:SetScript("OnClick", function()
+        M.Config().autoTrade = not M.Config().autoTrade
+        UI.RefreshOwed()
+    end)
+    f.next = W.Button(f, "Trade next in range", 160, function()
+        for _, e in ipairs(M.Owed()) do
+            if M.OwedStatus(e) == "ready" then M.TradeOwed(e.key) return end
+        end
+        ns.Print("YCLC: nobody on the list is close enough with the item in your bags.")
+    end, true)
+    f.next:SetPoint("TOPLEFT", 12, -70)
+    f.clear = W.Button(f, "Clear list", 90, function() M.ClearOwed() end)
+    f.clear:SetPoint("LEFT", f.next, "RIGHT", 8, 0)
+
+    f.list = W.ScrollArea(f, OW_W - 24, OW_LIST_H)
+    f.list:SetPoint("TOPLEFT", 12, -104)
+    f.empty = W.Text(f, 12, C.dim)
+    f.empty:SetPoint("TOPLEFT", 16, -112)
+    f.empty:SetText("Nothing to hand out.")
+    f:SetScript("OnUpdate", function(self, elapsed)
+        self.acc = (self.acc or 0) + (elapsed or 0)
+        if self.acc < 1 then return end
+        self.acc = 0
+        if self:IsShown() then UI.RefreshOwed() end        -- range and bags change while you move
+    end)
+    ow.frame = f
+end
+
+local function makeOwedRow(i)
+    local r = CreateFrame("Frame", nil, ow.frame.list.content)
+    r:SetSize(OW_W - 36, OW_ROW - 2)
+    r:SetPoint("TOPLEFT", 0, -(i - 1) * OW_ROW)
+    r.bg = W.Rect(r, "BACKGROUND", C.card)
+    r.bg:SetAllPoints()
+    r.iconFrame = CreateFrame("Frame", nil, r)
+    r.iconFrame:SetSize(24, 24)
+    r.iconFrame:SetPoint("LEFT", 4, 0)
+    r.icon = r.iconFrame:CreateTexture(nil, "ARTWORK")
+    r.icon:SetAllPoints()
+    tip(r.iconFrame)
+    r.name = W.Text(r, 12, C.text)
+    r.name:SetPoint("TOPLEFT", 34, -3)
+    r.name:SetWidth(190)
+    r.status = W.Text(r, 10, C.dim)
+    r.status:SetPoint("TOPLEFT", 34, -16)
+    r.status:SetWidth(190)
+    r.trade = W.Button(r, "Trade", 60, function() if r.key then M.TradeOwed(r.key) end end)
+    r.trade:SetPoint("RIGHT", -26, 0)
+    r.trade:SetHeight(22)
+    r.x = W.Button(r, "X", 20, function() if r.id then M.RemoveOwed(r.id) end end)
+    r.x:SetPoint("RIGHT", -3, 0)
+    r.x:SetHeight(22)
+    ow.rows[i] = r
+    return r
+end
+
+function UI.RefreshOwed()
+    if not ow.frame then return end
+    local f = ow.frame
+    local list = M.Owed()
+    -- grouped by winner, so one trade can carry several items
+    local sorted = {}
+    for _, e in ipairs(list) do sorted[#sorted + 1] = e end
+    table.sort(sorted, function(a, b) if a.key ~= b.key then return a.key < b.key end return (a.t or 0) < (b.t or 0) end)
+    f.title:SetText("YCLC: loot to hand out (" .. #sorted .. ")")
+    f.auto:SetOn(M.Config().autoTrade and true or false)
+    f.empty:SetShown(#sorted == 0)
+    for i, e in ipairs(sorted) do
+        local r = ow.rows[i] or makeOwedRow(i)
+        r.id, r.key = e.id, e.key
+        r:Show()
+        r.iconFrame.link = e.link
+        r.icon:SetTexture(iconOf(e.link))
+        r.name:SetText(e.link .. "  >  " .. classHex(groupClass(e.key)) .. tostring(e.name) .. "|r")
+        local st = M.OwedStatus(e)
+        r.status:SetText(STATUS_TEXT[st] or "")
+        r.trade:SetShown(st == "ready" or st == "far")
+    end
+    for i = #sorted + 1, #ow.rows do ow.rows[i]:Hide() end
+    f.list:SetContentHeight(math.max(OW_LIST_H, #sorted * OW_ROW))
+end
+
+function UI.ShowOwed()
+    if not ow.frame then buildOwed() end
+    ow.frame:Show()
+    front(ow.frame)
+    UI.RefreshOwed()
+end
+function UI.ToggleOwed()
+    if not ow.frame then buildOwed() end
+    if ow.frame:IsShown() then ow.frame:Hide() else UI.ShowOwed() end
+end

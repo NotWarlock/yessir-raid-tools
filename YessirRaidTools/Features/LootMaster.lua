@@ -30,7 +30,7 @@ M.RESP = {
 M.COUNCIL_BUTTONS = { "M", "U", "O", "T", "P" }
 M.ROLL_BUTTONS = { "M", "O", "P" }
 
-local DEFAULTS = { mode = "auto", timer = 45, announce = true, announceStart = true, autoOffer = true, de = "", bags = true, autoBags = true, autoLow = false, autoLowTo = "", autoLowAll = true }
+local DEFAULTS = { mode = "auto", timer = 45, announce = true, announceStart = true, autoOffer = true, de = "", bags = true, autoBags = true, autoLow = false, autoLowTo = "", autoLowAll = true, autoTrade = false, owedShow = true }
 local MAX_ITEMS = 12
 local MAX_HIST = 20000
 
@@ -952,10 +952,10 @@ function M.Award(idx, key, display, how)
     if not key then return false end
     display = display or key
     local given = (not s.solo) and giveMasterLoot(item, key)
-    local traded = false
-    if not given and not s.solo and cfg().bags then traded = M.StartTrade(item, key, display) end
-    if not given and not traded and not s.solo and not s.test then
-        ns.Print("YCLC: " .. display .. " was not given " .. item.link .. " (its corpse is closed and it is not in your bags). Open the corpse and use /yclc add, or trade it by hand.")
+    if not given and not s.solo and not s.test and key ~= me() then
+        -- not handed over through the corpse: it goes on the hand-out list, and is traded when the winner is near
+        M.AddOwed(item.link, key, display)
+        if cfg().bags and not cfg().autoTrade then M.TradeOwed(key) end
     end
     item.state = "awarded"
     item.winner = display
@@ -1646,6 +1646,7 @@ function M.StartTrade(item, key, display)
     return ok
 end
 
+local placeOwed          -- defined with the hand-out list below
 function M.OnTradeShow()
     local w = M.tradeWant
     if not w then return end
@@ -1653,6 +1654,7 @@ function M.OnTradeShow()
     if clock() - w.t > 60 then return end
     local partner = UnitName and safe(UnitName("NPC"))
     if partner and keyOf(partner) ~= w.key then return end
+    if w.ids then placeOwed(w) return end
     local bag, slot = findInBags(w.link)
     if not bag then ns.Print("The item is no longer in your bags.") return end
     local _, _, pick = bagFns()
@@ -1661,6 +1663,166 @@ function M.OnTradeShow()
         if ClickTradeButton then ClickTradeButton(1) end
     end)
     if ok then ns.Print("Placed " .. w.link .. " in the trade window. Check it and accept.") end
+end
+
+-- ------------------------------------------------------------------ the hand-out list (who still has to be given what)
+-- Every award that did not go through the open corpse is listed here with the winner, until the item has been traded to
+-- them (or the loot master removes the line). Saved, so it survives /reload and relogging.
+local owedSeq = 0
+local function owedList()
+    local c = cfg()
+    if type(c.owed) ~= "table" then c.owed = {} end
+    return c.owed
+end
+function M.Owed() return owedList() end
+
+local function ownedCount(link)
+    local numSlots, getLink = bagFns()
+    if not (numSlots and getLink) then return 0 end
+    local id, n = linkId(link), 0
+    for bag = 0, 4 do
+        for slot = 1, (tonumber(numSlots(bag)) or 0) do
+            local l = safe(getLink(bag, slot))
+            if type(l) == "string" and (l == link or (id and linkId(l) == id)) then n = n + 1 end
+        end
+    end
+    return n
+end
+
+local function uiOwed() if ns.LMUI and ns.LMUI.RefreshOwed then pcall(ns.LMUI.RefreshOwed) end end
+
+function M.AddOwed(link, key, display)
+    owedSeq = owedSeq + 1
+    local list = owedList()
+    list[#list + 1] = { id = nowT() * 100 + owedSeq, link = link, key = key, name = display or key, t = nowT() }
+    ns.Print("YCLC: " .. (display or key) .. " is owed " .. link .. ". It is on your hand-out list (/yclc owed).")
+    if cfg().owedShow ~= false and ns.LMUI and ns.LMUI.ShowOwed then pcall(ns.LMUI.ShowOwed) end
+    uiOwed()
+end
+
+function M.RemoveOwed(id)
+    local list = owedList()
+    for i = #list, 1, -1 do if list[i].id == id then table.remove(list, i) end end
+    uiOwed()
+end
+
+function M.ClearOwed() local l = owedList() for i = #l, 1, -1 do l[i] = nil end uiOwed() end
+
+-- the unit token of a group member by key
+local function unitOfKey(key)
+    for i = 1, 40 do
+        local u = "raid" .. i
+        if UnitExists and UnitExists(u) and keyOf(UnitName(u) or "") == key then return u end
+    end
+    for i = 1, 4 do
+        local u = "party" .. i
+        if UnitExists and UnitExists(u) and keyOf(UnitName(u) or "") == key then return u end
+    end
+end
+
+-- "ready" (item in my bags, winner close), "far", "nobags", "away" (not in my group)
+function M.OwedStatus(e)
+    if ownedCount(e.link) == 0 then return "nobags" end
+    local u = unitOfKey(e.key)
+    if not u then return "away" end
+    if CheckInteractDistance and not CheckInteractDistance(u, 2) then return "far" end
+    return "ready"
+end
+
+local function isTradeOpen()
+    return (TradeFrame and TradeFrame.IsShown and TradeFrame:IsShown()) or false
+end
+
+-- Open a trade with a winner; everything owed to them (up to 6 items) is placed in the trade window when it opens.
+function M.TradeOwed(key)
+    if not InitiateTrade then return false end
+    if isTradeOpen() then ns.Print("YCLC: finish or close the open trade first.") return false end
+    local ids, names = {}, {}
+    for _, e in ipairs(owedList()) do
+        if e.key == key and ownedCount(e.link) > 0 and #ids < 6 then ids[#ids + 1] = e.id names[#names + 1] = e.link end
+    end
+    if #ids == 0 then ns.Print("YCLC: nothing in your bags is owed to that player.") return false end
+    local unit = unitOfKey(key)
+    if not unit then ns.Print("YCLC: that player is not in your group.") return false end
+    M.tradeWant = { key = key, ids = ids, t = clock() }
+    if CheckInteractDistance and not CheckInteractDistance(unit, 2) then
+        ns.Print("YCLC: they are too far away to trade. Walk up to them; the items go into the trade window when it opens.")
+    end
+    local ok = pcall(InitiateTrade, unit)
+    if ok then ns.Print("YCLC: trading " .. table.concat(names, " ") .. ". Check the window and accept.") end
+    return ok
+end
+
+-- Trade window opened: put the owed items in it.
+function placeOwed(w)
+    local numSlots, getLink, pick = bagFns()
+    local used, slotNo = {}, 0
+    for _, id in ipairs(w.ids) do
+        local e
+        for _, x in ipairs(owedList()) do if x.id == id then e = x break end end
+        if e and slotNo < 6 then
+            -- the bag slot with this item that is not used yet
+            local fid, bagAt, slotAt = linkId(e.link), nil, nil
+            for bag = 0, 4 do
+                for slot = 1, (tonumber(numSlots(bag)) or 0) do
+                    local l = safe(getLink(bag, slot))
+                    if not bagAt and type(l) == "string" and not used[bag .. ":" .. slot] and (l == e.link or (fid and linkId(l) == fid)) then bagAt, slotAt = bag, slot end
+                end
+            end
+            if bagAt then
+                used[bagAt .. ":" .. slotAt] = true
+                e.before = ownedCount(e.link)
+                slotNo = slotNo + 1
+                local ok = pcall(function() pick(bagAt, slotAt) if ClickTradeButton then ClickTradeButton(slotNo) end end)
+                if ok then e.placed = true end
+            end
+        end
+    end
+    if slotNo > 0 then ns.Print("YCLC: placed " .. slotNo .. " item(s) in the trade window. Check it and accept.") end
+end
+
+-- Trade closed: whatever left my bags was delivered, take it off the list.
+function M.OnTradeClosed()
+    after(1.2, function()
+        local list = owedList()
+        local done = 0
+        for i = #list, 1, -1 do
+            local e = list[i]
+            if e.placed then
+                e.placed = nil
+                if e.before and ownedCount(e.link) < e.before then
+                    table.remove(list, i)
+                    done = done + 1
+                else
+                    e.cool = clock() + 20
+                end
+                e.before = nil
+            end
+        end
+        if done > 0 then ns.Print("YCLC: " .. done .. " item(s) handed over.") end
+        uiOwed()
+    end)
+end
+
+-- Automatic trades: when "open trades automatically" is on, the first winner who is close and has something owed in my bags gets a trade.
+local autoTicker
+local function autoTick()
+    local c = cfg()
+    if not c.autoTrade then return end
+    local list = owedList()
+    if #list == 0 then return end
+    if InCombatLockdown and InCombatLockdown() then return end
+    if isTradeOpen() or (M.tradeWant and clock() - M.tradeWant.t < 30) then return end
+    for _, e in ipairs(list) do
+        if (e.cool or 0) <= clock() and M.OwedStatus(e) == "ready" then
+            for _, x in ipairs(list) do if x.key == e.key then x.cool = clock() + 20 end end
+            M.TradeOwed(e.key)
+            return
+        end
+    end
+end
+function M.StartAutoTrade()
+    if not autoTicker and C_Timer and C_Timer.NewTicker then autoTicker = C_Timer.NewTicker(2, function() pcall(autoTick) end) end
 end
 
 -- gear I loot myself (group loot or a master looter's choice) joins the waiting list
@@ -1817,15 +1979,21 @@ end
 
 -- ------------------------------------------------------------------ events and slash
 local ev = CreateFrame("Frame")
-for _, e in ipairs({ "LOOT_OPENED", "LOOT_CLOSED", "CHAT_MSG_SYSTEM", "CHAT_MSG_LOOT", "TRADE_SHOW", "PLAYER_ENTERING_WORLD" }) do pcall(ev.RegisterEvent, ev, e) end
+for _, e in ipairs({ "LOOT_OPENED", "LOOT_CLOSED", "CHAT_MSG_SYSTEM", "CHAT_MSG_LOOT", "TRADE_SHOW", "TRADE_CLOSED", "PLAYER_ENTERING_WORLD" }) do pcall(ev.RegisterEvent, ev, e) end
 ev:SetScript("OnEvent", function(_, event, msg)
     if event == "LOOT_OPENED" then M.OnLootOpened()
     elseif event == "LOOT_CLOSED" then M.OnLootClosed()
     elseif event == "CHAT_MSG_SYSTEM" then M.OnSystemMessage(msg)
     elseif event == "CHAT_MSG_LOOT" then M.OnLootMessage(msg)
     elseif event == "TRADE_SHOW" then M.OnTradeShow()
+    elseif event == "TRADE_CLOSED" then M.OnTradeClosed()
     elseif event == "PLAYER_ENTERING_WORLD" then
         after(25, function() M.Sync() end)
+        M.StartAutoTrade()
+        -- hand-out lines older than a day are dropped
+        local l = owedList()
+        for i = #l, 1, -1 do if nowT() - (l[i].t or 0) > 86400 then table.remove(l, i) end end
+        if #l > 0 and cfg().owedShow ~= false and ns.LMUI and ns.LMUI.ShowOwed then after(4, function() pcall(ns.LMUI.ShowOwed) end) end
     end
 end)
 if C_Timer and C_Timer.NewTicker then C_Timer.NewTicker(900, function() M.Sync() end) end
@@ -1858,6 +2026,9 @@ function M.Slash(rest)
         local items = M.pending
         if #items == 0 then items = M.ReadLootWindow() end
         M.Start(items, { test = test })
+    elseif cmd == "owed" then
+        if string.lower(arg or "") == "clear" then M.ClearOwed() ns.Print("Hand-out list cleared.")
+        elseif ns.LMUI and ns.LMUI.ToggleOwed then ns.LMUI.ToggleOwed() end
     elseif cmd == "autoloot" then
         if string.lower(arg or "") == "debug" then
             cfg().autoLowDebug = not cfg().autoLowDebug
@@ -1924,7 +2095,7 @@ function M.Slash(rest)
     elseif cmd == "layout" then if ns.LMUI and ns.LMUI.LayoutInfo then ns.LMUI.LayoutInfo() end
     elseif cmd == "history" then ns.ShowUI("lootmaster") if ns.LootMasterTab then ns.LootMasterTab("history") end
     else
-        ns.Print("YCLC: /yclc [open|test [council|rolls|live]|start [test]|add [links]|addall|autoloot [debug]|bags|clear|end|fake [n]|mode auto|council|rolls|council add|remove Name|sync|purge|status|history]")
+        ns.Print("YCLC: /yclc [open|test [council|rolls|live]|start [test]|add [links]|addall|owed [clear]|autoloot [debug]|bags|clear|end|fake [n]|mode auto|council|rolls|council add|remove Name|sync|purge|status|history]")
     end
 end
 
