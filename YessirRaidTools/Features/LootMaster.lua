@@ -1114,12 +1114,23 @@ end
 -- Quality of what is in a loot slot: the game's own number first, then the colour in the link, then the item data.
 local function slotQuality(slot, link)
     if GetLootSlotInfo then
-        local ok, _, _, _, q = pcall(GetLootSlotInfo, slot)
-        q = ok and safe(q) or nil
-        if type(q) == "number" then return q end
+        -- newer clients: icon, name, quantity, currencyID, quality, ...   older ones: icon, name, quantity, quality, ...
+        local r = { pcall(GetLootSlotInfo, slot) }
+        if r[1] then
+            local newer, older = safe(r[6]), safe(r[5])
+            if type(newer) == "number" then return newer end                      -- r[6]: quality when currencyID comes 4th
+            if type(newer) == "boolean" and type(older) == "number" then return older end   -- older layout: quality 4th, then locked
+        end
     end
+    local tok = string.match(tostring(link or ""), "|cnIQ(%d):")
+    if tok then return tonumber(tok) end
     local q = ns.Loot and ns.Loot.QualityOf and ns.Loot.QualityOf(link)
     if q then return q end
+    local id = tonumber(string.match(tostring(link or ""), "item:(%d+)"))
+    if id and C_Item and C_Item.GetItemQualityByID then
+        local ok, v = pcall(C_Item.GetItemQualityByID, id)
+        if ok and type(safe(v)) == "number" then return v end
+    end
     local ok, _, _, rarity = pcall(GetItemInfo, link)
     if ok and type(safe(rarity)) == "number" then return rarity end
     return nil
@@ -1147,12 +1158,20 @@ function M.AutoGiveLow()
         ns.Print("YCLC: " .. (typed ~= "" and typed or "you") .. " cannot receive the lower items (not in range or not in the group). They stay in the loot window.")
         return 0
     end
-    local given, unknown = 0, 0
+    local given, unknown, unknownInfo = 0, 0, nil
     for slot = 1, (tonumber(GetNumLootItems()) or 0) do
         local link = safe(GetLootSlotLink(slot))
         if type(link) == "string" and string.find(link, "|Hitem:", 1, true) then
             local q = slotQuality(slot, link)
-            if q == nil then unknown = unknown + 1 end
+            if q == nil then
+                unknown = unknown + 1
+                if not unknownInfo then
+                    local r = { pcall(GetLootSlotInfo or function() end, slot) }
+                    local parts = {}
+                    for i = 2, 8 do local v = r[i] parts[#parts + 1] = (v == nil) and "nil" or (type(safe(v)) == "string" and string.gsub(tostring(safe(v)), "|", "||") or tostring(type(safe(v)) == "number" and v or type(v))) end
+                    unknownInfo = "link=" .. string.gsub(link, "|", "||") .. " info=" .. table.concat(parts, ",")
+                end
+            end
             if q and q < minQ then
                 -- the candidate list is per slot: look the name up again for this slot
                 local ok, name = pcall(GetMasterLootCandidate, slot, idx)
@@ -1160,7 +1179,13 @@ function M.AutoGiveLow()
             end
         end
     end
-    if unknown > 0 then ns.Print("YCLC: could not read the quality of " .. unknown .. " item(s) in the loot window, so they were left alone.") end
+    if unknown > 0 then
+        ns.Print("YCLC: could not read the quality of " .. unknown .. " item(s) in the loot window, so they were left alone.")
+        if unknownInfo and not M.reportedUnknown then
+            M.reportedUnknown = true
+            ns.Print("YCLC: please send this to the addon author: " .. unknownInfo)
+        end
+    end
     if given > 0 then ns.Print("YCLC: gave " .. given .. " lower item(s) to " .. (typed ~= "" and typed or "you") .. ".") end
     return given
 end
