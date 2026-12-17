@@ -523,6 +523,7 @@ function B.SyncSoon()
         if now() - lastFull < 60 or now() - lastAnyHeard < 6 then return end   -- somebody just did it
         lastFull = now()
         local me = myKey()
+        if not locked() and ns.SendPayload then ns.SendPayload("b", "?", "GROUP", nil, true) end   -- ask every druid for its own state
         for key in pairs(used) do B.Share(key, 0.2) end
         local class = UnitClass and select(2, UnitClass("player"))
         if me and class == "DRUID" and selfLeft(20484) then B.Share(me, 0.2) end
@@ -532,6 +533,15 @@ end
 ns.OnPayload.b = function(sender, channel, payload)
     local tier = ns.SenderTier and ns.SenderTier(sender, channel)
     if tier ~= "leader" and tier ~= "group" then return end
+    if payload == "?" then
+        -- somebody joined or reloaded and asks for the state: a druid answers for itself after a short random wait
+        local class = UnitClass and select(2, UnitClass("player"))
+        local me = myKey()
+        if class == "DRUID" and me and C_Timer and C_Timer.After then
+            C_Timer.After(1 + (math.random and math.random() * 2 or 0), function() B.Share(me, 0) end)
+        end
+        return
+    end
     local inGroup, me, t, changed = {}, myKey(), now(), false
     local cd = SPELLS[20484].cd
     local from = string.lower(ns.BaseName and ns.BaseName(sender) or sender or "")
@@ -541,7 +551,7 @@ ns.OnPayload.b = function(sender, channel, payload)
         age = tonumber(age)
         if key and age and inGroup[key] and key ~= me then
             heard[key] = t
-            if flag == "1" and key == from then
+            if flag == "1" and (key == from or string.sub(key, 1, #from + 1) == from .. " " or string.sub(from, 1, #key + 1) == key .. " ") then
                 -- the druid's own client: this is the real state, newer or older, ready or not
                 if age >= cd then
                     if used[key] then used[key] = nil changed = true end
@@ -599,10 +609,49 @@ function B.AfterCombat()
     end)
 end
 
+-- My own druid is watched by its cooldown, not by the cast event (the game can hide the spell id of a cast made in combat):
+-- every second the real cooldown is read, and whenever it started, ended or moved, the new state goes out at once. The state
+-- is also repeated every two minutes, so a report lost to a blocked message or a reload is made up for.
+local pollSig, lastBeat = nil, 0
+local pollTicker
+local function pollSelf()
+    if not (IsInGroup and IsInGroup()) then pollSig = nil return end
+    local class = UnitClass and select(2, UnitClass("player"))
+    if class ~= "DRUID" then return end
+    local me = myKey()
+    if not me then return end
+    local left = selfLeft(20484)
+    if left == nil then return end                                  -- unreadable right now (global cooldown, hidden value)
+    local cd = SPELLS[20484].cd
+    local t = now()
+    local sig
+    if left > 0 then sig = "c" .. math.floor((t + left) / 3) else sig = "r" end
+    local changed = sig ~= pollSig
+    pollSig = sig
+    if left > 0 then
+        local stamp = t - (cd - left)
+        if not used[me] or math.abs(used[me] - stamp) > 3 then used[me] = stamp if B.Persist then B.Persist() end B.Repaint() end
+    elseif used[me] then
+        used[me] = nil
+        if B.Persist then B.Persist() end
+        B.Repaint()
+    end
+    if changed or t - lastBeat >= 120 then
+        lastBeat = t
+        B.Share(me, 0)
+    end
+end
+B.PollSelf = pollSelf
+local function startPoll()
+    if pollTicker or not (C_Timer and C_Timer.NewTicker) then return end
+    pollTicker = C_Timer.NewTicker(1, function() pcall(pollSelf) end)
+end
+
 -- Cast events from every raid member are only listened to while I am in a group.
 local ev = CreateFrame("Frame")
 local casting = false
 local function castWatch()
+startPoll()
     local want = (IsInGroup and IsInGroup()) and B.ShowOn()
     if want and not casting then
         pcall(ev.RegisterEvent, ev, "UNIT_SPELLCAST_SUCCEEDED") casting = true

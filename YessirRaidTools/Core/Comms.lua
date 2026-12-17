@@ -109,6 +109,13 @@ local function pump()
         holdUntil = now() + 1.0
         return
     end
+    if m.urgent and (m.fails or 0) < 5 then
+        -- small time critical messages (cooldown reports) are not given up on: the game may only be blocking addon
+        -- messages for a moment, for instance at the end of an encounter
+        m.fails = (m.fails or 0) + 1
+        holdUntil = now() + 5
+        return
+    end
     ns.Print("Sending failed (the game refused the message). Cancelled the rest of this transfer.")
     queue = {}
     stopTicker()
@@ -135,7 +142,7 @@ function ns.SendPayload(kind, payload, choice, target, urgent)
     for i, part in ipairs(parts) do
         local entry = {
             text = string.format("%s~%s~%d~%d~%s", kind, id, i, #parts, part),
-            channel = channel, target = target,
+            channel = channel, target = target, urgent = urgent and true or nil,
         }
         -- urgent (small, time critical) messages jump ahead of long transfers waiting in the queue
         if urgent then table.insert(queue, math.min(i, #queue + 1), entry) else queue[#queue + 1] = entry end
