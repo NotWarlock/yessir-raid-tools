@@ -2,6 +2,18 @@
 
 Newest first. Versions 0.5.7 and earlier were the first public builds.
 
+## v1.9.0
+
+Loot council: as master looter you can now loot automatically to yourself, or to a character you pick. Epics are included, and a switch keeps them for the council. If an item can't be given, the chat tells you why. /yclc autoloot shows what the game reports and /yclc autoloot debug explains each item.
+
+Loot council: loot from several corpses piles up on one list. "Add all loot at once", /yclc add all and /yclc addall put everything in the loot window and your bags into the session in one go, also while a session is running.
+
+Loot council: a new "Loot to hand out" window lists who still has to be given what. Trade with one click, or let YRT open trades when the winner is close. All items owed to one player go into one trade. Open it with /yclc owed.
+
+Loot council: the item list in the council window scrolls, and items you have answered leave your answer window (a button brings them back).
+
+Battle res: druids now share their cooldown during combat as well. Their client reads its own cooldown every second and sends changes at once, with a refresh every two minutes and a request when you join or reload. Everyone needs this version for it to work.
+
 ## v1.8.2
 
 Maintenance build, no changes.
