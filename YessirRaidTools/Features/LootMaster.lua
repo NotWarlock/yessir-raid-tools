@@ -1274,11 +1274,8 @@ function M.AutoGiveLow()
 end
 
 function M.OnLootOpened()
-    if cfg().autoLow then
-        trace("loot window opened. YCLC " .. (M.On() and "on" or "OFF") .. ", master looter with window: " .. tostring(canMasterLoot()))
-        if not M.On() then ns.Print("YCLC auto-give: YCLC is switched off on the Addons page, so nothing happens.")
-        elseif not canMasterLoot() then trace("not master looter here (no candidate list on any slot): nothing to do") end
-    end
+    -- the step by step messages only appear when I really am the master looter with a window open
+    if cfg().autoLow and cfg().autoLowDebug and M.On() and canMasterLoot() then trace("loot window opened as master looter") end
     if M.On() and canMasterLoot() and cfg().autoLow and cfg().autoLowAll then
         -- everything goes to the one character: nothing is left to offer to the raid
         local ok, err = pcall(M.AutoGiveLow)
