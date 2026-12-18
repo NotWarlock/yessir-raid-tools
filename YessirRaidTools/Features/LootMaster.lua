@@ -166,7 +166,7 @@ end
 
 -- Step by step account of what the auto-give did, when switched on with /yclc autoloot debug.
 local function trace(msg)
-    if cfg().autoLowDebug then ns.Print("YCLC auto-give: " .. msg) end
+    if M.autoDebug then ns.Print("YCLC auto-give: " .. msg) end
 end
 
 -- /yclc autoloot: what the game and the settings say right now.
@@ -1269,13 +1269,13 @@ function M.AutoGiveLow()
     if kept > 0 then ns.Print("YCLC: " .. kept .. " item(s) at or above the council minimum were left for the council. To give those away too, turn on \"Give everything, epics too\" (YCLC page, Session tab).") end
     if blocked > 0 then ns.Print("YCLC: " .. blocked .. " item(s) are under the game's loot threshold, which the game only lets the master looter take. They stay in the window (put yourself as the target to take them).") end
     if noCand > 0 then ns.Print("YCLC: " .. who .. " cannot receive " .. noCand .. " item(s) (not in range or not in the group). They stay in the loot window.") end
-    if given > 0 then ns.Print("YCLC: gave " .. given .. " lower item(s) to " .. who .. ".") end
+    if given > 0 then trace("gave " .. given .. " item(s) to " .. who .. ".") end
     return given
 end
 
 function M.OnLootOpened()
     -- the step by step messages only appear when I really am the master looter with a window open
-    if cfg().autoLow and cfg().autoLowDebug and M.On() and canMasterLoot() then trace("loot window opened as master looter") end
+    if cfg().autoLow and M.autoDebug and M.On() and canMasterLoot() then trace("loot window opened as master looter") end
     if M.On() and canMasterLoot() and cfg().autoLow and cfg().autoLowAll then
         -- everything goes to the one character: nothing is left to offer to the raid
         local ok, err = pcall(M.AutoGiveLow)
@@ -2038,8 +2038,8 @@ function M.Slash(rest)
         elseif ns.LMUI and ns.LMUI.ToggleOwed then ns.LMUI.ToggleOwed() end
     elseif cmd == "autoloot" then
         if string.lower(arg or "") == "debug" then
-            cfg().autoLowDebug = not cfg().autoLowDebug
-            ns.Print("YCLC auto-give: step by step messages " .. (cfg().autoLowDebug and "ON. Open a corpse." or "off."))
+            M.autoDebug = not M.autoDebug
+            ns.Print("YCLC auto-give: step by step messages " .. (M.autoDebug and "ON. Open a corpse." or "off."))
         else M.AutoStatus() end
     elseif cmd == "addall" or cmd == "all" or (cmd == "add" and isAllWord(arg)) then
         local n = M.AddAll(true)
