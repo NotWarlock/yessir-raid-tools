@@ -211,7 +211,9 @@ function UI.RefreshResponse()
     local answered = 0
     for idx, item in pairs(s.items) do
         -- an item I have already answered leaves the list while it is still open (the button under the list brings it back)
-        if s.mine[item.idx] ~= nil and itemOpen(s, item) and not rp.showAnswered then answered = answered + 1
+        if s.mode == "rolls" and not itemOpen(s, item) then
+            -- rolls: raiders only see the item being rolled for right now, not queued or finished ones
+        elseif s.mine[item.idx] ~= nil and itemOpen(s, item) and not rp.showAnswered then answered = answered + 1
         else list[#list + 1] = item end
     end
     table.sort(list, function(a, b) return a.idx < b.idx end)
