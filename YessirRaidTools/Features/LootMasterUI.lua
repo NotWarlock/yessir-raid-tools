@@ -82,14 +82,14 @@ end
 local rp = { rows = {} }
 
 -- The window is only up while there is something to answer: council = the timer is running and an item is open;
--- rolls = an item waits for the loot master to start it, or is rolling with time left.
+-- rolls = only while an item is actually rolling with time left; it stays hidden until the loot master starts a roll.
 local function windowActive(s)
     local left = timeLeft(s)
     for _, it in pairs(s.items) do
         if s.mode == "council" then
             if it.state == "open" and left > 0 then return true end
         else
-            if it.state == "queued" or (it.state == "rolling" and left > 0) then return true end
+            if it.state == "rolling" and left > 0 then return true end
         end
     end
     return false
@@ -136,7 +136,11 @@ local function buildResponse()
         end
         self.timer:SetText(t > 0 and (t .. "s") or (waiting and "waiting" or "time is up"))
         -- when the timer runs out (or the last open item is gone) redraw once: buttons go, the window closes by itself
-        local sig = tostring(windowActive(s)) .. tostring(t > 0)
+        local active = windowActive(s)
+        -- rolls: the window opens when the loot master starts a roll, so that is when the alert plays
+        if active and not rp.wasActive and s.mode == "rolls" and not s.isLM and ns.PlaySound then pcall(ns.PlaySound, "alert") end
+        rp.wasActive = active
+        local sig = tostring(active) .. tostring(t > 0)
         if sig ~= self.sig then
             self.sig = sig
             UI.RefreshResponse()
@@ -200,7 +204,7 @@ function UI.RefreshResponse()
     if not rp.frame then buildResponse() end
     local f = rp.frame
     if not s then f:Hide() return end
-    if not windowActive(s) and not rp.forced then f:Hide() return end
+    if not windowActive(s) and not rp.forced then rp.wasActive = false f:Hide() return end
     if rp.closed and not rp.forced then f:Hide() return end
     f.title:SetText(string.format("YCLC: %s  |cff8c919c%s|r", s.boss ~= "" and s.boss or "Drops", M.ModeLabel(s.mode)))
     local list = {}
@@ -731,7 +735,8 @@ function UI.OnSession()
     if ld.frame then ld.frame.moved = false end
     ld.sel, ld.picks = 1, {}
     UI.Refresh()
-    if not s.isLM and ns.PlaySound then pcall(ns.PlaySound, "alert") end
+    rp.wasActive = false
+    if not s.isLM and s.mode ~= "rolls" and ns.PlaySound then pcall(ns.PlaySound, "alert") end
 end
 
 function UI.OnEnd() rp.closed, rp.forced = false, false UI.HideAll() end
