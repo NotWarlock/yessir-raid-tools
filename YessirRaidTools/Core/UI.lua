@@ -746,7 +746,7 @@ local function createFrame()
     local GROUPS = {
         { "Planning", { "plan", "import", "export", "groups", "invites" } },
         { "Notes",    { "notes", "visual" } },
-        { "Raid day", { "timers", "brez", "buffs", "gear", "loot", "fights" } },
+        { "Raid day", { "timers", "brez", "innervate", "buffs", "gear", "loot", "fights" } },
         { "Extras",   { "addons", "meme" } },
         { "Leadership", { "specs", "attune", "dongbonus" } },
         { "Additional", { "versions", "profiles", "settings" } },

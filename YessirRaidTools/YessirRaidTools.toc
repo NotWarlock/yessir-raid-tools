@@ -27,6 +27,7 @@ Features\Loot.lua
 Features\LootMaster.lua
 Features\Timers.lua
 Features\BRez.lua
+Features\Innervate.lua
 Features\Notes.lua
 Features\VisualData.lua
 Features\Maps.lua
@@ -55,4 +56,5 @@ Pages\PageLoot.lua
 Pages\PageEncounters.lua
 Pages\PageTimers.lua
 Pages\PageBRez.lua
+Pages\PageInnervate.lua
 Core\Core.lua

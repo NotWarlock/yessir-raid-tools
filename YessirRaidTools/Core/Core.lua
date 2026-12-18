@@ -454,6 +454,8 @@ SlashCmdList["YESSIRRAIDTOOLS"] = function(msg)
         if arg == "report" then ns.Buffs.Report() elseif arg == "test" then ns.Buffs.Show(true) else ns.ShowUI("buffs") end
     elseif cmd == "brez" or cmd == "rebirth" then
         ns.ShowUI("brez")
+    elseif cmd == "innervate" or cmd == "inn" then
+        ns.ShowUI("innervate")
     elseif cmd == "profile" or cmd == "profiles" then
         ns.ShowUI("profiles")
     elseif cmd == "gear" or cmd == "enchants" then
@@ -480,7 +482,7 @@ SlashCmdList["YESSIRRAIDTOOLS"] = function(msg)
         benchList()
     else
         ns.Print("Commands: /yrt (open window) | settings | import | export | log [on|off|status|debug] | raid <n> | apply | invite | moves | bench | groups")
-        ns.Print("Raid day: /pull [seconds|cancel] | /break [minutes|cancel] | brez | buffs [test|report] | gear [scan|report] | loot [post] | fights [report] | version [check|guild|report]")
+        ns.Print("Raid day: /pull [seconds|cancel] | /break [minutes|cancel] | brez | innervate | buffs [test|report] | gear [scan|report] | loot [post] | fights [report] | version [check|guild|report]")
         ns.Print("Other: notes | visual | whisper [on|off] | addons | profiles | virgin [roll|post|list] | deaths [list|post|test|debug|log|stat|name|remove] | logs [name]")
     end
 end
