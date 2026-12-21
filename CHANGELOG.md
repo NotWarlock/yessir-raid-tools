@@ -2,6 +2,16 @@
 
 Newest first. Versions 0.5.7 and earlier were the first public builds.
 
+## v1.9.1
+
+New: an Innervate tracker for healers. It works like the battle res tracker: an icon lists the druids who can cast Innervate, with their cooldowns shared between YRT users, also during combat. It only shows while your role is healer. Settings are under Raid day, Innervate (or /yrt innervate).
+
+Loot council: in roll mode, raiders now see the roll window only when the loot master starts a roll, and only the item being rolled for. The alert sound plays at that moment.
+
+Loot council: auto-loot stays quiet when you are not the master looter, and its chat messages only show when you turn debug on for the session.
+
+Fixed: an error that could repeat many times during fights that hide guild chat text (the roast listener in Deaths).
+
 ## v1.9.0
 
 Loot council: as master looter you can now loot automatically to yourself, or to a character you pick. Epics are included, and a switch keeps them for the council. If an item can't be given, the chat tells you why. /yclc autoloot shows what the game reports and /yclc autoloot debug explains each item.
