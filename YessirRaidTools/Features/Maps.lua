@@ -12,6 +12,26 @@ local M = ns.Maps
 -- Example (remove the leading -- to use it):
 -- { key = "img:mc_overview", name = "Molten Core overview", path = "Interface\\AddOns\\YessirRaidTools\\Maps\\mc_overview.tga", aspect = 1.5 },
 ns.MapRegistry = ns.MapRegistry or {
+    -- Top-down boss room maps of the Forever raids (Maps folder, 512x512 textures drawn at the room's own shape).
+    { key = "img:barrow-enfeeblement-chamber", name = "Barrow Deeps: Enfeeblement Chamber", path = "Interface\\AddOns\\YessirRaidTools\\Maps\\barrow-enfeeblement-chamber.blp", aspect = 1.0373 },
+    { key = "img:barrow-fungi-forest", name = "Barrow Deeps: Fungi Forest", path = "Interface\\AddOns\\YessirRaidTools\\Maps\\barrow-fungi-forest.blp", aspect = 0.7582 },
+    { key = "img:barrow-lair-of-the-seer", name = "Barrow Deeps: Lair of the Seer", path = "Interface\\AddOns\\YessirRaidTools\\Maps\\barrow-lair-of-the-seer.blp", aspect = 1.0881 },
+    { key = "img:barrow-prison-of-desire", name = "Barrow Deeps: Prison of Desire", path = "Interface\\AddOns\\YessirRaidTools\\Maps\\barrow-prison-of-desire.blp", aspect = 1.1703 },
+    { key = "img:barrow-seat-of-the-raven", name = "Barrow Deeps: Seat of the Raven", path = "Interface\\AddOns\\YessirRaidTools\\Maps\\barrow-seat-of-the-raven.blp", aspect = 0.7899 },
+    { key = "img:barrow-shimmering-cavern", name = "Barrow Deeps: Shimmering Cavern", path = "Interface\\AddOns\\YessirRaidTools\\Maps\\barrow-shimmering-cavern.blp", aspect = 1.1696 },
+    { key = "img:barrow-silken-hollow", name = "Barrow Deeps: Silken Hollow", path = "Interface\\AddOns\\YessirRaidTools\\Maps\\barrow-silken-hollow.blp", aspect = 1.0015 },
+    { key = "img:barrow-vault-of-chains", name = "Barrow Deeps: Vault of Chains", path = "Interface\\AddOns\\YessirRaidTools\\Maps\\barrow-vault-of-chains.blp", aspect = 0.9709 },
+    { key = "img:hyjal-burial-chamber", name = "Hyjal Summit: Burial Chamber", path = "Interface\\AddOns\\YessirRaidTools\\Maps\\hyjal-burial-chamber.blp", aspect = 0.9515 },
+    { key = "img:hyjal-nythus-the-dreambound", name = "Hyjal Summit: Nythus room", path = "Interface\\AddOns\\YessirRaidTools\\Maps\\hyjal-nythus-the-dreambound.blp", aspect = 0.7289 },
+    { key = "img:hyjal-old-gloomlurker", name = "Hyjal Summit: Old Gloomlurker's Lair", path = "Interface\\AddOns\\YessirRaidTools\\Maps\\hyjal-old-gloomlurker.blp", aspect = 0.9995 },
+    { key = "img:hyjal-pinnacle-of-the-dream", name = "Hyjal Summit: Pinnacle of the Dream", path = "Interface\\AddOns\\YessirRaidTools\\Maps\\hyjal-pinnacle-of-the-dream.blp", aspect = 0.9970 },
+    { key = "img:hyjal-southern-peaks-arena", name = "Hyjal Summit: Southern Peaks Arena", path = "Interface\\AddOns\\YessirRaidTools\\Maps\\hyjal-southern-peaks-arena.blp", aspect = 1.0000 },
+    { key = "img:hyjal-the-rootspire", name = "Hyjal Summit: The Rootspire", path = "Interface\\AddOns\\YessirRaidTools\\Maps\\hyjal-the-rootspire.blp", aspect = 1.0000 },
+    { key = "img:hyjal-the-undergrove", name = "Hyjal Summit: The Undergrove", path = "Interface\\AddOns\\YessirRaidTools\\Maps\\hyjal-the-undergrove.blp", aspect = 0.9891 },
+    { key = "img:hyjal-time-lost-battalion", name = "Hyjal Summit: Time-Lost Battalion", path = "Interface\\AddOns\\YessirRaidTools\\Maps\\hyjal-time-lost-battalion.blp", aspect = 1.0000 },
+    { key = "img:hyjal-verdant-labyrinth", name = "Hyjal Summit: Verdant Labyrinth", path = "Interface\\AddOns\\YessirRaidTools\\Maps\\hyjal-verdant-labyrinth.blp", aspect = 0.6019 },
+    { key = "img:hyjal-verdant-labyrinth-boss-area", name = "Hyjal Summit: Verdant Labyrinth boss area", path = "Interface\\AddOns\\YessirRaidTools\\Maps\\hyjal-verdant-labyrinth-boss-area.blp", aspect = 0.9838 },
+    { key = "img:onyxia-room", name = "Onyxia's Lair: Onyxia's room", path = "Interface\\AddOns\\YessirRaidTools\\Maps\\onyxia-room.blp", aspect = 0.8104 },
 }
 
 -- ------------------------------------------------------------------ raids and bosses
@@ -20,13 +40,16 @@ ns.MapRegistry = ns.MapRegistry or {
 -- picking a boss selects its raid's map (found by name in the client) and names the note after the boss.
 M.RAIDS = {
     { slug = "barrow-deeps", name = "Barrow Deeps", size = 10, group = "Forever raids", search = { "Barrow Deeps" },
+      rooms = { ["Chillhowl"] = "barrow-shimmering-cavern", ["Well of Sorrow"] = "barrow-fungi-forest", ["Amethrax"] = "barrow-shimmering-cavern", ["Khalith the Dreadspinner"] = "barrow-silken-hollow", ["Elder Tangleclaw"] = "barrow-lair-of-the-seer", ["Ravus and Darlissa"] = "barrow-prison-of-desire", ["Del'lynar Songwood"] = "barrow-enfeeblement-chamber", ["Sonya Darkhallow"] = "barrow-seat-of-the-raven", ["Umbrinoth"] = "barrow-vault-of-chains" },
       bosses = { "Chillhowl", "Elder Tangleclaw", "Khalith the Dreadspinner", "Well of Sorrow", "Amethrax",
-                 "Del'lynar Songwood", "Ravus and Darlissa", "Sonya Darkhallow" } },
+                 "Del'lynar Songwood", "Ravus and Darlissa", "Sonya Darkhallow", "Umbrinoth" } },
     { slug = "hyjal-summit", name = "Hyjal Summit", size = 20, group = "Forever raids", search = { "Hyjal Summit", "Hyjal" },
+      rooms = { ["Bandalar"] = "hyjal-the-rootspire", ["Old Gloomlurker"] = "hyjal-old-gloomlurker", ["Time-Lost Battalion"] = "hyjal-time-lost-battalion", ["Anara Chillwind"] = "hyjal-southern-peaks-arena", ["Elder Minderel"] = "hyjal-verdant-labyrinth-boss-area", ["Ancient of Decay"] = "hyjal-verdant-labyrinth", ["Gharalis the Abyssal"] = "hyjal-the-undergrove", ["Kathris the Haunted"] = "hyjal-burial-chamber", ["Nythus the Dreambound"] = "hyjal-nythus-the-dreambound", ["The Wild King"] = "hyjal-pinnacle-of-the-dream" },
       bosses = { "Bandalar", "Ancient of Decay", "Time-Lost Battalion", "Sylvestris Dusksong", "Old Gloomlurker",
                  "Gharalis the Abyssal", "Kathris the Haunted", "Anara Chillwind", "Elder Minderel", "Tracker Stillwind",
                  "Council of Thorns", "Nythus the Dreambound", "The Wild King" } },
     { slug = "onyxias-lair", name = "Onyxia's Lair", size = 40, group = "Forever raids", search = { "Onyxia's Lair", "Onyxia" },
+      rooms = { ["Onyxia"] = "onyxia-room" },
       bosses = { "Onyxia" } },
     { slug = "molten-core", name = "Molten Core", size = 40, group = "Classic raids in the client", search = { "Molten Core" },
       bosses = { "Lucifron", "Magmadar", "Gehennas", "Garr", "Shazzrah", "Baron Geddon", "Sulfuron Harbinger",
@@ -86,7 +109,9 @@ function M.BossItems(search)
         end
         for _, b in ipairs(r.bosses) do
             if raidMatch or string.find(string.lower(b), search, 1, true) then
-                items[#items + 1] = { key = "raid:" .. r.slug, label = r.name .. " - " .. b, sub = r.group == "Forever raids" and "Forever" or "Classic", raid = r, boss = b }
+                local room = r.rooms and r.rooms[b]
+                items[#items + 1] = { key = room and ("img:" .. room) or ("raid:" .. r.slug), label = r.name .. " - " .. b,
+                    sub = room and "boss room map" or (r.group == "Forever raids" and "Forever" or "Classic"), raid = r, boss = b }
             end
         end
     end
@@ -240,7 +265,7 @@ function M.PickerItems(search)
         { key = "here", label = "Current location", sub = "the map you are standing in" },
     }
     for _, e in ipairs(ns.MapRegistry) do
-        items[#items + 1] = { key = e.key, label = e.name, sub = "your image" }
+        items[#items + 1] = { key = e.key, label = e.name, sub = string.find(e.name, ":", 1, true) and "boss room map" or "your image" }
     end
     search = string.lower(search or "")
     for _, m in ipairs(M.cache or {}) do
