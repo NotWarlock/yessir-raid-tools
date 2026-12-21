@@ -693,6 +693,11 @@ roastedRecently = function(name, since)
 end
 
 function D.OnGuildChat(text, sender)
+    -- during some fights the game hides chat text and names: a hidden string cannot be read, compared or lowered
+    if type(issecretvalue) == "function" then
+        if issecretvalue(text) then return end
+        if issecretvalue(sender) then sender = nil end
+    end
     if type(text) ~= "string" or string.sub(text, 1, #TAG) ~= TAG then return end
     do
         local b = sender and (ns.BaseName and ns.BaseName(sender) or string.match(sender, "^[^-]+")) or "?"
