@@ -398,6 +398,10 @@ local function sendOk(res)
     return E ~= nil and res == E.Success
 end
 
+-- True while the game's own countdown is being started. On some clients that call runs the /pull command again,
+-- which is YRT's own handler: without this guard each pull started itself again until the stack overflowed.
+local countdownBusy = false
+
 local function bossMods(kind, seconds)
     local dbg = db().timerDebug
     local function say(msg) if dbg then ns.Print("[pull debug] " .. msg) end end
@@ -413,7 +417,9 @@ local function bossMods(kind, seconds)
     local bw = "P^" .. (kind == "pull" and "Pull" or "Break") .. "^" .. seconds
     -- Current DBM and BigWigs mostly follow the game's own countdown (the one /pull in the default UI starts)
     if kind == "pull" and C_PartyInfo and C_PartyInfo.DoCountdown then
+        countdownBusy = true
         local ok, err = pcall(C_PartyInfo.DoCountdown, seconds)
+        countdownBusy = false
         say(ok and ("game countdown started: " .. seconds) or ("game countdown refused: " .. tostring(err)))
     else
         say("this client has no game countdown (C_PartyInfo.DoCountdown)")
@@ -450,6 +456,7 @@ function T.ToggleDebug()
 end
 
 function T.StartPull(seconds)
+    if countdownBusy then return false end
     if IsInGroup and IsInGroup() and not ns.CanManage() then ns.Print("Only the raid leader or an assistant can start a timer.") return false end
     seconds = tonumber(seconds) or T.PullDefault()
     begin("pull", seconds)
@@ -586,9 +593,15 @@ local function claim(cmd, name, ours)
         if not hooked[key .. cmd] then
             hooked[key .. cmd] = true
             local theirs = SlashCmdList[key]
+            local running = false
             SlashCmdList[key] = function(msg, ...)
+                -- the countdown (ours or the other addon's) calling /pull back is the same pull, not a new one
+                if countdownBusy or running then return end
+                running = true
                 pcall(ours, msg)
-                return theirs(msg, ...)
+                local res = { pcall(theirs, msg, ...) }
+                running = false
+                if res[1] then return unpack(res, 2) end
             end
         end
     end
