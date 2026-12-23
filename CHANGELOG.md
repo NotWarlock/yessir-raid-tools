@@ -2,6 +2,10 @@
 
 Newest first. Versions 0.5.7 and earlier were the first public builds.
 
+## v1.9.3
+
+Fixed: starting a pull with BigWigs or DBM installed could repeat the pull countdown over and over until the game stopped it with an error. A pull now starts once.
+
 ## v1.9.2
 
 New: boss room maps for the Forever raids. In the Visual note raid / boss picker, each Barrow Deeps, Hyjal Summit and Onyxia boss with a drawn room now loads its own top-down room map. They are also in the map list. Umbrinoth is added to the Barrow Deeps bosses.
