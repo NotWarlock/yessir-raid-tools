@@ -433,10 +433,10 @@ SlashCmdList["YESSIRRAIDTOOLS"] = function(msg)
         if a == "" or a == "list" then M.BonusList()
         elseif a == "sync" then M.AskBonuses() ns.Print("Asked the guild for the bonus list.")
         else
-            local which, pct = string.match(string.lower(b or ""), "^(%a+)%s+(%d+%.?%d*)$")
+            local which, pct = string.match(string.lower(b or ""), "^(%a+)%s+(%-?%d+%.?%d*)$")
             if which == "remove" or (b or "") == "remove" then M.SetBonus(a, "both", 0)
             elseif (which == "length" or which == "girth" or which == "both") and pct then M.SetBonus(a, which, pct)
-            else ns.Print("Usage: /yrt dongbonus <name> length|girth|both <percent>   (0 or 'remove' clears it)   |   /yrt dongbonus list") end
+            else ns.Print("Usage: /yrt dongbonus <name> length|girth|both <percent>   (negative shrinks, 0 or 'remove' clears it)   |   /yrt dongbonus list") end
         end
     elseif cmd == "logs" then
         local a, b = string.match(rest, "^(%S*)%s*(.*)$")
