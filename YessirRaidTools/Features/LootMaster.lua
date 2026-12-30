@@ -313,6 +313,34 @@ function M.MyEquipped(link)
     return links, lowest or 0
 end
 
+-- ------------------------------------------------------------------ tier pieces
+-- The Corrupted Chestguard / Boots / Pauldrons / Leggings / Gloves / Helm "of the Warden / Sentinel / Harbinger" are three
+-- six-piece sets. For such an item the raider's answer carries how many pieces of that set they would wear with it (1P to 6P):
+-- the pieces of the same set already worn in the other slots, plus this one.
+local TIER_SLOT = { Helm = 1, Pauldrons = 3, Chestguard = 5, Leggings = 7, Boots = 8, Gloves = 10 }
+local TIER_SETS = { Warden = true, Sentinel = true, Harbinger = true }
+local function tierOf(name)
+    local piece, set = string.match(tostring(name or ""), "^Corrupted (%a+) of the (%a+)$")
+    if piece and set and TIER_SLOT[piece] and TIER_SETS[set] then return set, piece end
+end
+function M.TierPiece(link) return tierOf(linkName(link)) end
+-- pieces of the item's set I would wear with it, or nil when it is not a tier piece
+function M.TierCount(link)
+    local set, piece = tierOf(linkName(link))
+    if not set then return nil end
+    local n = 1
+    for p, slot in pairs(TIER_SLOT) do
+        if p ~= piece then
+            local l = GetInventoryItemLink and safe(GetInventoryItemLink("player", slot))
+            if type(l) == "string" then
+                local s2 = tierOf(linkName(l))
+                if s2 == set then n = n + 1 end
+            end
+        end
+    end
+    return n
+end
+
 -- ------------------------------------------------------------------ history (per day, shared by ranks 0 and 1)
 local solo = {}            -- awards made in the solo test: shown, never saved or sent
 M.soloEntries = solo
@@ -673,12 +701,12 @@ ns.OnPayload.l = function(sender, channel, payload)
     refresh()
 end
 
-local function addResponse(s, idx, name, resp, ilvl, eq, note)
+local function addResponse(s, idx, name, resp, ilvl, eq, note, tier)
     local key, shown = keyOf(name)
     if not key or not s.items[idx] or not M.RESP[resp] then return end
     s.resp[idx] = s.resp[idx] or {}
     s.resp[idx][key] = {
-        name = shown, resp = resp, ilvl = tonumber(ilvl) or 0, eq = eq or {}, note = string.sub(note or "", 1, 100),
+        name = shown, resp = resp, ilvl = tonumber(ilvl) or 0, eq = eq or {}, note = string.sub(note or "", 1, 100), tier = tier,
         class = classOfKey(key), t = clock(),
     }
 end
@@ -699,15 +727,18 @@ function M.Respond(idx, code, note)
     note = string.sub(tostring(note or ""), 1, 100)
     local eq, lvl = M.MyEquipped(item.link)
     local gain = itemLevel(item.link) - lvl
+    local tier = M.TierCount(item.link)
     s.mine[idx] = { resp = code, note = note }
     local myK, myN = me()
     if s.mode == "council" then
         if not s.solo then
             local eqs = {}
             for _, l in ipairs(eq) do eqs[#eqs + 1] = ns.Esc(l) end
+            -- a tier piece adds a "T<count>" entry; older versions skip it (they only keep entries that are item links)
+            if tier then eqs[#eqs + 1] = "T" .. tier end
             ns.SendPayload("r", table.concat({ s.id, idx, code, tostring(gain), table.concat(eqs, ","), ns.Esc(note) }, ";"), "GROUP", nil, true)
         end
-        if (s.isLM or s.isCouncil) and myK then addResponse(s, idx, myN, code, gain, eq, note) end
+        if (s.isLM or s.isCouncil) and myK then addResponse(s, idx, myN, code, gain, eq, note, tier) end
     elseif code ~= "P" then
         local hi = (code == "M") and 100 or 99
         if s.solo then
@@ -729,12 +760,18 @@ ns.OnPayload.r = function(sender, channel, payload)
     local item = s.items[idx]
     if not item or item.state ~= "open" then return end
     if clock() > s.endsAt + 5 and not s.solo then return end            -- too late (5 seconds of lag allowed)
-    local eq = {}
+    local eq, tier = {}, nil
     for l in string.gmatch(eqs, "([^,]+)") do
-        l = ns.Unesc(l)
-        if string.find(l, "|Hitem:", 1, true) then eq[#eq + 1] = l end
+        local t = string.match(l, "^T(%d)$")
+        if t then
+            tier = tonumber(t)
+        else
+            l = ns.Unesc(l)
+            if string.find(l, "|Hitem:", 1, true) then eq[#eq + 1] = l end
+        end
     end
-    addResponse(s, idx, sender, code, gain, eq, ns.Unesc(note))
+    if tier and (tier < 1 or tier > 6) then tier = nil end
+    addResponse(s, idx, sender, code, gain, eq, ns.Unesc(note), tier)
     refresh()
 end
 
@@ -780,7 +817,7 @@ function M.Candidates(idx)
     if not s or not s.resp[idx] then return out end
     for key, r in pairs(s.resp[idx]) do
         out[#out + 1] = {
-            key = key, name = r.name, resp = r.resp, ilvl = r.ilvl, eq = r.eq, note = r.note, class = r.class,
+            key = key, name = r.name, resp = r.resp, ilvl = r.ilvl, eq = r.eq, note = r.note, class = r.class, tier = r.tier,
             votes = M.VoteCount(idx, key), wins = M.Wins(key, 28),
         }
     end

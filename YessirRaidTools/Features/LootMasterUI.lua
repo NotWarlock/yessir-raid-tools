@@ -236,6 +236,8 @@ function UI.RefreshResponse()
         else
             r.wear:SetText("Nothing in that slot, or it is not gear for a slot.")
         end
+        local tierN = M.TierCount(item.link)
+        if tierN then r.wear:SetText(r.wear:GetText() .. "  |cff4cd964This gives you " .. tierN .. " piece(s) of the set (" .. tierN .. "P).|r") end
         local mine = s.mine[item.idx]
         local open = itemOpen(s, item)
         for k = 1, 5 do
@@ -502,7 +504,7 @@ local function makeItemRow(i)
     return r
 end
 
-local COUNCIL_COLS = { name = 30, answer = 156, note = 246, ilvl = 396, won = 436, votes = 476, vote = 514 }
+local COUNCIL_COLS = { name = 30, answer = 156, note = 246, tier = 346, ilvl = 396, won = 436, votes = 476, vote = 514 }
 local ROLL_COLS = { name = 30, roll = 190, tier = 250, dupes = 340 }
 
 local function makeCandRow(i)
@@ -527,6 +529,8 @@ local function makeCandRow(i)
     r.noteFs = W.Text(r, 11, C.dim)
     r.noteFs:SetPoint("LEFT", COUNCIL_COLS.note, 0)
     r.noteFs:SetWidth(146)
+    r.tierFs = W.Text(r, 12, C.text)
+    r.tierFs:SetPoint("LEFT", COUNCIL_COLS.tier, 0)
     r.ilvl = W.Text(r, 12, C.text)
     r.ilvl:SetPoint("LEFT", COUNCIL_COLS.ilvl, 0)
     r.won = W.Text(r, 12, C.dim)
@@ -545,6 +549,7 @@ local function makeCandRow(i)
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         GameTooltip:AddLine(r.cand.name, 1, 1, 1)
         if r.cand.note and r.cand.note ~= "" then GameTooltip:AddLine(r.cand.note, 1, 0.82, 0.2, true) end
+        if r.cand.tier then GameTooltip:AddLine("Would wear " .. r.cand.tier .. " piece(s) of this set with it", 0.3, 0.85, 0.4) end
         for _, l in ipairs(r.cand.eq or {}) do GameTooltip:AddLine("Wears: " .. l, 0.8, 0.8, 0.8) end
         GameTooltip:AddLine("Won " .. r.cand.wins .. " item(s) in the last 28 days", 0.55, 0.57, 0.61)
         GameTooltip:Show()
@@ -601,7 +606,7 @@ function UI.RefreshLeader()
     local rows = {}
     if council then
         rows = M.Candidates(item.idx)
-        setHeaders(COUNCIL_COLS, { name = "RAIDER", answer = "ANSWER", note = "NOTE", ilvl = "ILVL", won = "WON", votes = "VOTES", vote = "" })
+        setHeaders(COUNCIL_COLS, { name = "RAIDER", answer = "ANSWER", note = "NOTE", tier = M.TierPiece(item.link) and "SET" or "", ilvl = "ILVL", won = "WON", votes = "VOTES", vote = "" })
         f.itemState:SetText(stateText(item) ~= "" and stateText(item) or string.format("%d answer(s). Tick a raider and press Award. Vote with the Vote button.", #rows))
     else
         rows = M.RankedRolls(item.idx)
@@ -621,7 +626,11 @@ function UI.RefreshLeader()
         r.name:SetText(classHex(cand.class) .. cand.name .. "|r")
         if council then
             r.a:SetText(M.RESP[cand.resp].label) r.a:Show()
+            local isTier = M.TierPiece(item.link) ~= nil
+            r.noteFs:SetWidth(isTier and 96 or 146)
             r.noteFs:SetText(cand.note or "") r.noteFs:Show()
+            -- tier pieces: how many pieces of the set the raider would wear with this one
+            r.tierFs:SetText(isTier and cand.tier and ("|cff4cd964" .. cand.tier .. "P|r") or "") r.tierFs:Show()
             local d = cand.ilvl or 0
             r.ilvl:SetText(d ~= 0 and string.format("%+d", d) or "0") r.ilvl:Show()
             r.won:SetText(tostring(cand.wins)) r.won:Show()
@@ -635,6 +644,7 @@ function UI.RefreshLeader()
             r.noteFs:SetText(cand.tier == "M" and "Main spec" or "Off spec") r.noteFs:Show()
             r.ilvl:SetText(cand.dupes > 0 and ("rolled " .. (cand.dupes + 1) .. "x, first counts") or "") r.ilvl:Show()
             r.won:Hide() r.votes:Hide() r.voteBtn:Hide()
+            r.tierFs:Hide()
             r.hit:Hide()
         end
     end
