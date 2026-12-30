@@ -326,10 +326,12 @@ end
 function M.TierPiece(link) return tierOf(linkName(link)) end
 -- pieces of the item's set I would have with it, or nil when it is not a tier piece. Pieces worn and pieces in my bags
 -- both count, one per slot (the same piece worn and in a bag is counted once), and the slot of this item does not.
-function M.TierCount(link)
+local TIER_BID = { M = true, U = true, O = true }   -- answers that count as bidding (not Pass, not Transmog)
+function M.TierCount(link, sess, selfIdx)
     local set, piece = tierOf(linkName(link))
     if not set then return nil end
     local have = {}
+    local bids = {}
     local function note(l)
         if type(l) ~= "string" then return end
         local s2, p2 = tierOf(linkName(l))
@@ -352,10 +354,83 @@ function M.TierCount(link)
             end
         end
     end
+    -- the other pieces of this set I am bidding on in this session count as pieces I would have
+    if sess then
+        for idx2, it in pairs(sess.items) do
+            local m = sess.mine[idx2]
+            if idx2 ~= selfIdx and m and TIER_BID[m.resp] then
+                local s2, p2 = tierOf(linkName(it.link))
+                if s2 == set and p2 and p2 ~= piece and not have[p2] then have[p2] = true bids[#bids + 1] = p2 end
+            end
+        end
+    end
     have[piece] = nil
     local n = 1
     for _ in pairs(have) do n = n + 1 end
-    return n
+    return n, #bids
+end
+
+-- ------------------------------------------------------------------ can I use this item?
+-- Hidden from my answer window when I cannot wear or use it. The tooltip tells: the game colours what I do not meet red (class,
+-- armor or weapon type, level, ...). When the tooltip cannot be read the item is shown. The armor type rule is a second check.
+local ARMOR_RANK = { Cloth = 1, Leather = 2, Mail = 3, Plate = 4 }
+local CLASS_ARMOR = { MAGE = 1, PRIEST = 1, WARLOCK = 1, ROGUE = 2, DRUID = 2, MONK = 2, DEMONHUNTER = 2, HUNTER = 3, SHAMAN = 3, EVOKER = 3,
+    WARRIOR = 4, PALADIN = 4, DEATHKNIGHT = 4 }
+local ARMOR_SLOTS = { INVTYPE_HEAD = true, INVTYPE_SHOULDER = true, INVTYPE_CHEST = true, INVTYPE_ROBE = true, INVTYPE_WRIST = true,
+    INVTYPE_HAND = true, INVTYPE_WAIST = true, INVTYPE_LEGS = true, INVTYPE_FEET = true }
+local useTip
+local function isRed(fs)
+    if not (fs and fs.GetTextColor) then return false end
+    local ok, r, g, b = pcall(fs.GetTextColor, fs)
+    return ok and type(r) == "number" and r > 0.85 and (g or 1) < 0.3 and (b or 1) < 0.3
+end
+-- true / false, or nil when it cannot be told yet (item not loaded)
+local function usableNow(link)
+    -- 1. armor type against my class
+    local getInstant = (C_Item and C_Item.GetItemInfoInstant) or GetItemInfoInstant
+    if getInstant then
+        local ok, _, itemType, subType, equipLoc = pcall(getInstant, link)
+        if ok and itemType == "Armor" and ARMOR_SLOTS[equipLoc] and ARMOR_RANK[subType] then
+            local class
+            if UnitClass then local okc, _, c = pcall(UnitClass, "player") if okc then class = c end end
+            local mine = class and CLASS_ARMOR[class]
+            if mine and ARMOR_RANK[subType] > mine then return false end
+        end
+    end
+    -- 2. anything the tooltip shows in red
+    if not (CreateFrame and _G and UIParent) then return nil end
+    if not useTip then
+        local ok, t = pcall(CreateFrame, "GameTooltip", "YRTLMUseTip", nil, "GameTooltipTemplate")
+        if not ok or not t then return nil end
+        useTip = t
+    end
+    local ok = pcall(function()
+        useTip:SetOwner(UIParent, "ANCHOR_NONE")
+        useTip:ClearLines()
+        useTip:SetHyperlink(link)
+    end)
+    if not ok then return nil end
+    local lines = 0
+    for i = 1, 40 do
+        local l, r = _G["YRTLMUseTipTextLeft" .. i], _G["YRTLMUseTipTextRight" .. i]
+        local lt = l and l.GetText and l:GetText()
+        if type(lt) == "string" and lt ~= "" then
+            lines = lines + 1
+            if i > 1 and isRed(l) then return false end
+        end
+        local rt = r and r.GetText and r:GetText()
+        if type(rt) == "string" and rt ~= "" and isRed(r) then return false end
+    end
+    if lines < 2 then return nil end
+    return true
+end
+-- cached per session; an unreadable item is treated as usable and looked at again later
+function M.CanUse(item, sess)
+    if not item or not item.link then return true end
+    if item.usable ~= nil then return item.usable end
+    local ok, u = pcall(usableNow, item.link)
+    if ok and u ~= nil then item.usable = u return u end
+    return true
 end
 
 -- ------------------------------------------------------------------ history (per day, shared by ranks 0 and 1)
@@ -728,6 +803,35 @@ local function addResponse(s, idx, name, resp, ilvl, eq, note, tier)
     }
 end
 
+-- send (and for the loot master / council, record) my answer to one item, with my current set piece count
+local function sendAnswer(s, idx, code, note)
+    local item = s.items[idx]
+    local eq, lvl = M.MyEquipped(item.link)
+    local gain = itemLevel(item.link) - lvl
+    local tier = M.TierCount(item.link, s, idx)
+    local myK, myN = me()
+    if not s.solo then
+        local eqs = {}
+        for _, l in ipairs(eq) do eqs[#eqs + 1] = ns.Esc(l) end
+        -- a tier piece adds a "T<count>" entry; older versions skip it (they only keep entries that are item links)
+        if tier then eqs[#eqs + 1] = "T" .. tier end
+        ns.SendPayload("r", table.concat({ s.id, idx, code, tostring(gain), table.concat(eqs, ","), ns.Esc(note) }, ";"), "GROUP", nil, true)
+    end
+    if (s.isLM or s.isCouncil) and myK then addResponse(s, idx, myN, code, gain, eq, note, tier) end
+end
+
+-- My bids on the other pieces of a set change what each piece would give me: tell the council the new counts.
+local function resendTierAnswers(s, changedIdx)
+    local set = M.TierPiece(s.items[changedIdx].link)
+    if not set then return end
+    for idx2, it in pairs(s.items) do
+        local m = s.mine[idx2]
+        if idx2 ~= changedIdx and m and it.state == "open" and clock() <= s.endsAt and M.TierPiece(it.link) == set then
+            sendAnswer(s, idx2, m.resp, m.note or "")
+        end
+    end
+end
+
 -- The raider presses a button. In rolls mode the same press rolls.
 function M.Respond(idx, code, note)
     local s = M.session
@@ -742,20 +846,11 @@ function M.Respond(idx, code, note)
         return false
     end
     note = string.sub(tostring(note or ""), 1, 100)
-    local eq, lvl = M.MyEquipped(item.link)
-    local gain = itemLevel(item.link) - lvl
-    local tier = M.TierCount(item.link)
-    s.mine[idx] = { resp = code, note = note }
     local myK, myN = me()
+    s.mine[idx] = { resp = code, note = note }
     if s.mode == "council" then
-        if not s.solo then
-            local eqs = {}
-            for _, l in ipairs(eq) do eqs[#eqs + 1] = ns.Esc(l) end
-            -- a tier piece adds a "T<count>" entry; older versions skip it (they only keep entries that are item links)
-            if tier then eqs[#eqs + 1] = "T" .. tier end
-            ns.SendPayload("r", table.concat({ s.id, idx, code, tostring(gain), table.concat(eqs, ","), ns.Esc(note) }, ";"), "GROUP", nil, true)
-        end
-        if (s.isLM or s.isCouncil) and myK then addResponse(s, idx, myN, code, gain, eq, note, tier) end
+        sendAnswer(s, idx, code, note)
+        resendTierAnswers(s, idx)
     elseif code ~= "P" then
         local hi = (code == "M") and 100 or 99
         if s.solo then

@@ -86,10 +86,11 @@ local rp = { rows = {} }
 local function windowActive(s)
     local left = timeLeft(s)
     for _, it in pairs(s.items) do
+        -- an item I cannot use does not open the window (it is still there under "show items you can't use")
         if s.mode == "council" then
-            if it.state == "open" and left > 0 then return true end
+            if it.state == "open" and left > 0 and M.CanUse(it, s) then return true end
         else
-            if it.state == "rolling" and left > 0 then return true end
+            if it.state == "rolling" and left > 0 and M.CanUse(it, s) then return true end
         end
     end
     return false
@@ -121,6 +122,10 @@ local function buildResponse()
     end)
     f.toggle = W.Button(f, "", 170, function()
         rp.showAnswered = not rp.showAnswered
+        UI.RefreshResponse()
+    end)
+    f.toggle2 = W.Button(f, "", 210, function()
+        rp.showUnusable = not rp.showUnusable
         UI.RefreshResponse()
     end)
     f:SetScript("OnUpdate", function(self, elapsed)
@@ -208,11 +213,12 @@ function UI.RefreshResponse()
     if rp.closed and not rp.forced then f:Hide() return end
     f.title:SetText(string.format("YCLC: %s  |cff8c919c%s|r", s.boss ~= "" and s.boss or "Drops", M.ModeLabel(s.mode)))
     local list = {}
-    local answered = 0
+    local answered, hidden = 0, 0
     for idx, item in pairs(s.items) do
         -- an item I have already answered leaves the list while it is still open (the button under the list brings it back)
         if s.mode == "rolls" and not itemOpen(s, item) then
             -- rolls: raiders only see the item being rolled for right now, not queued or finished ones
+        elseif itemOpen(s, item) and not M.CanUse(item, s) and not rp.showUnusable then hidden = hidden + 1
         elseif s.mine[item.idx] ~= nil and itemOpen(s, item) and not rp.showAnswered then answered = answered + 1
         else list[#list + 1] = item end
     end
@@ -236,8 +242,11 @@ function UI.RefreshResponse()
         else
             r.wear:SetText("Nothing in that slot, or it is not gear for a slot.")
         end
-        local tierN = M.TierCount(item.link)
-        if tierN then r.wear:SetText(r.wear:GetText() .. "  |cff4cd964This gives you " .. tierN .. " piece(s) of the set (" .. tierN .. "P).|r") end
+        local tierN, bidN = M.TierCount(item.link, s, item.idx)
+        if tierN then
+            r.wear:SetText(r.wear:GetText() .. "  |cff4cd964This gives you " .. tierN .. " piece(s) of the set (" .. tierN .. "P)"
+                .. ((bidN or 0) > 0 and (", counting " .. bidN .. " you bid on") or "") .. ".|r")
+        end
         local mine = s.mine[item.idx]
         local open = itemOpen(s, item)
         for k = 1, 5 do
@@ -307,6 +316,15 @@ function UI.RefreshResponse()
     f.toggle:SetPoint("TOPLEFT", f, "TOPLEFT", 12, -(y + 6))
     f.toggle:SetShown(nAnswered > 0)
     f.toggle.text:SetText(rp.showAnswered and "Hide answered items" or ("Show answered items (" .. answered .. ")"))
+    local unusableN = hidden
+    if rp.showUnusable then
+        unusableN = 0
+        for _, item in pairs(s.items) do if itemOpen(s, item) and not M.CanUse(item, s) then unusableN = unusableN + 1 end end
+    end
+    f.toggle2:ClearAllPoints()
+    f.toggle2:SetPoint("TOPLEFT", f, "TOPLEFT", nAnswered > 0 and 190 or 12, -(y + 6))
+    f.toggle2:SetShown(unusableN > 0)
+    f.toggle2.text:SetText(rp.showUnusable and "Hide items you can't use" or ("Show items you can't use (" .. hidden .. ")"))
     f:SetHeight(y + 40)
     f.close:ClearAllPoints()
     f.close:SetPoint("TOPRIGHT", f, "TOPLEFT", 528, -(y + 6))
@@ -748,6 +766,7 @@ function UI.OnSession()
     ld.sel, ld.picks = 1, {}
     UI.Refresh()
     rp.wasActive = false
+    rp.showUnusable = false
     if not s.isLM and s.mode ~= "rolls" and ns.PlaySound then pcall(ns.PlaySound, "alert") end
 end
 
