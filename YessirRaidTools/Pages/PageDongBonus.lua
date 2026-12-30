@@ -36,7 +36,7 @@ local function build(page)
     local help = W.Text(page, 11, C.dim)
     help:SetPoint("TOPLEFT", 0, 0)
     help:SetWidth(PAGE_W - 8)
-    help:SetText("A bonus is permanent for that character and is used by whoever answers #dong, #longdong or #widewang. Nothing is said about it in chat. It is shared with the whole guild automatically, and only accepted from officers.")
+    help:SetText("A bonus is permanent for that character and is used by whoever answers #dong, #longdong or #widewang. Use a negative number (down to -99) to shrink instead. Nothing is said about it in chat. It is shared with the whole guild automatically, and only accepted from officers.")
 
     local l1 = W.Text(page, 12, C.text)
     bp.l1 = l1
@@ -55,9 +55,9 @@ local function build(page)
     bp.l2 = l2
     l2:SetPoint("LEFT", bp.seg, "RIGHT", 14, 0)
     l2:SetText("Bonus %")
-    bp.pct = W.Input(page, 52, true)
+    bp.pct = W.Input(page, 52, false)   -- not numeric-only: a shrink is typed as -30
     bp.pct:SetPoint("LEFT", l2, "RIGHT", 8, 0)
-    bp.pct.edit:SetMaxLetters(3)
+    bp.pct.edit:SetMaxLetters(4)
     bp.pct.edit:SetText("5")
 
     bp.add = W.Button(page, "Add / update", 120, function()
@@ -70,7 +70,7 @@ local function build(page)
             bp.status:SetText(string.format("Saved for %s and sent to the guild.", name))
             bp.name.edit:SetText("")
         else
-            bp.status:SetText("Not saved (officers only, 0 to 100 percent).")
+            bp.status:SetText("Not saved (officers only, -99 to 100 percent).")
         end
         ns.RefreshDongBonus()
     end, true)
@@ -113,8 +113,8 @@ function ns.RefreshDongBonus()
         r.key = e.key
         r:Show()
         r.name:SetText(e.name)
-        r.len:SetText(e.len > 0 and ("+" .. e.len .. "%") or "|cff8c919c-|r")
-        r.gir:SetText(e.girth > 0 and ("+" .. e.girth .. "%") or "|cff8c919c-|r")
+        r.len:SetText(e.len > 0 and ("+" .. e.len .. "%") or e.len < 0 and ("|cffe0645c" .. e.len .. "%|r") or "|cff8c919c-|r")
+        r.gir:SetText(e.girth > 0 and ("+" .. e.girth .. "%") or e.girth < 0 and ("|cffe0645c" .. e.girth .. "%|r") or "|cff8c919c-|r")
         r.del:SetShown(officer)
     end
     for i = #rows + 1, #bp.rows do bp.rows[i]:Hide() end

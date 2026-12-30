@@ -1619,11 +1619,14 @@ end
 -- addon applies it when it measures that character, so whoever answers #dong / #longdong / #widewang gives the same,
 -- boosted size. Nothing is said about it in chat. Bonuses are stored in the saved data, spread to the guild with addon
 -- messages (kind "C") and only accepted from guildmates whose guild rank is officer or higher.
--- A normal roll never leaves its band because of a bonus (it stays under the MEGA / soda can line), so bonuses never
--- create a rare result; micro, mega and 67 stay what the dice made them.
+-- A normal roll never leaves its band because of a bonus: a positive one stops under the MEGA / soda can line and a negative
+-- one stops at the bottom of the normal range (1 inch long, 2.5 around), so bonuses never create a rare result.
+-- A negative bonus (a shrink, down to -99%) also cuts the rare big results down; 67 stays 67.
 local BONUS_MAX_RANK = 1      -- guild rank index 0 = guild master, 1 = the next rank down (officers)
 local BONUS_MAX_PCT = 100
+local BONUS_MIN_PCT = -99
 local LEN_BAND_TOP, GIR_BAND_TOP = 13.49, 8.49
+local LEN_BAND_BOTTOM, GIR_BAND_BOTTOM = 1, 2.5
 
 local function bstore()
     if not ns.db then return {} end
@@ -1663,21 +1666,27 @@ function M.BonusFor(name)
 end
 
 local rawDongSize, rawGirthSize = M.DongSize, M.GirthSize
-local function boosted(raw, pct, top)
-    if raw == 67 or pct <= 0 then return raw end
+local function boosted(raw, pct, top, bottom)
+    if raw == 67 or pct == 0 then return raw end
     local v = raw * (1 + pct / 100)
-    if raw < top then v = math.min(v, top) end     -- a normal roll stays normal; extremes keep their size plus the bonus
+    if pct > 0 then
+        if raw < top then v = math.min(v, top) end     -- a normal roll stays normal; extremes keep their size plus the bonus
+    elseif raw >= bottom then
+        v = math.max(v, bottom)                        -- a shrunk normal roll stops at the bottom of the normal range
+    else
+        v = math.max(v, 0.0039)                        -- micro / pencil rolls can keep shrinking (not below 0.1 mm)
+    end
     return v
 end
 function M.DongSize(name, hour, pool)
     local raw = rawDongSize(name, hour, pool)
     local len = M.BonusFor(name)
-    return boosted(raw, len, LEN_BAND_TOP)
+    return boosted(raw, len, LEN_BAND_TOP, LEN_BAND_BOTTOM)
 end
 function M.GirthSize(name, hour, pool)
     local raw = rawGirthSize(name, hour, pool)
     local _, g = M.BonusFor(name)
-    return boosted(raw, g, GIR_BAND_TOP)
+    return boosted(raw, g, GIR_BAND_TOP, GIR_BAND_BOTTOM)
 end
 
 local function applyItem(name, len, girth, ts)
@@ -1716,7 +1725,7 @@ end
 function M.SetBonus(name, which, pct)
     if not M.CanSetBonus() then ns.Print("Only an officer or the guild master can set a #dong bonus.") return false end
     pct = tonumber(pct)
-    if not pct or pct < 0 or pct > BONUS_MAX_PCT then ns.Print("The bonus must be a percentage from 0 to " .. BONUS_MAX_PCT .. ".") return false end
+    if not pct or pct < BONUS_MIN_PCT or pct > BONUS_MAX_PCT then ns.Print("The bonus must be a percentage from " .. BONUS_MIN_PCT .. " to " .. BONUS_MAX_PCT .. " (negative shrinks, 0 clears it).") return false end
     pct = math.floor(pct + 0.5)
     local key, shown = bkey(name)
     if key == "" then ns.Print("Usage: /yrt dongbonus <name> length|girth|both <percent>") return false end
@@ -1729,17 +1738,17 @@ function M.SetBonus(name, which, pct)
     local old = bstore()[key]
     if old and (tonumber(old.t) or 0) >= ts then ts = (tonumber(old.t) or 0) + 1 end
     bstore()[key] = { name = shown, len = len, girth = gir, t = ts }
-    mlog(string.format("bonus set for %s: length %d%%, girth %d%%", shown, len, gir))
+    mlog(string.format("bonus set for %s: length %+d%%, girth %+d%%", shown, len, gir))
     sendBonus({ key })
     if ns.RefreshDongBonus then ns.RefreshDongBonus() end
-    ns.Print(string.format("%s now has a permanent bonus of +%d%% length and +%d%% girth.", shown, len, gir))
+    ns.Print(string.format("%s now has a permanent bonus of %+d%% length and %+d%% girth.", shown, len, gir))
     return true
 end
 
 function M.BonusRows()
     local rows = {}
     for k, e in pairs(bstore()) do
-        if (e.len or 0) > 0 or (e.girth or 0) > 0 then rows[#rows + 1] = { key = k, name = e.name or k, len = e.len or 0, girth = e.girth or 0 } end
+        if (e.len or 0) ~= 0 or (e.girth or 0) ~= 0 then rows[#rows + 1] = { key = k, name = e.name or k, len = e.len or 0, girth = e.girth or 0 } end
     end
     table.sort(rows, function(a, b) return a.name < b.name end)
     return rows
@@ -1747,13 +1756,13 @@ end
 
 function M.BonusList()
     local keys = {}
-    for k, e in pairs(bstore()) do if (e.len or 0) > 0 or (e.girth or 0) > 0 then keys[#keys + 1] = k end end
+    for k, e in pairs(bstore()) do if (e.len or 0) ~= 0 or (e.girth or 0) ~= 0 then keys[#keys + 1] = k end end
     table.sort(keys)
     if #keys == 0 then ns.Print("No #dong bonuses set.") return end
     ns.Print("#dong bonuses:")
     for _, k in ipairs(keys) do
         local e = bstore()[k]
-        ns.Print(string.format("  %s: +%d%% length, +%d%% girth", e.name or k, e.len or 0, e.girth or 0))
+        ns.Print(string.format("  %s: %+d%% length, %+d%% girth", e.name or k, e.len or 0, e.girth or 0))
     end
 end
 
@@ -1766,9 +1775,10 @@ ns.OnPayload.C = function(sender, channel, payload)
         lastBulk = (GetTime and GetTime()) or 0
         local n = 0
         for item in string.gmatch(rest or "", "[^,]+") do
-            local name, len, girth, ts = string.match(item, "^(.-):(%d+):(%d+):(%d+)$")
+            local name, len, girth, ts = string.match(item, "^(.-):(%-?%d+):(%-?%d+):(%d+)$")
             if name then
-                len, girth = math.min(tonumber(len), BONUS_MAX_PCT), math.min(tonumber(girth), BONUS_MAX_PCT)
+                len = math.max(BONUS_MIN_PCT, math.min(tonumber(len), BONUS_MAX_PCT))
+                girth = math.max(BONUS_MIN_PCT, math.min(tonumber(girth), BONUS_MAX_PCT))
                 if applyItem(ns.Unesc(name), len, girth, tonumber(ts)) then n = n + 1 end
             end
         end
