@@ -434,7 +434,31 @@ local CLASS_ARMOR = { MAGE = 1, PRIEST = 1, WARLOCK = 1, ROGUE = 2, DRUID = 2, M
     WARRIOR = 4, PALADIN = 4, DEATHKNIGHT = 4 }
 local ARMOR_SLOTS = { INVTYPE_HEAD = true, INVTYPE_SHOULDER = true, INVTYPE_CHEST = true, INVTYPE_ROBE = true, INVTYPE_WRIST = true,
     INVTYPE_HAND = true, INVTYPE_WAIST = true, INVTYPE_LEGS = true, INVTYPE_FEET = true }
+-- weapon types each class can use (English names as GetItemInfoInstant returns them)
+local W1, W2 = "One-Handed ", "Two-Handed "
+local CLASS_WEAPONS = {
+    WARRIOR = { W1.."Axes", W2.."Axes", W1.."Maces", W2.."Maces", W1.."Swords", W2.."Swords", "Daggers", "Fist Weapons", "Polearms", "Staves", "Bows", "Crossbows", "Guns", "Thrown" },
+    PALADIN = { W1.."Axes", W2.."Axes", W1.."Maces", W2.."Maces", W1.."Swords", W2.."Swords", "Polearms" },
+    HUNTER  = { W1.."Axes", W2.."Axes", W1.."Swords", W2.."Swords", "Daggers", "Fist Weapons", "Polearms", "Staves", "Bows", "Crossbows", "Guns", "Thrown" },
+    ROGUE   = { W1.."Axes", W1.."Maces", W1.."Swords", "Daggers", "Fist Weapons", "Bows", "Crossbows", "Guns", "Thrown" },
+    PRIEST  = { W1.."Maces", "Daggers", "Staves", "Wands" },
+    SHAMAN  = { W1.."Axes", W2.."Axes", W1.."Maces", W2.."Maces", "Daggers", "Fist Weapons", "Staves" },
+    MAGE    = { W1.."Swords", "Daggers", "Staves", "Wands" },
+    WARLOCK = { W1.."Swords", "Daggers", "Staves", "Wands" },
+    DRUID   = { W1.."Maces", W2.."Maces", "Daggers", "Fist Weapons", "Polearms", "Staves" },
+}
+local CLASS_WEAPON_SET = {}
+for cls, list in pairs(CLASS_WEAPONS) do
+    CLASS_WEAPON_SET[cls] = {}
+    for _, n in ipairs(list) do CLASS_WEAPON_SET[cls][n] = true end
+end
+local KNOWN_WEAPON = {}
+for _, list in pairs(CLASS_WEAPONS) do for _, n in ipairs(list) do KNOWN_WEAPON[n] = true end end
 local useTip
+local function redText(t)
+    -- some clients colour a line with an escape inside its text instead of the font colour
+    return type(t) == "string" and (string.find(t, "|cffff[0-5]%x[0-5]%x") or string.find(t, "|cffe[0-9a-f][0-4]%x[0-4]%x")) and true or false
+end
 local function isRed(fs)
     if not (fs and fs.GetTextColor) then return false end
     local ok, r, g, b = pcall(fs.GetTextColor, fs)
@@ -451,6 +475,12 @@ local function usableNow(link)
             if UnitClass then local okc, _, c = pcall(UnitClass, "player") if okc then class = c end end
             local mine = class and CLASS_ARMOR[class]
             if mine and ARMOR_RANK[subType] > mine then return false end
+        end
+        -- weapons: a type my class cannot use (only judged for the names listed above)
+        if ok and itemType == "Weapon" and KNOWN_WEAPON[subType] then
+            local class
+            if UnitClass then local okc, _, c = pcall(UnitClass, "player") if okc then class = c end end
+            if class and CLASS_WEAPON_SET[class] and not CLASS_WEAPON_SET[class][subType] then return false end
         end
     end
     -- 2. anything the tooltip shows in red
@@ -472,13 +502,40 @@ local function usableNow(link)
         local lt = l and l.GetText and l:GetText()
         if type(lt) == "string" and lt ~= "" then
             lines = lines + 1
-            if i > 1 and isRed(l) then return false end
+            if i > 1 and (isRed(l) or redText(lt)) then return false end
+            -- "Classes: Hunter, Mage": not mine
+            local list = string.match(lt, "^Classes:%s*(.+)$")
+            if list and UnitClass then
+                local okc, localized = pcall(UnitClass, "player")
+                if okc and type(localized) == "string" and not string.find(string.lower(list), string.lower(localized), 1, true) then return false end
+            end
         end
         local rt = r and r.GetText and r:GetText()
         if type(rt) == "string" and rt ~= "" and isRed(r) then return false end
     end
     if lines < 2 then return nil end
     return true
+end
+-- /yrt lmuse <item link>: what the usability check sees, for when an item shows that should not
+function M.DebugUse(link)
+    if type(link) ~= "string" or not string.find(link, "|Hitem:") then ns.Print("Usage: /yrt lmuse <shift-click an item>") return end
+    local getInstant = (C_Item and C_Item.GetItemInfoInstant) or GetItemInfoInstant
+    if getInstant then
+        local ok, _, itemType, subType, equipLoc = pcall(getInstant, link)
+        ns.Print("type=" .. tostring(itemType) .. " sub=" .. tostring(subType) .. " slot=" .. tostring(equipLoc))
+    end
+    local ok, u = pcall(usableNow, link)
+    ns.Print("usable=" .. tostring(u) .. (ok and "" or (" (error " .. tostring(u) .. ")")) .. "  tier token ok=" .. tostring(M.TierUsable(link)))
+    if useTip then
+        for i = 1, 25 do
+            local l = _G["YRTLMUseTipTextLeft" .. i]
+            local t = l and l.GetText and l:GetText()
+            if type(t) == "string" and t ~= "" then
+                local ok2, r, g, b = pcall(l.GetTextColor, l)
+                ns.Print(string.format("%d: %s  [%.2f %.2f %.2f]", i, (string.gsub(t, "|", "||")), ok2 and r or -1, ok2 and g or -1, ok2 and b or -1))
+            end
+        end
+    end
 end
 -- cached per session; an unreadable item is treated as usable and looked at again later
 function M.CanUse(item, sess)
@@ -866,6 +923,7 @@ local function sendAnswer(s, idx, code, note)
     local eq, lvl = M.MyEquipped(item.link)
     local gain = itemLevel(item.link) - lvl
     local tier, bidN = M.TierCount(item.link, s, idx)
+    if tier and not M.TierUsable(item.link) then tier, bidN = nil, nil end    -- a token for another class has no count
     local base = tier and (tier - (bidN or 0)) or nil     -- pieces from this one alone, without my other bids
     local myK, myN = me()
     if not s.solo then

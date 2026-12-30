@@ -426,6 +426,8 @@ SlashCmdList["YESSIRRAIDTOOLS"] = function(msg)
         else
             ns.Print("Sound channel is " .. ns.SoundChannelLabel(ns.SoundChannel()) .. ". Choose with /yrt soundchannel master|sfx|dialog|ambience|music (or Meme > Guild deaths).")
         end
+    elseif cmd == "lmuse" then
+        if ns.LM and ns.LM.DebugUse then ns.LM.DebugUse(rest) end
     elseif cmd == "dongbonus" then
         local M = ns.Meme
         local a, b = string.match(rest, "^(%S*)%s*(.*)$")

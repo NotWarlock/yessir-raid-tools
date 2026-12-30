@@ -249,6 +249,10 @@ function UI.RefreshResponse()
         end
         local tierN, bidN, haveList = M.TierCount(item.link, s, item.idx)
         r.have:SetText("")
+        if tierN and not M.TierUsable(item.link) then
+            tierN = nil
+            r.have:SetText("|cffe0645cNot for your class|r")
+        end
         if tierN and haveList and haveList[1] then
             local h = haveList[1]
             for _, x in ipairs(haveList) do if x.where == "worn" then h = x break end end
