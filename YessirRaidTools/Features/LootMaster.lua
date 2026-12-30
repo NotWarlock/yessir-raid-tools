@@ -370,6 +370,24 @@ function M.TierCount(link, sess, selfIdx)
     return n, #bids
 end
 
+-- the other pieces of the same set that a raider answered with a bid in this session (for the loot master's view)
+function M.TierOtherBids(idx, candKey)
+    local s = M.session
+    local out = {}
+    if not s or not s.items[idx] then return out end
+    local set, piece = tierOf(linkName(s.items[idx].link))
+    if not set then return out end
+    for idx2, it in pairs(s.items) do
+        local r = s.resp[idx2] and s.resp[idx2][candKey]
+        if idx2 ~= idx and r and TIER_BID[r.resp] then
+            local s2, p2 = tierOf(linkName(it.link))
+            if s2 == set and p2 ~= piece then out[#out + 1] = it.link end
+        end
+    end
+    table.sort(out)
+    return out
+end
+
 -- ------------------------------------------------------------------ can I use this item?
 -- Hidden from my answer window when I cannot wear or use it. The tooltip tells: the game colours what I do not meet red (class,
 -- armor or weapon type, level, ...). When the tooltip cannot be read the item is shown. The armor type rule is a second check.
@@ -793,12 +811,12 @@ ns.OnPayload.l = function(sender, channel, payload)
     refresh()
 end
 
-local function addResponse(s, idx, name, resp, ilvl, eq, note, tier)
+local function addResponse(s, idx, name, resp, ilvl, eq, note, tier, base)
     local key, shown = keyOf(name)
     if not key or not s.items[idx] or not M.RESP[resp] then return end
     s.resp[idx] = s.resp[idx] or {}
     s.resp[idx][key] = {
-        name = shown, resp = resp, ilvl = tonumber(ilvl) or 0, eq = eq or {}, note = string.sub(note or "", 1, 100), tier = tier,
+        name = shown, resp = resp, ilvl = tonumber(ilvl) or 0, eq = eq or {}, note = string.sub(note or "", 1, 100), tier = tier, tierBase = base,
         class = classOfKey(key), t = clock(),
     }
 end
@@ -808,16 +826,18 @@ local function sendAnswer(s, idx, code, note)
     local item = s.items[idx]
     local eq, lvl = M.MyEquipped(item.link)
     local gain = itemLevel(item.link) - lvl
-    local tier = M.TierCount(item.link, s, idx)
+    local tier, bidN = M.TierCount(item.link, s, idx)
+    local base = tier and (tier - (bidN or 0)) or nil     -- pieces from this one alone, without my other bids
     local myK, myN = me()
     if not s.solo then
         local eqs = {}
         for _, l in ipairs(eq) do eqs[#eqs + 1] = ns.Esc(l) end
         -- a tier piece adds a "T<count>" entry; older versions skip it (they only keep entries that are item links)
         if tier then eqs[#eqs + 1] = "T" .. tier end
+        if tier and base ~= tier then eqs[#eqs + 1] = "B" .. base end
         ns.SendPayload("r", table.concat({ s.id, idx, code, tostring(gain), table.concat(eqs, ","), ns.Esc(note) }, ";"), "GROUP", nil, true)
     end
-    if (s.isLM or s.isCouncil) and myK then addResponse(s, idx, myN, code, gain, eq, note, tier) end
+    if (s.isLM or s.isCouncil) and myK then addResponse(s, idx, myN, code, gain, eq, note, tier, base) end
 end
 
 -- My bids on the other pieces of a set change what each piece would give me: tell the council the new counts.
@@ -872,18 +892,22 @@ ns.OnPayload.r = function(sender, channel, payload)
     local item = s.items[idx]
     if not item or item.state ~= "open" then return end
     if clock() > s.endsAt + 5 and not s.solo then return end            -- too late (5 seconds of lag allowed)
-    local eq, tier = {}, nil
+    local eq, tier, base = {}, nil, nil
     for l in string.gmatch(eqs, "([^,]+)") do
         local t = string.match(l, "^T(%d)$")
+        local b = string.match(l, "^B(%d)$")
         if t then
             tier = tonumber(t)
+        elseif b then
+            base = tonumber(b)
         else
             l = ns.Unesc(l)
             if string.find(l, "|Hitem:", 1, true) then eq[#eq + 1] = l end
         end
     end
     if tier and (tier < 1 or tier > 6) then tier = nil end
-    addResponse(s, idx, sender, code, gain, eq, ns.Unesc(note), tier)
+    if not tier or (base and (base < 1 or base > tier)) then base = nil end
+    addResponse(s, idx, sender, code, gain, eq, ns.Unesc(note), tier, base)
     refresh()
 end
 
@@ -929,7 +953,7 @@ function M.Candidates(idx)
     if not s or not s.resp[idx] then return out end
     for key, r in pairs(s.resp[idx]) do
         out[#out + 1] = {
-            key = key, name = r.name, resp = r.resp, ilvl = r.ilvl, eq = r.eq, note = r.note, class = r.class, tier = r.tier,
+            key = key, name = r.name, resp = r.resp, ilvl = r.ilvl, eq = r.eq, note = r.note, class = r.class, tier = r.tier, tierBase = r.tierBase,
             votes = M.VoteCount(idx, key), wins = M.Wins(key, 28),
         }
     end

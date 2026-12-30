@@ -522,7 +522,7 @@ local function makeItemRow(i)
     return r
 end
 
-local COUNCIL_COLS = { name = 30, answer = 156, note = 246, tier = 346, ilvl = 396, won = 436, votes = 476, vote = 514 }
+local COUNCIL_COLS = { name = 30, answer = 156, note = 246, tier = 330, ilvl = 396, won = 436, votes = 476, vote = 514 }
 local ROLL_COLS = { name = 30, roll = 190, tier = 250, dupes = 340 }
 
 local function makeCandRow(i)
@@ -567,7 +567,16 @@ local function makeCandRow(i)
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         GameTooltip:AddLine(r.cand.name, 1, 1, 1)
         if r.cand.note and r.cand.note ~= "" then GameTooltip:AddLine(r.cand.note, 1, 0.82, 0.2, true) end
-        if r.cand.tier then GameTooltip:AddLine("Would have " .. r.cand.tier .. " piece(s) of this set with it", 0.3, 0.85, 0.4) end
+        if r.cand.tier then
+            local base = r.cand.tierBase
+            if base and base ~= r.cand.tier then
+                GameTooltip:AddLine("This piece alone: " .. base .. " piece(s) of the set", 0.3, 0.85, 0.4)
+                GameTooltip:AddLine("With their other bids also awarded: " .. r.cand.tier .. " piece(s)", 1, 0.82, 0.2)
+                for _, l in ipairs(M.TierOtherBids(ld.sel, r.key)) do GameTooltip:AddLine("  also bidding on " .. l, 0.8, 0.8, 0.8) end
+            else
+                GameTooltip:AddLine("Would have " .. r.cand.tier .. " piece(s) of this set with it", 0.3, 0.85, 0.4)
+            end
+        end
         for _, l in ipairs(r.cand.eq or {}) do GameTooltip:AddLine("Wears: " .. l, 0.8, 0.8, 0.8) end
         GameTooltip:AddLine("Won " .. r.cand.wins .. " item(s) in the last 28 days", 0.55, 0.57, 0.61)
         GameTooltip:Show()
@@ -645,10 +654,19 @@ function UI.RefreshLeader()
         if council then
             r.a:SetText(M.RESP[cand.resp].label) r.a:Show()
             local isTier = M.TierPiece(item.link) ~= nil
-            r.noteFs:SetWidth(isTier and 96 or 146)
+            r.noteFs:SetWidth(isTier and 78 or 146)
             r.noteFs:SetText(cand.note or "") r.noteFs:Show()
             -- tier pieces: how many pieces of the set the raider would wear with this one
-            r.tierFs:SetText(isTier and cand.tier and ("|cff4cd964" .. cand.tier .. "P|r") or "") r.tierFs:Show()
+            -- "5P / 6P": this piece alone gives 5, with the raider's other bids on the set also awarded it is 6
+            local tierTxt = ""
+            if isTier and cand.tier then
+                if cand.tierBase and cand.tierBase ~= cand.tier then
+                    tierTxt = "|cff4cd964" .. cand.tierBase .. "P|r|cffffd24a / " .. cand.tier .. "P|r"
+                else
+                    tierTxt = "|cff4cd964" .. cand.tier .. "P|r"
+                end
+            end
+            r.tierFs:SetText(tierTxt) r.tierFs:Show()
             local d = cand.ilvl or 0
             r.ilvl:SetText(d ~= 0 and string.format("%+d", d) or "0") r.ilvl:Show()
             r.won:SetText(tostring(cand.wins)) r.won:Show()
