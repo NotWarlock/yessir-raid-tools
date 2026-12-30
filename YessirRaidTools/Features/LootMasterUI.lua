@@ -549,7 +549,7 @@ local function makeCandRow(i)
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         GameTooltip:AddLine(r.cand.name, 1, 1, 1)
         if r.cand.note and r.cand.note ~= "" then GameTooltip:AddLine(r.cand.note, 1, 0.82, 0.2, true) end
-        if r.cand.tier then GameTooltip:AddLine("Would wear " .. r.cand.tier .. " piece(s) of this set with it", 0.3, 0.85, 0.4) end
+        if r.cand.tier then GameTooltip:AddLine("Would have " .. r.cand.tier .. " piece(s) of this set with it", 0.3, 0.85, 0.4) end
         for _, l in ipairs(r.cand.eq or {}) do GameTooltip:AddLine("Wears: " .. l, 0.8, 0.8, 0.8) end
         GameTooltip:AddLine("Won " .. r.cand.wins .. " item(s) in the last 28 days", 0.55, 0.57, 0.61)
         GameTooltip:Show()

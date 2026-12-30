@@ -316,7 +316,7 @@ end
 -- ------------------------------------------------------------------ tier pieces
 -- The Corrupted Chestguard / Boots / Pauldrons / Leggings / Gloves / Helm "of the Warden / Sentinel / Harbinger" are three
 -- six-piece sets. For such an item the raider's answer carries how many pieces of that set they would wear with it (1P to 6P):
--- the pieces of the same set already worn in the other slots, plus this one.
+-- the pieces of the same set I already have (worn or in my bags) in the other slots, plus this one.
 local TIER_SLOT = { Helm = 1, Pauldrons = 3, Chestguard = 5, Leggings = 7, Boots = 8, Gloves = 10 }
 local TIER_SETS = { Warden = true, Sentinel = true, Harbinger = true }
 local function tierOf(name)
@@ -324,20 +324,37 @@ local function tierOf(name)
     if piece and set and TIER_SLOT[piece] and TIER_SETS[set] then return set, piece end
 end
 function M.TierPiece(link) return tierOf(linkName(link)) end
--- pieces of the item's set I would wear with it, or nil when it is not a tier piece
+-- pieces of the item's set I would have with it, or nil when it is not a tier piece. Pieces worn and pieces in my bags
+-- both count, one per slot (the same piece worn and in a bag is counted once), and the slot of this item does not.
 function M.TierCount(link)
     local set, piece = tierOf(linkName(link))
     if not set then return nil end
-    local n = 1
-    for p, slot in pairs(TIER_SLOT) do
-        if p ~= piece then
-            local l = GetInventoryItemLink and safe(GetInventoryItemLink("player", slot))
-            if type(l) == "string" then
-                local s2 = tierOf(linkName(l))
-                if s2 == set then n = n + 1 end
+    local have = {}
+    local function note(l)
+        if type(l) ~= "string" then return end
+        local s2, p2 = tierOf(linkName(l))
+        if s2 == set and p2 then have[p2] = true end
+    end
+    for _, slot in pairs(TIER_SLOT) do
+        note(GetInventoryItemLink and safe(GetInventoryItemLink("player", slot)))
+    end
+    local c = C_Container
+    local numSlots = (c and c.GetContainerNumSlots) or GetContainerNumSlots
+    local itemLink = (c and c.GetContainerItemLink) or GetContainerItemLink
+    if numSlots and itemLink then
+        for bag = 0, 5 do
+            local ok, n = pcall(numSlots, bag)
+            if ok and tonumber(n) then
+                for slot = 1, tonumber(n) do
+                    local ok2, l = pcall(itemLink, bag, slot)
+                    if ok2 then note(safe(l)) end
+                end
             end
         end
     end
+    have[piece] = nil
+    local n = 1
+    for _ in pairs(have) do n = n + 1 end
     return n
 end
 
