@@ -2,6 +2,16 @@
 
 Newest first. Versions 0.5.7 and earlier were the first public builds.
 
+## v1.9.4
+
+Loot council: the Corrupted tier tokens (Helm, Pauldrons, Chestguard, Leggings, Boots, Gloves of the Warden, Sentinel and Harbinger) now show how many pieces of your class set you would have with them, 1P to 6P. Set pieces you wear or carry count, and so do tokens of yours still in your bags. The count also adds the other tokens you have bid on, and changes as you answer.
+
+Loot council: a token for a class that is not yours says "Not for your class" and is hidden with the other items you cannot use. If you already have the piece in that slot, worn or in a bag, the window says so instead of the count. The council sees the piece count in a SET column, as "5P / 6P" when a raider bid on several pieces of the same set.
+
+Loot council: items you cannot use are hidden from your answer window, judged by armor type, weapon type and the class line on the tooltip. A button shows them again. If one slips through, /yrt lmuse with the item link shows what the check sees.
+
+Dong bonuses can now be negative, down to -99, to shrink someone.
+
 ## v1.9.3
 
 Fixed: starting a pull with BigWigs or DBM installed could repeat the pull countdown over and over until the game stopped it with an error. A pull now starts once.
