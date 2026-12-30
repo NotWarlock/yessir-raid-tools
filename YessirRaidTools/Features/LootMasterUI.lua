@@ -169,7 +169,12 @@ local function makeResponseRow(i)
     tip(r.iconFrame)
     r.name = W.Text(r, 13, C.text)
     r.name:SetPoint("TOPLEFT", 56, -8)
-    r.name:SetWidth(440)
+    r.name:SetWidth(270)
+    -- what I already have in that slot (set piece worn or in a bag, or the same token in a bag)
+    r.have = W.Text(r, 11, C.text)
+    r.have:SetPoint("TOPRIGHT", -10, -9)
+    r.have:SetWidth(210)
+    r.have:SetJustifyH("RIGHT")
     r.wear = W.Text(r, 11, C.dim)
     r.wear:SetPoint("TOPLEFT", 56, -28)
     r.wear:SetWidth(440)
@@ -242,7 +247,13 @@ function UI.RefreshResponse()
         else
             r.wear:SetText("Nothing in that slot, or it is not gear for a slot.")
         end
-        local tierN, bidN = M.TierCount(item.link, s, item.idx)
+        local tierN, bidN, haveList = M.TierCount(item.link, s, item.idx)
+        r.have:SetText("")
+        if tierN and haveList and haveList[1] then
+            local h = haveList[1]
+            for _, x in ipairs(haveList) do if x.where == "worn" then h = x break end end
+            r.have:SetText("|cffffa040You have|r " .. h.link .. (h.where == "worn" and " |cffffa040(worn)|r" or " |cffffa040(in bag)|r"))
+        end
         if tierN then
             r.wear:SetText(r.wear:GetText() .. "  |cff4cd964This gives you " .. tierN .. " piece(s) of the set (" .. tierN .. "P)"
                 .. ((bidN or 0) > 0 and (", counting " .. bidN .. " you bid on") or "") .. ".|r")

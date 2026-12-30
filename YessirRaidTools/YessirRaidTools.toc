@@ -24,6 +24,7 @@ Features\Attunes.lua
 Features\Groups.lua
 Features\Encounters.lua
 Features\Loot.lua
+Features\TierData.lua
 Features\LootMaster.lua
 Features\Timers.lua
 Features\BRez.lua

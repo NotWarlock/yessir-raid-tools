@@ -314,31 +314,59 @@ function M.MyEquipped(link)
 end
 
 -- ------------------------------------------------------------------ tier pieces
--- The Corrupted Chestguard / Boots / Pauldrons / Leggings / Gloves / Helm "of the Warden / Sentinel / Harbinger" are three
--- six-piece sets. For such an item the raider's answer carries how many pieces of that set they would wear with it (1P to 6P):
--- the pieces of the same set I already have (worn or in my bags) in the other slots, plus this one.
-local TIER_SLOT = { Helm = 1, Pauldrons = 3, Chestguard = 5, Leggings = 7, Boots = 8, Gloves = 10 }
-local TIER_SETS = { Warden = true, Sentinel = true, Harbinger = true }
-local function tierOf(name)
-    local piece, set = string.match(tostring(name or ""), "^Corrupted (%a+) of the (%a+)$")
-    if piece and set and TIER_SLOT[piece] and TIER_SETS[set] then return set, piece end
-end
+-- The Corrupted Chestguard / Boots / Pauldrons / Leggings / Gloves / Helm "of the Warden / Sentinel / Harbinger" are tokens,
+-- each for three classes. They turn into a piece of the class set (ns.TierData lists every set with its item ids). For such a
+-- token the raider's answer carries how many pieces of their class set they would wear with it (1P to 6P): set pieces worn or
+-- in the bags (by item id), tokens of their family still in the bags, the other tokens they bid on this session, plus this one.
+local TD = ns.TierData
+local TIER_SLOT = TD.TOKEN_SLOT
+local function tierOf(name) return TD.TokenOf(name) end
 function M.TierPiece(link) return tierOf(linkName(link)) end
--- pieces of the item's set I would have with it, or nil when it is not a tier piece. Pieces worn and pieces in my bags
--- both count, one per slot (the same piece worn and in a bag is counted once), and the slot of this item does not.
+
+local function myClass()
+    if not UnitClass then return nil end
+    local ok, _, c = pcall(UnitClass, "player")
+    if ok and type(c) == "string" then return c end
+end
+-- can my class use this tier token? (true when it cannot be told)
+function M.TierUsable(link)
+    local family = tierOf(linkName(link))
+    if not family then return true end
+    local class = myClass()
+    if not class then return true end
+    return TD.FAMILY_CLASSES[family][class] == true
+end
+
 local TIER_BID = { M = true, U = true, O = true }   -- answers that count as bidding (not Pass, not Transmog)
+-- Returns: pieces of my class set I would have with this token, how many of them are only my other bids, and a list of what I
+-- already have in this token's slot ({ link =, where = "worn" | "bag" }). nil when it is not a tier token.
 function M.TierCount(link, sess, selfIdx)
-    local set, piece = tierOf(linkName(link))
-    if not set then return nil end
-    local have = {}
-    local bids = {}
-    local function note(l)
+    local family, piece = tierOf(linkName(link))
+    if not family then return nil end
+    local slotOf = TIER_SLOT[piece]
+    local class = myClass()
+    local sets = class and TD.setsOfClass[class] or nil
+    local pieces, tokens, have = {}, {}, {}
+    local function note(l, where)
         if type(l) ~= "string" then return end
-        local s2, p2 = tierOf(linkName(l))
-        if s2 == set and p2 then have[p2] = true end
+        local id = tonumber(string.match(l, "|Hitem:(%d+)"))
+        local info = id and TD.byId[id]
+        if info then
+            if info.class == class then
+                pieces[info.set] = pieces[info.set] or {}
+                if not pieces[info.set][info.slot] or where == "worn" then pieces[info.set][info.slot] = where end
+                if info.slot == slotOf then have[#have + 1] = { link = l, where = where } end
+            end
+            return
+        end
+        local f2, p2 = tierOf(linkName(l))
+        if f2 == family and p2 then
+            tokens[TIER_SLOT[p2]] = true
+            if p2 == piece then have[#have + 1] = { link = l, where = where } end
+        end
     end
     for _, slot in pairs(TIER_SLOT) do
-        note(GetInventoryItemLink and safe(GetInventoryItemLink("player", slot)))
+        note(GetInventoryItemLink and safe(GetInventoryItemLink("player", slot)), "worn")
     end
     local c = C_Container
     local numSlots = (c and c.GetContainerNumSlots) or GetContainerNumSlots
@@ -349,25 +377,35 @@ function M.TierCount(link, sess, selfIdx)
             if ok and tonumber(n) then
                 for slot = 1, tonumber(n) do
                     local ok2, l = pcall(itemLink, bag, slot)
-                    if ok2 then note(safe(l)) end
+                    if ok2 then note(safe(l), "bag") end
                 end
             end
         end
     end
-    -- the other pieces of this set I am bidding on in this session count as pieces I would have
+    -- the other tokens of my family I am bidding on in this session
+    local bidSlots = {}
     if sess then
         for idx2, it in pairs(sess.items) do
             local m = sess.mine[idx2]
             if idx2 ~= selfIdx and m and TIER_BID[m.resp] then
-                local s2, p2 = tierOf(linkName(it.link))
-                if s2 == set and p2 and p2 ~= piece and not have[p2] then have[p2] = true bids[#bids + 1] = p2 end
+                local f2, p2 = tierOf(linkName(it.link))
+                if f2 == family and p2 and p2 ~= piece then bidSlots[TIER_SLOT[p2]] = true end
             end
         end
     end
-    have[piece] = nil
-    local n = 1
-    for _ in pairs(have) do n = n + 1 end
-    return n, #bids
+    -- the best of my class sets (a shaman has three) decides; without a known class only the tokens count
+    local best, bestBids = 0, 0
+    for _, set in ipairs(sets or { false }) do
+        local n, bidN = 1, 0
+        for _, slot in pairs(TIER_SLOT) do
+            if slot ~= slotOf then
+                if (set and pieces[set] and pieces[set][slot]) or tokens[slot] then n = n + 1
+                elseif bidSlots[slot] then n = n + 1 bidN = bidN + 1 end
+            end
+        end
+        if n > best then best, bestBids = n, bidN end
+    end
+    return best, bestBids, have
 end
 
 -- the other pieces of the same set that a raider answered with a bid in this session (for the loot master's view)
@@ -446,6 +484,7 @@ end
 function M.CanUse(item, sess)
     if not item or not item.link then return true end
     if item.usable ~= nil then return item.usable end
+    if M.TierPiece(item.link) and not M.TierUsable(item.link) then item.usable = false return false end
     local ok, u = pcall(usableNow, item.link)
     if ok and u ~= nil then item.usable = u return u end
     return true
